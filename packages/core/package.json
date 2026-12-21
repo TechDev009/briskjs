@@ -1,24 +1,25 @@
 {
   "name": "@reactant/core",
   "version": "0.0.1",
-  "private": true,
+  "private": false,
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./src/index.ts"
+      "import": "./dist/index.js"
     },
     "./jsx-runtime": {
       "types": "./dist/jsx-runtime.d.ts",
-      "import": "./src/jsx-runtime.ts"
+      "import": "./dist/jsx-runtime.js"
     },
     "./jsx-dev-runtime": {
       "types": "./dist/jsx-runtime.d.ts",
-      "import": "./src/jsx-runtime.ts"
+      "import": "./dist/jsx-runtime.js"
     }
   },
   "dependencies": {
     "@reactant/security": "*",
     "@reactant/shared": "*"
-  }
+  },
+  "files": ["dist"]
 }

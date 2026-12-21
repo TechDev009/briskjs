@@ -1,33 +1,34 @@
 {
   "name": "@reactant/dom",
   "version": "0.0.1",
-  "private": true,
+  "private": false,
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./src/index.ts"
+      "import": "./dist/index.js"
     },
     "./client": {
       "types": "./dist/client.d.ts",
-      "import": "./src/client.ts"
+      "import": "./dist/client.js"
     },
     "./server": {
       "types": "./dist/server.d.ts",
-      "import": "./src/server.ts"
+      "import": "./dist/server.js"
     },
     "./server.edge": {
       "types": "./dist/server.d.ts",
-      "import": "./src/server.ts"
+      "import": "./dist/server.js"
     },
     "./server.browser": {
       "types": "./dist/server.d.ts",
-      "import": "./src/server.ts"
+      "import": "./dist/server.js"
     }
   },
   "dependencies": {
     "@reactant/core": "*",
     "@reactant/security": "*",
     "@reactant/shared": "*"
-  }
+  },
+  "files": ["dist"]
 }

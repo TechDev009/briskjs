@@ -1,21 +1,22 @@
 {
   "name": "@reactant/compat",
   "version": "0.0.1",
-  "private": true,
+  "private": false,
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./src/index.ts"
+      "import": "./dist/index.js"
     },
     "./rsc": {
       "types": "./dist/rsc.d.ts",
-      "import": "./src/rsc.ts"
+      "import": "./dist/rsc.js"
     }
   },
   "dependencies": {
     "@reactant/core": "*",
     "@reactant/security": "*",
     "@reactant/shared": "*"
-  }
+  },
+  "files": ["dist"]
 }
