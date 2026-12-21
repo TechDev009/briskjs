@@ -11,11 +11,11 @@ Verified via `npm run check`:
 | TypeScript (`tsc -b tsconfig.json`) | Pass (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `isolatedDeclarations`) |
 | Lint & Format (`biome check .`) | Pass (`104` files, `0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
-| Clone Check (`jscpd packages harness`) | `9` clones (`86` lines / `0.65%`, `940` tokens / `0.71%`), **0 production clones** |
-| Unit & Integration Tests (`vitest`) | **32/32** files, **236/236** tests passed |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `41,854 B` raw / `15,194 B` gzipped (budget: `15,360 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `50,652 B` raw / `18,330 B` gzipped (budget: `18,432 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `12,688 B` raw / `5,266 B` gzipped (budget: `12,288 B`) |
+| Clone Check (`jscpd packages harness`) | `9` clones (`86` lines / `0.64%`, `940` tokens / `0.7%`), **0 production clones** |
+| Unit & Integration Tests (`vitest`) | **32/32** files, **244/244** tests passed |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `43,174 B` raw / `15,616 B` gzipped (budget: `15,872 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `52,016 B` raw / `18,749 B` gzipped (budget: `18,944 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `13,210 B` raw / `5,439 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -81,6 +81,26 @@ Script: `scripts/browser-e2e-libs.mjs`
 7. **`useSyncExternalStore` server/hydration snapshot** (`packages/core/src/hooks.ts`, `packages/dom/src/server.ts`, `packages/core/src/reconciler.ts`): called `getServerSnapshot` during SSR and the initial hydration pass before swapping to `getSnapshot` in the layout effect.
 8. **Pending passive `useEffect` cancellation on unmount** (`packages/core/src/hooks.ts`): cleared `slot.record.pending = false` in `cleanupHooks()` so queued passive effects (such as Radix `DismissableLayer` registrations and `keydown` listeners) never execute after a component unmounts.
 9. **Passive effect ordering before ref-triggered re-renders** (`packages/core/src/reconciler.ts`): scheduled `buckets.passive` before running `pendingRefs` in `commitEffects()`, and flushed `scheduler.flushSync()` before `flushDirtyComponents()` (and once after) in `flushSync()`, matching Radix `Collection` registration order for `Slider`.
+10. **Root error callbacks (`onCaughtError`, `onUncaughtError`)** (`packages/dom/src/client.ts`, `packages/core/src/reconciler.ts`): wired both callbacks through `createRoot` into `createReconciler`. Uncaught errors in `render`, `hydrate`, and `flushSync` invoke `onUncaughtError` when set and still rethrow when omitted.
+11. **Ancestor `ErrorBoundary` bubbling on state updates** (`packages/core/src/reconciler.ts`): tracked enclosing boundaries via a `WeakMap` (`errorBoundaryOf`) so errors thrown during child state-update re-renders bubble to the nearest function `ErrorBoundary` or class `getDerivedStateFromError` / `componentDidCatch`.
+12. **`useActionState` error propagation** (`packages/core/src/hooks.ts`): sync throws and rejected promises rethrow during render to the nearest `ErrorBoundary` instead of being swallowed silently.
+13. **Clean `renderToStaticMarkup` output** (`packages/dom/src/server.ts`): omits `<!-- -->` text separators and Suspense hydration comment markers when rendering static markup.
+14. **Bubbling `onFocus` / `onBlur`** (`packages/dom/src/events.ts`): maps non-capture `focus` / `blur` to bubbling `focusin` / `focusout` while preserving capture-only listeners for `onFocusCapture` / `onBlurCapture`.
+15. **Class lifecycles (`getDerivedStateFromProps`, `getSnapshotBeforeUpdate`)** (`packages/core/src/class-component.ts`, `packages/core/src/reconciler.ts`): supported on mount/update and forwarded as the 3rd argument to `componentDidUpdate` with zero allocation when undefined.
+16. **Multi-root `flushSync`** (`packages/dom/src/client.ts`): replaced the single `activeRootForFlush` slot with a `Set<ReconcilerRoot>` so `flushSync` flushes all mounted roots.
+17. **SSR error boundaries** (`packages/dom/src/server.ts`): catches `ERROR_BOUNDARY_SYMBOL` and class `getDerivedStateFromError` throws during SSR while re-throwing thenables for streaming Suspense.
+18. **`React.Children` parity** (`packages/compat/src/index.ts`): `Children.map` flattens nested arrays returned by callbacks, and `Children.toArray` assigns deterministic `.${index}` keys to unkeyed verified VNodes.
+
+## Known Trade-offs & Remaining Gaps
+
+Tracked intentionally to avoid hot-path allocations or extra bundle weight in production:
+
+- **`StrictMode` (`packages/compat/src/index.ts`):** Pass-through wrapper; double-invocation is toggled globally via `setStrictModeDoubleInvoke(true)` rather than per-VNode flags.
+- **`<Activity>` (`packages/core/src/suspense.ts`):** Preserves DOM and state via `<div hidden style={{ display: "none" }}>`, but does not pause or unmount effects while hidden (would require an Offscreen lane).
+- **`useOptimistic` (`packages/core/src/hooks.ts`):** Resets when `Object.is(prev, passthrough)` changes; does not track async-transition revert boundaries when `passthrough` stays identical.
+- **Dev / RSC stubs (`packages/compat/src/index.ts`):** `addTransitionType`, `cacheSignal`, and `captureOwnerStack` are no-op / `null` stubs.
+- **`<ViewTransition>` (React 19.2):** Not implemented.
+- **Legacy `UNSAFE_componentWill*` lifecycles:** Not implemented.
 
 ## Reproducing the Results
 
