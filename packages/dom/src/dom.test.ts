@@ -1381,4 +1381,80 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     expect(calls).toEqual(["mount", "recv:2", "upd:2"]);
     root.unmount();
   });
+
+  it("cleans up and resumes effects across <Activity mode='hidden'|'visible'> toggles", async () => {
+    const { memo, useEffect } = await import("@reactant/core");
+    const log: string[] = [];
+
+    const MemoChild = memo(function MemoChild(): unknown {
+      useEffect(() => {
+        log.push("mount");
+        return () => {
+          log.push("cleanup");
+        };
+      }, []);
+      return createElement("span", null, "memo-child");
+    });
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    root.render(createElement(Activity, { mode: "hidden" }, createElement(MemoChild, null)));
+    flushSync();
+    expect(log).toEqual([]);
+
+    root.render(createElement(Activity, { mode: "visible" }, createElement(MemoChild, null)));
+    flushSync();
+    expect(log).toEqual(["mount"]);
+
+    root.render(createElement(Activity, { mode: "hidden" }, createElement(MemoChild, null)));
+    flushSync();
+    expect(log).toEqual(["mount", "cleanup"]);
+
+    root.render(createElement(Activity, { mode: "visible" }, createElement(MemoChild, null)));
+    flushSync();
+    expect(log).toEqual(["mount", "cleanup", "mount"]);
+
+    root.unmount();
+    expect(log).toEqual(["mount", "cleanup", "mount", "cleanup"]);
+  });
+
+  it("reverts useOptimistic when an async transition settles without changing passthrough", async () => {
+    const { startTransition, useOptimistic } = await import("@reactant/core");
+    let trigger!: (action: () => Promise<void>) => void;
+
+    function Likes(): unknown {
+      const [opt, addOpt] = useOptimistic("saved");
+      trigger = (fn) => {
+        startTransition(async () => {
+          addOpt("pending");
+          await fn();
+        });
+      };
+      return createElement("span", { id: "opt" }, opt);
+    }
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(createElement(Likes, null));
+    expect(host.querySelector("#opt")?.textContent).toBe("saved");
+
+    let rejectFn!: (err: unknown) => void;
+    const failing = new Promise<void>((_res, rej) => {
+      rejectFn = rej;
+    });
+    trigger(() => failing.catch(() => {}));
+    flushSync();
+    expect(host.querySelector("#opt")?.textContent).toBe("pending");
+
+    rejectFn(new Error("network"));
+    await failing.catch(() => {});
+    await new Promise((r) => setTimeout(r, 0));
+    flushSync();
+    expect(host.querySelector("#opt")?.textContent).toBe("saved");
+
+    root.unmount();
+  });
 });

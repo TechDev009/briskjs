@@ -243,7 +243,7 @@ describe("Property-based reconciler & Direct List fuzzing", () => {
       expect(container.querySelector("#out")?.textContent).toBe(
         `${expectedCount}:${expectedCount * 2}:${note}:${tag}`,
       );
-      expect(activeEffects).toBe(1);
+      expect(activeEffects).toBe(mode === "visible" ? 1 : 0);
     }
 
     root.unmount();

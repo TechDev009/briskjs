@@ -47,6 +47,7 @@ type SyncStoreHook = {
   snapshot: unknown;
   getSnapshot: () => unknown;
   unsubscribe: (() => void) | undefined;
+  record?: EffectRecord;
 };
 
 export type HookSlot = StateHook | RefHook | MemoHook | EffectHook | IdHook | SyncStoreHook;
@@ -297,8 +298,6 @@ export function useSyncExternalStore<T>(
     getSnapshot,
     unsubscribe: undefined,
   };
-  ctx.hooks[idx] = slot;
-
   const record: EffectRecord = {
     timing: "layout",
     create(): EffectCleanup {
@@ -321,6 +320,8 @@ export function useSyncExternalStore<T>(
     deps: [],
     pending: true,
   };
+  slot.record = record;
+  ctx.hooks[idx] = slot;
   ctx.queueEffect(record);
 
   return snapshot;
@@ -346,15 +347,34 @@ export function useImperativeHandle<T>(
 }
 
 let inTransition = false;
+let activeReverts: (() => void)[] | null = null;
 
-export function startTransition(scope: () => void): void {
+function runTransition(scope: TransitionCallback): unknown {
   const prev = inTransition;
+  const prevReverts = activeReverts;
+  const local: (() => void)[] = [];
   inTransition = true;
+  activeReverts = local;
+  const done = (): void => {
+    for (const fn of local) fn();
+  };
+  let result: unknown;
   try {
-    scope();
-  } finally {
+    result = scope();
+  } catch (err) {
     inTransition = prev;
+    activeReverts = prevReverts;
+    done();
+    throw err;
   }
+  inTransition = prev;
+  activeReverts = prevReverts;
+  if (isHookThenable(result) && local.length > 0) result.then(done, done);
+  return result;
+}
+
+export function startTransition(scope: TransitionCallback): void {
+  runTransition(scope);
 }
 
 export function isInTransition(): boolean {
@@ -380,9 +400,7 @@ export function useTransition(): readonly [boolean, (scope: TransitionCallback) 
       setIsPending(true);
       let result: unknown;
       try {
-        startTransition(() => {
-          result = scope();
-        });
+        result = runTransition(scope);
       } catch (err) {
         tracker.active -= 1;
         if (tracker.active === 0) setIsPending(false);
@@ -458,7 +476,11 @@ export function useOptimistic<TState, TAction = TState>(
     (action: TAction): void => {
       const raw: unknown = action;
       const next = reducer ? reducer(current, action) : (raw as TState);
-      setPair([passthrough, next]);
+      const nextPair: readonly [TState, TState] = [passthrough, next];
+      setPair(nextPair);
+      activeReverts?.push(() =>
+        setPair((prev) => (prev === nextPair ? [passthrough, passthrough] : prev)),
+      );
     },
     [passthrough, current, reducer],
   );
@@ -577,6 +599,15 @@ export function cleanupHooks(hooks: readonly HookSlot[]): void {
       const unsub = slot.unsubscribe;
       slot.unsubscribe = undefined;
       unsub();
+    }
+  }
+}
+
+export function resumeHooks(hooks: readonly HookSlot[], queue: (r: EffectRecord) => void): void {
+  for (const s of hooks) {
+    if ((s.tag === "effect" || s.tag === "syncStore") && s.record !== undefined) {
+      s.record.pending = true;
+      queue(s.record);
     }
   }
 }

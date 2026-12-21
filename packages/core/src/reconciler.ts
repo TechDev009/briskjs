@@ -20,10 +20,16 @@ import {
   IDLE_FORM_STATUS,
   cleanupHooks,
   createFormStatusChannel,
+  resumeHooks,
   runWithHookContext,
 } from "./hooks.ts";
 import { ERROR_BOUNDARY_SYMBOL, type ErrorBoundaryProps, type PortalVNode } from "./jsx-runtime.ts";
-import { SUSPENSE_LIST_CONTEXT, type SuspenseProps, isThenable } from "./suspense.ts";
+import {
+  ACTIVITY_HIDDEN_CONTEXT,
+  SUSPENSE_LIST_CONTEXT,
+  type SuspenseProps,
+  isThenable,
+} from "./suspense.ts";
 import {
   type CompiledBlockFactory,
   type CompiledBlockVNode,
@@ -778,7 +784,7 @@ export function createReconciler<THostNode, TTextNode>(
               comp.boundary,
               `${comp.treePath}.0`,
             );
-      if (ownEffects !== undefined) {
+      if (ownEffects !== undefined && !isHidden(comp.contextMap)) {
         for (let i = 0; i < ownEffects.length; i += 1) {
           const rec = ownEffects[i];
           if (rec !== undefined) queueEffect(rec);
@@ -1443,13 +1449,15 @@ export function createReconciler<THostNode, TTextNode>(
         }
 
         if (prev.kind === K_COMPONENT) {
+          const prevMap = prev.contextMap;
           if (
             isMemoType(prev.type) &&
             prev.ref === vnode.ref &&
             prev.type.compare(prev.props, vnode.props)
           ) {
-            if (prev.contextMap !== contextMap) {
+            if (prevMap !== contextMap) {
               prev.contextMap = contextMap;
+              syncActivityEffects(prev, prevMap, contextMap, queueEffect);
               if (prev.readsContext) {
                 prev.dirty = false;
                 prev.child = renderComponentChild(prev, anchor);
@@ -1465,6 +1473,7 @@ export function createReconciler<THostNode, TTextNode>(
           prev.boundary = boundary;
           prev.parentHost = parentHost;
           prev.dirty = false;
+          syncActivityEffects(prev, prevMap, contextMap, queueEffect);
           prev.child = renderComponentChild(prev, anchor);
           return prev;
         }
@@ -1842,6 +1851,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
         return;
       }
+      const prevMap = node.contextMap;
       node.contextMap = contextMap;
       if (isContextProvider(node.type)) {
         const nextMap = new Map(contextMap);
@@ -1849,6 +1859,7 @@ export function createReconciler<THostNode, TTextNode>(
         if (node.child !== null) propagateContext(node.child, nextMap, anchor);
         return;
       }
+      syncActivityEffects(node, prevMap, contextMap, queueEffect);
       if (isContextConsumer(node.type) || node.readsContext) {
         node.dirty = false;
         node.child = renderComponentChild(node, anchor);
@@ -1977,6 +1988,23 @@ const EMPTY_CONTEXT_MAP: ReadonlyMap<symbol, unknown> = new Map();
 
 function isNil<T>(v: T | null | undefined): v is null | undefined {
   return v === null || v === undefined;
+}
+
+const isHidden = (map: ReadonlyMap<symbol, unknown>): boolean =>
+  map.get(ACTIVITY_HIDDEN_CONTEXT._id) === true;
+
+function syncActivityEffects(
+  comp: { readonly hooks: HookSlot[] },
+  prevMap: ReadonlyMap<symbol, unknown>,
+  nextMap: ReadonlyMap<symbol, unknown>,
+  queue: (record: EffectRecord) => void,
+): void {
+  if (prevMap === nextMap) return;
+  const was = isHidden(prevMap);
+  const now = isHidden(nextMap);
+  if (was === now) return;
+  if (now) cleanupHooks(comp.hooks);
+  else resumeHooks(comp.hooks, queue);
 }
 
 function isHeadHoistTag(tag: string): boolean {

@@ -12,10 +12,10 @@ Verified via `npm run check`:
 | Lint & Format (`biome check .`) | Pass (`104` files, `0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `9` clones (`86` lines / `0.64%`, `940` tokens / `0.7%`), **0 production clones** |
-| Unit & Integration Tests (`vitest`) | **32/32** files, **245/245** tests passed |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `43,320 B` raw / `15,660 B` gzipped (budget: `15,872 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `52,162 B` raw / `18,801 B` gzipped (budget: `18,944 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `13,210 B` raw / `5,438 B` gzipped (budget: `12,288 B`) |
+| Unit & Integration Tests (`vitest`) | **32/32** files, **247/247** tests passed |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `43,875 B` raw / `15,861 B` gzipped (budget: `16,128 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `52,719 B` raw / `18,986 B` gzipped (budget: `19,200 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `13,219 B` raw / `5,446 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -91,14 +91,14 @@ Script: `scripts/browser-e2e-libs.mjs`
 17. **SSR error boundaries** (`packages/dom/src/server.ts`): catches `ERROR_BOUNDARY_SYMBOL` and class `getDerivedStateFromError` throws during SSR while re-throwing thenables for streaming Suspense.
 18. **`React.Children` parity** (`packages/compat/src/index.ts`): `Children.map` flattens nested arrays returned by callbacks, and `Children.toArray` assigns deterministic `.${index}` keys to unkeyed verified VNodes.
 19. **Legacy `UNSAFE_componentWill*` lifecycles** (`packages/core/src/class-component.ts`, `packages/core/src/reconciler.ts`): invoked `UNSAFE_componentWillMount`, `UNSAFE_componentWillReceiveProps`, and `UNSAFE_componentWillUpdate` when `getDerivedStateFromProps` is absent, with zero allocation when unused.
+20. **`<Activity>` effect pause and resume** (`packages/core/src/suspense.ts`, `packages/core/src/hooks.ts`, `packages/core/src/reconciler.ts`): provides an internal `ACTIVITY_HIDDEN_CONTEXT` so hiding an `<Activity>` cleans up effects and `useSyncExternalStore` subscriptions across normal and `memo`ized subtrees, suppresses new effects while hidden, and re-runs them on return to `"visible"` while preserving DOM and state.
+21. **`useOptimistic` async-transition auto-revert** (`packages/core/src/hooks.ts`): tracks optimistic updates inside `startTransition` / `useTransition` via a reference-guarded revert callback so settled (resolved or rejected) async transitions and synchronous throws revert back to `passthrough` even when `passthrough` stays identical.
 
 ## Known Trade-offs & Remaining Gaps
 
 Tracked intentionally to avoid hot-path allocations or extra bundle weight in production:
 
 - **`StrictMode` (`packages/compat/src/index.ts`):** Pass-through wrapper; double-invocation is toggled globally via `setStrictModeDoubleInvoke(true)` rather than per-VNode flags.
-- **`<Activity>` (`packages/core/src/suspense.ts`):** Preserves DOM and state via `<div hidden style={{ display: "none" }}>`, but does not pause or unmount effects while hidden (would require an Offscreen lane).
-- **`useOptimistic` (`packages/core/src/hooks.ts`):** Resets when `Object.is(prev, passthrough)` changes; does not track async-transition revert boundaries when `passthrough` stays identical.
 - **Dev / RSC stubs (`packages/compat/src/index.ts`):** `addTransitionType`, `cacheSignal`, and `captureOwnerStack` are no-op / `null` stubs.
 - **`<ViewTransition>` (React 19.2):** Not implemented.
 

@@ -20,16 +20,19 @@ export interface ActivityProps extends Record<string, unknown> {
 
 const HIDDEN_STYLE: Readonly<{ readonly display: "none" }> = Object.freeze({ display: "none" });
 
+export const ACTIVITY_HIDDEN_CONTEXT: Context<boolean> = createContext<boolean>(false);
+
 /**
  * React 19.2 `<Activity mode="visible" | "hidden">` (`Offscreen`): preserves mounted
- * subtree state and DOM identity while hiding visual output when `mode === "hidden"`.
+ * subtree state and DOM identity while hiding visual output and pausing effects when
+ * `mode === "hidden"`.
  */
 export function Activity(props: ActivityProps): VNode {
   const hidden = props.mode === "hidden";
   return createElement(
     "div",
     hidden ? { hidden: true, style: HIDDEN_STYLE } : { hidden: false },
-    props.children ?? null,
+    createElement(ACTIVITY_HIDDEN_CONTEXT.Provider, { value: hidden }, props.children ?? null),
   );
 }
 
