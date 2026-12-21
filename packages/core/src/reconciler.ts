@@ -40,6 +40,7 @@ import {
   isForwardRefType,
   isMemoType,
   isVerifiedVNode,
+  resolveFlags,
 } from "./vnode.ts";
 
 const K_TEXT = 0;
@@ -911,8 +912,9 @@ export function createReconciler<THostNode, TTextNode>(
       }
 
       const vnode = item;
+      const flags = vnode.flags ?? resolveFlags(vnode.type);
 
-      if ((vnode.flags & VNodeFlag.CompiledBlock) !== 0) {
+      if ((flags & VNodeFlag.CompiledBlock) !== 0) {
         const compiledVNode = vnode as CompiledBlockVNode<THostNode>;
         const block = compiledVNode.factory(compiledVNode.slots);
         block.mount(parentHost, anchor as THostNode | null);
@@ -924,7 +926,7 @@ export function createReconciler<THostNode, TTextNode>(
         };
       }
 
-      if ((vnode.flags & VNodeFlag.Element) !== 0) {
+      if ((flags & VNodeFlag.Element) !== 0) {
         const tag = vnode.type as string;
         const prevNs = currentNamespace;
         const elementNs = resolveElementNs(tag, prevNs);
@@ -1050,7 +1052,7 @@ export function createReconciler<THostNode, TTextNode>(
         return mounted;
       }
 
-      if ((vnode.flags & VNodeFlag.Portal) !== 0) {
+      if ((flags & VNodeFlag.Portal) !== 0) {
         const portalVNode = vnode as PortalVNode;
         const targetContainer = portalVNode.container as THostNode;
         const portalBoundary: EventBoundary = hostHooks.createPortalBoundary?.(
@@ -1078,7 +1080,7 @@ export function createReconciler<THostNode, TTextNode>(
         };
       }
 
-      if ((vnode.flags & VNodeFlag.Suspense) !== 0) {
+      if ((flags & VNodeFlag.Suspense) !== 0) {
         const suspenseNode: MountedSuspense<THostNode, TTextNode> = {
           kind: K_SUSPENSE,
           id: nextComponentId++,
@@ -1098,7 +1100,7 @@ export function createReconciler<THostNode, TTextNode>(
         return suspenseNode;
       }
 
-      if ((vnode.flags & VNodeFlag.Fragment) !== 0) {
+      if ((flags & VNodeFlag.Fragment) !== 0) {
         return {
           kind: K_FRAGMENT,
           key: vnode.key,
@@ -1113,7 +1115,7 @@ export function createReconciler<THostNode, TTextNode>(
         };
       }
 
-      if ((vnode.flags & VNodeFlag.ClassComponent) !== 0) {
+      if ((flags & VNodeFlag.ClassComponent) !== 0) {
         const Ctor = vnode.type as ClassComponentCtor;
         const resolvedProps = resolveDefaultProps(Ctor, vnode.props);
         const resolvedContext = resolveClassContext(Ctor, contextMap);
@@ -1178,7 +1180,7 @@ export function createReconciler<THostNode, TTextNode>(
         return classNode;
       }
 
-      if ((vnode.flags & VNodeFlag.FunctionComponent) !== 0) {
+      if ((flags & VNodeFlag.FunctionComponent) !== 0) {
         const comp: MountedComponent<THostNode, TTextNode> = {
           kind: K_COMPONENT,
           id: nextComponentId++,
@@ -1202,7 +1204,7 @@ export function createReconciler<THostNode, TTextNode>(
         return comp;
       }
 
-      throw new EngineInvariantError(`Bad flags: ${vnode.flags}`);
+      throw new EngineInvariantError(`Bad flags: ${flags}`);
     }
 
     function canReuseNode(prev: MountedNode<THostNode, TTextNode>, next: NormalizedChild): boolean {
@@ -1212,28 +1214,29 @@ export function createReconciler<THostNode, TTextNode>(
       }
       if (prev.key !== next.key) return false;
       const vnode = next;
-      if ((vnode.flags & VNodeFlag.CompiledBlock) !== 0) {
+      const flags = vnode.flags ?? resolveFlags(vnode.type);
+      if ((flags & VNodeFlag.CompiledBlock) !== 0) {
         return (
           prev.kind === K_COMPILED &&
           prev.factory === (vnode as CompiledBlockVNode<THostNode>).factory
         );
       }
-      if ((vnode.flags & VNodeFlag.Element) !== 0) {
+      if ((flags & VNodeFlag.Element) !== 0) {
         return prev.kind === K_ELEMENT && prev.tag === vnode.type;
       }
-      if ((vnode.flags & VNodeFlag.FunctionComponent) !== 0) {
+      if ((flags & VNodeFlag.FunctionComponent) !== 0) {
         return prev.kind === K_COMPONENT && prev.type === vnode.type;
       }
-      if ((vnode.flags & VNodeFlag.ClassComponent) !== 0) {
+      if ((flags & VNodeFlag.ClassComponent) !== 0) {
         return prev.kind === K_CLASS && prev.ctor === vnode.type;
       }
-      if ((vnode.flags & VNodeFlag.Suspense) !== 0) {
+      if ((flags & VNodeFlag.Suspense) !== 0) {
         return prev.kind === K_SUSPENSE;
       }
-      if ((vnode.flags & VNodeFlag.Fragment) !== 0) {
+      if ((flags & VNodeFlag.Fragment) !== 0) {
         return prev.kind === K_FRAGMENT;
       }
-      if ((vnode.flags & VNodeFlag.Portal) !== 0) {
+      if ((flags & VNodeFlag.Portal) !== 0) {
         return prev.kind === K_PORTAL && prev.container === (vnode as PortalVNode).container;
       }
       return false;

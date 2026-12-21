@@ -135,7 +135,7 @@ const EMPTY_PROPS: Readonly<Record<string, unknown>> = Object.freeze({});
 
 const CONTEXT_SYMBOL: symbol = Symbol.for("engine.context");
 
-function resolveFlags(type: VNodeType): VNodeFlagMask {
+export function resolveFlags(type: VNodeType): VNodeFlagMask {
   if (typeof type === "string") return VNodeFlag.Element;
   if (typeof type === "function") {
     return isClassComponent(type) ? VNodeFlag.ClassComponent : VNodeFlag.FunctionComponent;

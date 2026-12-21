@@ -41,7 +41,7 @@ function createInternalRoot(
   container: Element,
   options: CreateRootOptions,
 ): { readonly root: ReconcilerRoot; readonly domRoot: DomRoot } {
-  const doc = container.ownerDocument;
+  const doc: Document = container.ownerDocument ?? globalThis.document;
   const security = createSecuritySink(options.securityPolicy);
   const scheduler = options.scheduler ?? createMicrotaskScheduler();
   const eventBridge = createDomEventBridge(container);
