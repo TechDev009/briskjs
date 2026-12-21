@@ -98,7 +98,11 @@ export function extractEventSpec(propName: string): {
   readonly eventName: string;
   readonly capture: boolean;
 } {
-  const isCapture = propName.endsWith("Capture") && propName.length > 9;
+  const isCapture =
+    propName !== "onGotPointerCapture" &&
+    propName !== "onLostPointerCapture" &&
+    propName.endsWith("Capture") &&
+    propName.length > 9;
   const raw = isCapture ? propName.slice(2, -7) : propName.slice(2);
   return {
     eventName: raw.toLowerCase(),

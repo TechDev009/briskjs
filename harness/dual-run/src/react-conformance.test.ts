@@ -1505,4 +1505,48 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     expect(host2.textContent).toBe("Loading...");
     root2.unmount();
   });
+
+  it("treats onGotPointerCapture and onLostPointerCapture as bubble-phase events, not capture suffixes", () => {
+    const log: string[] = [];
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    root.render(
+      createElement(
+        "div",
+        {
+          onGotPointerCaptureCapture: () => log.push("outer:got:cap"),
+          onGotPointerCapture: () => log.push("outer:got:bub"),
+          onLostPointerCaptureCapture: () => log.push("outer:lost:cap"),
+          onLostPointerCapture: () => log.push("outer:lost:bub"),
+        },
+        createElement("div", {
+          id: "pc",
+          onGotPointerCaptureCapture: () => log.push("inner:got:cap"),
+          onGotPointerCapture: () => log.push("inner:got:bub"),
+          onLostPointerCaptureCapture: () => log.push("inner:lost:cap"),
+          onLostPointerCapture: () => log.push("inner:lost:bub"),
+        }),
+      ),
+    );
+    flushSync();
+
+    const target = host.querySelector("#pc") as HTMLDivElement;
+    target.dispatchEvent(new Event("gotpointercapture", { bubbles: true, cancelable: true }));
+    target.dispatchEvent(new Event("lostpointercapture", { bubbles: true, cancelable: true }));
+
+    expect(log).toEqual([
+      "outer:got:cap",
+      "inner:got:cap",
+      "inner:got:bub",
+      "outer:got:bub",
+      "outer:lost:cap",
+      "inner:lost:cap",
+      "inner:lost:bub",
+      "outer:lost:bub",
+    ]);
+
+    root.unmount();
+  });
 });
