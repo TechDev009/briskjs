@@ -16,6 +16,7 @@ export interface CreateRootOptions {
   readonly scheduler?: Scheduler;
   readonly identifierPrefix?: string;
   readonly onRecoverableError?: (error: unknown, info?: unknown) => void;
+  readonly onCaughtError?: (error: unknown, info?: unknown) => void;
   readonly onUncaughtError?: (error: unknown, info?: unknown) => void;
 }
 
@@ -45,6 +46,8 @@ function createInternalRoot(
   const host = createDomHostConfig(doc, security, eventBridge);
 
   const reconciler = createReconciler(host, scheduler, {
+    ...(options.onCaughtError !== undefined ? { onCaughtError: options.onCaughtError } : {}),
+    ...(options.onUncaughtError !== undefined ? { onUncaughtError: options.onUncaughtError } : {}),
     createPortalBoundary(portalContainer: Element, reactParentHost: Element): EventBoundary {
       return eventBridge.registerPortal(portalContainer, reactParentHost);
     },

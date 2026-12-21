@@ -475,9 +475,14 @@ export function useActionState<TState, TPayload = void>(
 ): readonly [TState, (payload: TPayload) => void, boolean] {
   const [state, setState] = useState<TState>(initialState);
   const [isPending, setIsPending] = useState<boolean>(false);
+  const [thrown, setThrown] = useState<{ readonly value: unknown } | null>(null);
   const box = useMemo(() => ({ state, action }), []);
   box.state = state;
   box.action = action;
+
+  if (thrown !== null) {
+    throw thrown.value;
+  }
 
   const dispatch = useCallback(
     (payload: TPayload): void => {
@@ -490,16 +495,18 @@ export function useActionState<TState, TPayload = void>(
               setState(next as TState);
               setIsPending(false);
             },
-            () => {
+            (err: unknown) => {
               setIsPending(false);
+              setThrown({ value: err });
             },
           );
         } else {
           setState(res as TState);
           setIsPending(false);
         }
-      } catch {
+      } catch (err: unknown) {
         setIsPending(false);
+        setThrown({ value: err });
       }
     },
     [box],

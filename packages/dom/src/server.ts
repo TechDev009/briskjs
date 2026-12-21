@@ -212,13 +212,14 @@ function renderNodeToString(
   treePath: string,
   collector: SuspenseStreamCollector | null,
   cursor?: TextCursor,
+  staticMarkup = false,
 ): string {
   if (input === null || input === undefined || typeof input === "boolean") {
     return "";
   }
   if (typeof input === "string") {
     if (cursor !== undefined) {
-      const prefix = cursor.prevWasText ? "<!-- -->" : "";
+      const prefix = !staticMarkup && cursor.prevWasText ? "<!-- -->" : "";
       cursor.prevWasText = true;
       return prefix + escapeHtml(input);
     }
@@ -226,7 +227,7 @@ function renderNodeToString(
   }
   if (typeof input === "number") {
     if (cursor !== undefined) {
-      const prefix = cursor.prevWasText ? "<!-- -->" : "";
+      const prefix = !staticMarkup && cursor.prevWasText ? "<!-- -->" : "";
       cursor.prevWasText = true;
       return `${prefix}${input}`;
     }
@@ -239,23 +240,47 @@ function renderNodeToString(
     for (let i = 0; i < len; i += 1) {
       const item = input[i];
       if (typeof item === "string") {
-        if (state.prevWasText) out += "<!-- -->";
+        if (!staticMarkup && state.prevWasText) out += "<!-- -->";
         out += escapeHtml(item);
         state.prevWasText = true;
       } else if (isVerifiedVNode(item)) {
-        out += renderVNodeToString(item, security, contextMap, treePath, collector, state);
+        out += renderVNodeToString(
+          item,
+          security,
+          contextMap,
+          treePath,
+          collector,
+          state,
+          staticMarkup,
+        );
       } else if (typeof item === "number") {
-        if (state.prevWasText) out += "<!-- -->";
+        if (!staticMarkup && state.prevWasText) out += "<!-- -->";
         out += String(item);
         state.prevWasText = true;
       } else if (item !== null && item !== undefined && typeof item !== "boolean") {
-        out += renderNodeToString(item, security, contextMap, `${treePath}.${i}`, collector, state);
+        out += renderNodeToString(
+          item,
+          security,
+          contextMap,
+          `${treePath}.${i}`,
+          collector,
+          state,
+          staticMarkup,
+        );
       }
     }
     return out;
   }
   if (isVerifiedVNode(input)) {
-    return renderVNodeToString(input, security, contextMap, treePath, collector, cursor);
+    return renderVNodeToString(
+      input,
+      security,
+      contextMap,
+      treePath,
+      collector,
+      cursor,
+      staticMarkup,
+    );
   }
   return "";
 }
@@ -267,6 +292,7 @@ function renderVNodeToString(
   treePath: string,
   collector: SuspenseStreamCollector | null,
   cursor?: TextCursor,
+  staticMarkup = false,
 ): string {
   const flags = vnode.flags;
   if ((flags & VNodeFlag.Element) !== 0) {
@@ -366,12 +392,12 @@ function renderVNodeToString(
       return `${out}>${children}</${tag}>`;
     }
     if (isVerifiedVNode(children)) {
-      return `${out}>${renderVNodeToString(children, security, contextMap, treePath, collector)}</${tag}>`;
+      return `${out}>${renderVNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
     }
     if (Array.isArray(children)) {
-      return `${out}>${renderNodeToString(children, security, contextMap, treePath, collector)}</${tag}>`;
+      return `${out}>${renderNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
     }
-    return `${out}>${renderNodeToString(children, security, contextMap, treePath, collector)}</${tag}>`;
+    return `${out}>${renderNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
   }
 
   if ((flags & VNodeFlag.Fragment) !== 0) {
@@ -382,6 +408,7 @@ function renderVNodeToString(
       treePath,
       collector,
       cursor,
+      staticMarkup,
     );
   }
 
@@ -394,6 +421,7 @@ function renderVNodeToString(
         `${treePath}.s`,
         collector,
         cursor,
+        staticMarkup,
       );
     } catch (thrown) {
       if (isThenable(thrown)) {
@@ -403,6 +431,8 @@ function renderVNodeToString(
           contextMap,
           `${treePath}.sf`,
           collector,
+          undefined,
+          staticMarkup,
         );
         if (collector !== null) {
           const id = collector.nextId++;
@@ -415,7 +445,9 @@ function renderVNodeToString(
           });
           return `<!--$?--><template id="B:${id}"></template>${fallbackHtml}<!--/$-->`;
         }
-        return `<!--$!--><template></template>${fallbackHtml}<!--/$-->`;
+        return staticMarkup
+          ? fallbackHtml
+          : `<!--$!--><template></template>${fallbackHtml}<!--/$-->`;
       }
       throw thrown;
     }
@@ -441,6 +473,7 @@ function renderVNodeToString(
       `${treePath}.c`,
       collector,
       cursor,
+      staticMarkup,
     );
   }
 
@@ -456,6 +489,7 @@ function renderVNodeToString(
         `${treePath}.p`,
         collector,
         cursor,
+        staticMarkup,
       );
     }
     if (isMemoType(t)) {
@@ -466,6 +500,7 @@ function renderVNodeToString(
         treePath,
         collector,
         cursor,
+        staticMarkup,
       );
     }
     const fn = isForwardRefType(t)
@@ -481,6 +516,7 @@ function renderVNodeToString(
         `${treePath}.0`,
         collector,
         cursor,
+        staticMarkup,
       );
     }
   }
@@ -488,19 +524,28 @@ function renderVNodeToString(
   return "";
 }
 
-export function renderToString(element: unknown, options: ServerRenderOptions = {}): string {
-  const rootPath = options.identifierPrefix ? `${options.identifierPrefix}0` : "0";
+function renderRootToString(
+  element: unknown,
+  options: ServerRenderOptions,
+  staticMarkup: boolean,
+): string {
   return renderNodeToString(
     element,
     createSecuritySink(options.securityPolicy),
     EMPTY_SERVER_CONTEXT,
-    rootPath,
+    options.identifierPrefix ? `${options.identifierPrefix}0` : "0",
     null,
+    undefined,
+    staticMarkup,
   );
 }
 
+export function renderToString(element: unknown, options: ServerRenderOptions = {}): string {
+  return renderRootToString(element, options, false);
+}
+
 export function renderToStaticMarkup(element: unknown, options: ServerRenderOptions = {}): string {
-  return renderToString(element, options);
+  return renderRootToString(element, options, true);
 }
 
 const STREAM_SWAP_RUNTIME =

@@ -170,6 +170,8 @@ export interface ReconcilerHostHooks<THostNode> {
     hostNode: THostNode,
     props: Readonly<Record<string, unknown>>,
   ) => boolean;
+  readonly onCaughtError?: (error: unknown, info?: unknown) => void;
+  readonly onUncaughtError?: (error: unknown, info?: unknown) => void;
 }
 
 const MAX_RENDER_PASSES = 25;
@@ -363,6 +365,54 @@ export function createReconciler<THostNode, TTextNode>(
     let currentNamespace: string | undefined;
     let hydrationCursors: Map<THostNode, THostNode | TTextNode | null> | null = null;
     let hydrationErrorHandler: ((error: unknown) => void) | undefined;
+    type ErrorBoundaryNode =
+      | MountedComponent<THostNode, TTextNode>
+      | MountedClassComponent<THostNode, TTextNode>;
+    let activeErrorBoundary: ErrorBoundaryNode | null = null;
+    const errorBoundaryOf = new WeakMap<object, ErrorBoundaryNode>();
+
+    function recordErrorBoundary(node: object): void {
+      if (activeErrorBoundary !== null) {
+        errorBoundaryOf.set(node, activeErrorBoundary);
+      }
+    }
+
+    function handleClassError(
+      cls: MountedClassComponent<THostNode, TTextNode>,
+      err: unknown,
+      stack = cls.treePath,
+    ): boolean {
+      const { getDerivedStateFromError: gds } = cls.ctor;
+      const didCatch = cls.instance.componentDidCatch;
+      if (typeof gds !== "function" && typeof didCatch !== "function") return false;
+      if (typeof gds === "function") {
+        const d = gds(err);
+        if (d !== null) cls.instance.state = Object.assign({}, cls.instance.state, d);
+      }
+      didCatch?.call(cls.instance, err, { componentStack: stack });
+      hostHooks.onCaughtError?.(err, { componentStack: stack });
+      return true;
+    }
+
+    function bubbleErrorToBoundary(
+      node: ErrorBoundaryNode | MountedSuspense<THostNode, TTextNode>,
+      err: unknown,
+    ): boolean {
+      for (let cur = errorBoundaryOf.get(node); cur !== undefined; cur = errorBoundaryOf.get(cur)) {
+        if (!cur.mounted) continue;
+        if (cur.kind === K_COMPONENT) {
+          cur.errorCaught = true;
+          cur.caughtError = err;
+          hostHooks.onCaughtError?.(err, { componentStack: node.treePath });
+        } else if (!handleClassError(cur, err, node.treePath)) {
+          continue;
+        }
+        cur.dirty = true;
+        dirtyComponents.add(cur);
+        return true;
+      }
+      return false;
+    }
 
     function scheduleRef(
       node: {
@@ -460,16 +510,26 @@ export function createReconciler<THostNode, TTextNode>(
         dirtyComponents.clear();
         for (const node of batch) {
           if (!node.mounted) continue;
-          if (node.kind === K_SUSPENSE) {
-            node.child = renderSuspenseChild(node, null);
-          } else if (node.kind === K_CLASS) {
-            if (!node.dirty) continue;
-            node.dirty = false;
-            node.child = renderClassChild(node, null);
-          } else {
-            if (!node.dirty) continue;
-            node.dirty = false;
-            node.child = renderComponentChild(node, null);
+          const prevEB = activeErrorBoundary;
+          activeErrorBoundary = errorBoundaryOf.get(node) ?? null;
+          try {
+            if (node.kind === K_SUSPENSE) {
+              node.child = renderSuspenseChild(node, null);
+            } else if (node.kind === K_CLASS) {
+              if (!node.dirty) continue;
+              node.dirty = false;
+              node.child = renderClassChild(node, null);
+            } else {
+              if (!node.dirty) continue;
+              node.dirty = false;
+              node.child = renderComponentChild(node, null);
+            }
+          } catch (err) {
+            if (isThenable(err) || !bubbleErrorToBoundary(node, err)) {
+              throw err;
+            }
+          } finally {
+            activeErrorBoundary = prevEB;
           }
         }
         commitEffects();
@@ -560,6 +620,8 @@ export function createReconciler<THostNode, TTextNode>(
       if (comp.errorCaught) {
         return renderFallback(comp.caughtError);
       }
+      const prevEB = activeErrorBoundary;
+      activeErrorBoundary = comp;
       try {
         return patchSingleChild(
           comp.parentHost,
@@ -575,7 +637,10 @@ export function createReconciler<THostNode, TTextNode>(
         comp.errorCaught = true;
         comp.caughtError = err;
         ebProps.onError?.(err);
+        hostHooks.onCaughtError?.(err, { componentStack: comp.treePath });
         return renderFallback(err);
+      } finally {
+        activeErrorBoundary = prevEB;
       }
     }
 
@@ -643,8 +708,6 @@ export function createReconciler<THostNode, TTextNode>(
       node: MountedClassComponent<THostNode, TTextNode>,
       anchor: THostNode | TTextNode | null,
     ): MountedNode<THostNode, TTextNode> | null {
-      const getDerived = node.ctor.getDerivedStateFromError;
-      const didCatch = node.instance.componentDidCatch;
       const patch = (out: unknown, suffix: string) =>
         patchSingleChild(
           node.parentHost,
@@ -658,18 +721,7 @@ export function createReconciler<THostNode, TTextNode>(
       try {
         return patch(node.instance.render(), ".c");
       } catch (err) {
-        if (
-          isThenable(err) ||
-          (typeof getDerived !== "function" && typeof didCatch !== "function")
-        ) {
-          throw err;
-        }
-        if (typeof getDerived === "function") {
-          const derived = getDerived(err);
-          if (derived !== null)
-            node.instance.state = Object.assign({}, node.instance.state, derived);
-        }
-        didCatch?.call(node.instance, err, { componentStack: node.treePath });
+        if (isThenable(err) || !handleClassError(node, err)) throw err;
         return patch(node.instance.render(), ".cfb");
       }
     }
@@ -1035,6 +1087,7 @@ export function createReconciler<THostNode, TTextNode>(
           mounted: true,
           attachedPromises: new WeakSet(),
         };
+        recordErrorBoundary(suspenseNode);
         suspenseNode.child = renderSuspenseChild(suspenseNode, anchor);
         return suspenseNode;
       }
@@ -1094,6 +1147,7 @@ export function createReconciler<THostNode, TTextNode>(
             callback?.();
           },
         };
+        recordErrorBoundary(classNode);
         classNode.child = renderClassChild(classNode, anchor);
         if (vnode.ref !== null) scheduleRef(classNode, vnode.ref, instance);
         if (typeof instance.componentDidMount === "function") {
@@ -1130,6 +1184,7 @@ export function createReconciler<THostNode, TTextNode>(
           errorCaught: false,
           caughtError: undefined,
         };
+        recordErrorBoundary(comp);
         comp.child = renderComponentChild(comp, anchor);
         return comp;
       }
@@ -1815,18 +1870,30 @@ export function createReconciler<THostNode, TTextNode>(
       }
     }
 
+    function reportUncaughtError(err: unknown): void {
+      if (hostHooks.onUncaughtError !== undefined) {
+        hostHooks.onUncaughtError(err, { componentStack: "0" });
+        return;
+      }
+      throw err;
+    }
+
     return {
       render(element: unknown): void {
-        rootNode = patchSingleChild(
-          container,
-          rootNode,
-          element,
-          null,
-          EMPTY_CONTEXT_MAP,
-          null,
-          "0",
-        );
-        commitEffects();
+        try {
+          rootNode = patchSingleChild(
+            container,
+            rootNode,
+            element,
+            null,
+            EMPTY_CONTEXT_MAP,
+            null,
+            "0",
+          );
+          commitEffects();
+        } catch (err) {
+          reportUncaughtError(err);
+        }
       },
 
       hydrate(element: unknown, onRecoverableError?: (error: unknown) => void): void {
@@ -1848,6 +1915,9 @@ export function createReconciler<THostNode, TTextNode>(
             "0",
           );
           trimHydrationSiblings(container);
+        } catch (err) {
+          reportUncaughtError(err);
+          return;
         } finally {
           hydrationCursors = null;
           hydrationErrorHandler = undefined;
@@ -1866,9 +1936,13 @@ export function createReconciler<THostNode, TTextNode>(
       },
 
       flushSync(): void {
-        scheduler.flushSync();
-        flushDirtyComponents();
-        scheduler.flushSync();
+        try {
+          scheduler.flushSync();
+          flushDirtyComponents();
+          scheduler.flushSync();
+        } catch (err) {
+          reportUncaughtError(err);
+        }
       },
     };
   }

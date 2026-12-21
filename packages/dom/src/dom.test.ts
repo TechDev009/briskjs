@@ -1129,4 +1129,131 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     expect(order).toEqual(["effect", "render:registered=true"]);
     root.unmount();
   });
+
+  it("wires onCaughtError and onUncaughtError on createRoot", async () => {
+    const { ErrorBoundary } = await import("@reactant/core");
+    const caught: unknown[] = [];
+    const uncaught: unknown[] = [];
+
+    function Boom(): unknown {
+      throw new Error("boom-error");
+    }
+
+    const host1 = document.createElement("div");
+    document.body.appendChild(host1);
+    const r1 = createRoot(host1, {
+      onCaughtError: (err) => caught.push(err),
+    });
+    r1.render(createElement(ErrorBoundary, { fallback: "fallback" }, createElement(Boom, null)));
+    expect(host1.textContent).toBe("fallback");
+    expect(caught.length).toBe(1);
+    expect(String(caught[0])).toContain("boom-error");
+    r1.unmount();
+
+    const host2 = document.createElement("div");
+    document.body.appendChild(host2);
+    const r2 = createRoot(host2, {
+      onUncaughtError: (err) => uncaught.push(err),
+    });
+    r2.render(createElement(Boom, null));
+    expect(uncaught.length).toBe(1);
+    expect(String(uncaught[0])).toContain("boom-error");
+    r2.unmount();
+  });
+
+  it("propagates useActionState sync and async errors to the nearest ErrorBoundary", async () => {
+    const { ErrorBoundary, useActionState } = await import("@reactant/core");
+    let triggerSync!: () => void;
+    let triggerAsync!: () => void;
+
+    function SyncAction(): unknown {
+      const [_state, dispatch] = useActionState(() => {
+        throw new Error("sync-action-fail");
+      }, 0);
+      triggerSync = () => dispatch(undefined);
+      return createElement("span", null, "ok-sync");
+    }
+
+    function AsyncAction(): unknown {
+      const [_state, dispatch] = useActionState(async () => {
+        throw new Error("async-action-fail");
+      }, 0);
+      triggerAsync = () => dispatch(undefined);
+      return createElement("span", null, "ok-async");
+    }
+
+    const h1 = document.createElement("div");
+    document.body.appendChild(h1);
+    const r1 = createRoot(h1);
+    r1.render(
+      createElement(ErrorBoundary, { fallback: "caught-sync" }, createElement(SyncAction, null)),
+    );
+    triggerSync();
+    flushSync();
+    expect(h1.textContent).toBe("caught-sync");
+    r1.unmount();
+
+    const h2 = document.createElement("div");
+    document.body.appendChild(h2);
+    const r2 = createRoot(h2);
+    r2.render(
+      createElement(ErrorBoundary, { fallback: "caught-async" }, createElement(AsyncAction, null)),
+    );
+    triggerAsync();
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+    expect(h2.textContent).toBe("caught-async");
+    r2.unmount();
+  });
+
+  it("omits hydration comment markers in renderToStaticMarkup", async () => {
+    const { Suspense } = await import("@reactant/core");
+    const { renderToStaticMarkup } = await import("./server.ts");
+
+    const textHtml = renderToStaticMarkup(createElement("p", null, "a", "b"));
+    expect(textHtml).toBe("<p>ab</p>");
+
+    const never = new Promise<never>(() => {});
+    function SuspendNow(): unknown {
+      throw never;
+    }
+    const suspHtml = renderToStaticMarkup(
+      createElement(
+        Suspense,
+        { fallback: createElement("span", null, "loading") },
+        createElement(SuspendNow, null),
+      ),
+    );
+    expect(suspHtml).toBe("<span>loading</span>");
+  });
+
+  it("bubbles onFocus and onBlur via focusin and focusout", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const log: string[] = [];
+
+    root.render(
+      createElement(
+        "div",
+        {
+          id: "parent",
+          onFocus: () => log.push("parent:focus"),
+          onBlur: () => log.push("parent:blur"),
+        },
+        createElement("input", {
+          id: "child",
+          onFocus: () => log.push("child:focus"),
+          onBlur: () => log.push("child:blur"),
+        }),
+      ),
+    );
+
+    const child = host.querySelector("#child") as HTMLInputElement;
+    child.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    child.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    expect(log).toEqual(["child:focus", "parent:focus", "child:blur", "parent:blur"]);
+    root.unmount();
+  });
 });

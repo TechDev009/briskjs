@@ -26,8 +26,10 @@ const isCaptureOnly = (n: string): boolean =>
   n === "mouseenter" ||
   n === "mouseleave";
 
-function normalizeEventName(el: Element, name: string): string {
+function normalizeEventName(el: Element, name: string, capture: boolean): string {
   if (name === "doubleclick") return "dblclick";
+  if (name === "focus" && !capture) return "focusin";
+  if (name === "blur" && !capture) return "focusout";
   if (name === "change") {
     const tag = el.tagName;
     if (
@@ -193,7 +195,7 @@ export function createDomEventBridge(rootContainer: Element): DomEventBridge {
       capture: boolean,
       handler: DomEventHandler | undefined,
     ): void {
-      const nativeName = normalizeEventName(el, eventName);
+      const nativeName = normalizeEventName(el, eventName, capture);
       let map = handlersByElement.get(el);
       const key = handlerKey(nativeName, capture);
 
