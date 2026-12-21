@@ -85,6 +85,9 @@ function setControlledValue(el: Element, nextValue: unknown): void {
       return;
     }
     select.value = str;
+    if (isInvalid && select.selectedIndex === -1 && select.options.length > 0) {
+      select.selectedIndex = 0;
+    }
     return;
   }
   if (el.tagName === "OPTION") {

@@ -665,4 +665,76 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
         "Render them conditionally so that they only appear on the client render.",
     );
   });
+
+  it("handles <select> multiple toggling, controlled→uncontrolled persistence, and updated Symbol/function values", () => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const makeOpts = () => [
+      createElement("option", { value: "monkey" }, "A monkey!"),
+      createElement("option", { value: "giraffe" }, "A giraffe!"),
+      createElement("option", { value: "gorilla" }, "A gorilla!"),
+    ];
+
+    root.render(createElement("select", { defaultValue: "giraffe" }, ...makeOpts()));
+    const sel = host.firstChild as HTMLSelectElement;
+    expect(sel.value).toBe("giraffe");
+
+    root.render(
+      createElement(
+        "select",
+        { multiple: true, defaultValue: ["giraffe", "gorilla"] },
+        ...makeOpts(),
+      ),
+    );
+    expect(Array.from(sel.selectedOptions).map((o) => o.value)).toEqual(["giraffe", "gorilla"]);
+
+    root.render(createElement("select", { defaultValue: "gorilla" }, ...makeOpts()));
+    expect(sel.value).toBe("gorilla");
+
+    root.render(createElement("select", { value: "giraffe", onChange: () => {} }, ...makeOpts()));
+    expect(sel.value).toBe("giraffe");
+    root.render(createElement("select", null, ...makeOpts()));
+    expect(sel.value).toBe("giraffe");
+
+    root.render(
+      createElement(
+        "select",
+        { key: "sym", value: "monkey", onChange: () => {} },
+        createElement("option", { value: Symbol("foobar") }, "A Symbol!"),
+        createElement("option", { value: "monkey" }, "A monkey!"),
+      ),
+    );
+    const symSel = host.firstChild as HTMLSelectElement;
+    expect(symSel.value).toBe("monkey");
+    root.render(
+      createElement(
+        "select",
+        { key: "sym", value: Symbol("foobar"), onChange: () => {} },
+        createElement("option", { value: Symbol("foobar") }, "A Symbol!"),
+        createElement("option", { value: "monkey" }, "A monkey!"),
+      ),
+    );
+    expect(symSel.value).toBe("A Symbol!");
+
+    root.render(
+      createElement(
+        "select",
+        { key: "fn", value: "monkey", onChange: () => {} },
+        createElement("option", { value: () => {} }, "A function!"),
+        createElement("option", { value: "monkey" }, "A monkey!"),
+      ),
+    );
+    const fnSel = host.firstChild as HTMLSelectElement;
+    root.render(
+      createElement(
+        "select",
+        { key: "fn", value: () => {}, onChange: () => {} },
+        createElement("option", { value: () => {} }, "A function!"),
+        createElement("option", { value: "monkey" }, "A monkey!"),
+      ),
+    );
+    expect(fnSel.value).toBe("A function!");
+
+    root.unmount();
+  });
 });
