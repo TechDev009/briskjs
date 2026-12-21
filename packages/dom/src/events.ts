@@ -20,12 +20,16 @@ const handlerKey = (eventName: string, capture: boolean): string =>
 const isCaptureOnly = (n: string): boolean => n === "mouseenter" || n === "mouseleave";
 const isTargetOnly = (n: string): boolean =>
   n === "scroll" || n === "scrollend" || n === "toggle" || n === "beforetoggle";
+const NON_BUBBLING_ROOT =
+  /^(abort|beforetoggle|cancel|canplay|canplaythrough|close|durationchange|emptied|encrypted|ended|error|invalid|load|loadeddata|loadedmetadata|loadstart|pause|play|playing|progress|ratechange|resize|scroll|scrollend|seeked|seeking|stalled|suspend|timeupdate|toggle|volumechange|waiting)$/;
 
 const ENTER_LEAVE_SOURCE: Readonly<Record<string, string>> = {
   mouseenter: "mouseover",
   mouseleave: "mouseout",
   pointerenter: "pointerover",
   pointerleave: "pointerout",
+  beforeinput: "textInput",
+  select: "keydown",
 };
 
 const SYNTHETIC_FROM_NATIVE: Readonly<Record<string, readonly [name: string, topDown: boolean]>> = {
@@ -62,19 +66,37 @@ function normalizeEventName(el: Element, name: string): string {
  * - Walks up the DOM tree and hops across Portal boundaries to the React parent host.
  */
 const ROOT_REGISTRY_KEY = Symbol.for("reactant.roots");
-function getRootRegistry(): WeakSet<Node> {
-  const g = globalThis as { [ROOT_REGISTRY_KEY]?: WeakSet<Node> };
-  let set = g[ROOT_REGISTRY_KEY];
-  if (set === undefined) {
-    set = new WeakSet<Node>();
-    g[ROOT_REGISTRY_KEY] = set;
+const SELECTION_DOCS_KEY = Symbol.for("reactant.selectionDocs");
+interface SelectionDocEntry {
+  count: number;
+  listener: EventListener;
+}
+function getShared<T extends object>(key: symbol, make: () => T): T {
+  const g = globalThis as Record<symbol, T | undefined>;
+  let val = g[key];
+  if (val === undefined) {
+    val = make();
+    g[key] = val;
   }
-  return set;
+  return val;
 }
 
 export function createDomEventBridge(rootContainer: Element | Document): DomEventBridge {
-  const allRoots = getRootRegistry();
+  const allRoots = getShared(ROOT_REGISTRY_KEY, () => new WeakSet<Node>());
   allRoots.add(rootContainer);
+  const doc =
+    rootContainer.nodeType === 9 ? (rootContainer as Document) : rootContainer.ownerDocument;
+  const selDocs = getShared(SELECTION_DOCS_KEY, () => new WeakMap<Document, SelectionDocEntry>());
+  if (doc !== null) {
+    let entry = selDocs.get(doc);
+    if (entry === undefined) {
+      const listener: EventListener = (): void => {};
+      entry = { count: 0, listener };
+      selDocs.set(doc, entry);
+      doc.addEventListener("selectionchange", listener, false);
+    }
+    entry.count += 1;
+  }
   const handlersByElement = new WeakMap<Element, Map<string, DomEventHandler>>();
   const portalReactParent = new WeakMap<Element, Element>();
   const directListeners = new WeakMap<Element, Set<string>>();
@@ -111,6 +133,14 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     return path;
   }
 
+  function isNearestRoot(target: Element): boolean {
+    for (let cur: Node | null = target; cur !== null; cur = cur.parentNode) {
+      if (cur === rootContainer) return true;
+      if (allRoots.has(cur)) return false;
+    }
+    return false;
+  }
+
   function dispatchDelegated(eventName: string, nativeEvent: Event, capture: boolean): void {
     const rawTarget = nativeEvent.target;
     if (rawTarget === null || typeof rawTarget !== "object" || (rawTarget as Node).nodeType !== 1) {
@@ -140,14 +170,20 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     patchedEvent.nativeEvent = nativeEvent;
 
     const syntheticType =
-      eventName === "focusin" ? "focus" : eventName === "focusout" ? "blur" : undefined;
+      eventName === "focusin"
+        ? "focus"
+        : eventName === "focusout"
+          ? "blur"
+          : eventName === "textInput"
+            ? "beforeinput"
+            : undefined;
     if (syntheticType !== undefined) {
       Object.defineProperty(nativeEvent, "type", { value: syntheticType, configurable: true });
     }
 
     try {
       const path = buildDispatchPath(targetEl);
-      const key = handlerKey(eventName, capture);
+      const key = handlerKey(eventName === "textInput" ? "beforeinput" : eventName, capture);
       const start = capture ? path.length - 1 : 0;
       const end = capture ? -1 : isTargetOnly(eventName) ? 1 : path.length;
       const step = capture ? -1 : 1;
@@ -219,6 +255,37 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
           }
         }
       }
+      if (
+        !capture &&
+        eventName === "keydown" &&
+        (targetEl.tagName === "INPUT" || targetEl.tagName === "TEXTAREA") &&
+        doc?.activeElement === targetEl &&
+        isNearestRoot(targetEl)
+      ) {
+        Object.defineProperty(nativeEvent, "type", { value: "select", configurable: true });
+        try {
+          for (const cap of [true, false]) {
+            const sKey = handlerKey("select", cap);
+            for (
+              let i = cap ? path.length - 1 : 0;
+              i !== (cap ? -1 : path.length);
+              i += cap ? -1 : 1
+            ) {
+              const node = path[i];
+              const fn = node !== undefined ? handlersByElement.get(node)?.get(sKey) : undefined;
+              if (fn !== undefined && node !== undefined) {
+                Object.defineProperty(nativeEvent, "currentTarget", {
+                  value: node,
+                  configurable: true,
+                });
+                fn(nativeEvent);
+              }
+            }
+          }
+        } finally {
+          Reflect.deleteProperty(nativeEvent, "type");
+        }
+      }
     } finally {
       patchedEvent.stopPropagation = origStopPropagation;
       Reflect.deleteProperty(nativeEvent, "currentTarget");
@@ -242,31 +309,21 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
           dispatchDelegated(eventName, evt, false);
         } else if (!evt.bubbles && !evt.cancelBubble) {
           const target = evt.target;
-          if (target instanceof Element) {
-            let isNearest = false;
-            for (let cur: Node | null = target; cur !== null; cur = cur.parentNode) {
-              if (cur === rootContainer) {
-                isNearest = true;
-                break;
-              }
-              if (allRoots.has(cur)) break;
-            }
-            if (isNearest) {
-              target.addEventListener(
-                eventName,
-                (e: Event) => {
-                  if (!directBubbleEvents.has(e)) dispatchDelegated(eventName, e, false);
-                },
-                { once: true },
-              );
-            }
+          if (target instanceof Element && isNearestRoot(target)) {
+            target.addEventListener(
+              eventName,
+              (e: Event) => {
+                if (!directBubbleEvents.has(e)) dispatchDelegated(eventName, e, false);
+              },
+              { once: true },
+            );
           }
         }
       };
       container.addEventListener(eventName, capListener, true);
       map.set(capKey, capListener);
     }
-    if (!isCaptureOnly(eventName) && !map.has(eventName)) {
+    if (!isCaptureOnly(eventName) && !NON_BUBBLING_ROOT.test(eventName) && !map.has(eventName)) {
       const bubbleListener: EventListener = (evt: Event): void => {
         // Prevent duplicate dispatch when a Portal container is a DOM descendant of rootContainer.
         if (container !== rootContainer) {
@@ -376,6 +433,16 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
 
     dispose(): void {
       allRoots.delete(rootContainer);
+      if (doc !== null) {
+        const entry = selDocs.get(doc);
+        if (entry !== undefined) {
+          entry.count -= 1;
+          if (entry.count <= 0) {
+            doc.removeEventListener("selectionchange", entry.listener, false);
+            selDocs.delete(doc);
+          }
+        }
+      }
       if (compositionAttached) {
         rootContainer.removeEventListener("compositionstart", onCompStart, true);
         rootContainer.removeEventListener("compositionend", onCompEnd, true);

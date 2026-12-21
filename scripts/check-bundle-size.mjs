@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 18 * 1024, // 18 KB budget
+    maxGzipBytes: 18.5 * 1024, // 18.5 KB budget
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 21.25 * 1024, // 21.25 KB incl. enter/leave synthesis, direct target bubble, continuous event lane heuristic, StrictMode hydration replay
+    maxGzipBytes: 21.75 * 1024, // 21.75 KB incl. non-bubbling root skip, selectionchange refcount, beforeinput/select synthesis
   },
   {
     label: "Server SSR (@reactant/dom/server)",

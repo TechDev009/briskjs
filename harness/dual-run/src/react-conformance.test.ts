@@ -1549,4 +1549,76 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
 
     root.unmount();
   });
+
+  it("synthesizes beforeinput from textInput and select from keydown on nearest root, skips non-bubbling root listeners, and refcounts selectionchange", () => {
+    const selCalls: unknown[] = [];
+    const origDocAdd = document.addEventListener.bind(document);
+    const origDocRm = document.removeEventListener.bind(document);
+    document.addEventListener = ((
+      type: string,
+      fn: EventListenerOrEventListenerObject,
+      opts?: boolean | AddEventListenerOptions,
+    ) => {
+      if (type === "selectionchange") selCalls.push(opts);
+      return origDocAdd(type, fn, opts);
+    }) as typeof document.addEventListener;
+
+    const host = document.createElement("div");
+    const host2 = document.createElement("div");
+    document.body.appendChild(host);
+    document.body.appendChild(host2);
+
+    const addedBubble: string[] = [];
+    const origHostAdd = host.addEventListener.bind(host);
+    host.addEventListener = ((
+      type: string,
+      fn: EventListenerOrEventListenerObject,
+      opts?: boolean | AddEventListenerOptions,
+    ) => {
+      if (!(opts === true || (typeof opts === "object" && opts?.capture))) addedBubble.push(type);
+      return origHostAdd(type, fn, opts);
+    }) as typeof host.addEventListener;
+
+    let root1: ReturnType<typeof createRoot>;
+    let root2: ReturnType<typeof createRoot>;
+    try {
+      root1 = createRoot(host);
+      root2 = createRoot(host2);
+      expect(selCalls).toEqual([false]);
+
+      const log: string[] = [];
+      root1.render(
+        createElement(
+          "div",
+          {
+            onPlay: () => {},
+            onBeforeInputCapture: (e: Event) => log.push(`before:${e.type}:cap`),
+            onBeforeInput: (e: Event) => log.push(`before:${e.type}:bub`),
+            onSelectCapture: (e: Event) => log.push(`select:${e.type}:cap`),
+            onSelect: (e: Event) => log.push(`select:${e.type}:bub`),
+          },
+          createElement("input", { id: "inp", type: "text" }),
+        ),
+      );
+      flushSync();
+      expect(addedBubble).not.toContain("play");
+
+      const inp = host.querySelector("#inp") as HTMLInputElement;
+      inp.dispatchEvent(new Event("textInput", { bubbles: true }));
+      inp.focus();
+      inp.dispatchEvent(new Event("keydown", { bubbles: true }));
+      expect(log).toEqual([
+        "before:beforeinput:cap",
+        "before:beforeinput:bub",
+        "select:select:cap",
+        "select:select:bub",
+      ]);
+
+      root1.unmount();
+      root2.unmount();
+    } finally {
+      document.addEventListener = origDocAdd;
+      document.removeEventListener = origDocRm;
+    }
+  });
 });
