@@ -30,6 +30,7 @@ export type {
 } from "./contracts.ts";
 export {
   type ActiveComponentContext,
+  addTransitionType,
   type Deps,
   type Dispatch,
   type EffectCallback,
@@ -37,6 +38,7 @@ export {
   type EffectTiming,
   type FormStatus,
   type FormStatusChannel,
+  getActiveTransitionTypes,
   isInTransition,
   runWithHookContext,
   setDebugValueSink,
@@ -98,6 +100,11 @@ export {
   type SuspenseListProps,
   type SuspenseProps,
   use,
+  ViewTransition,
+  type ViewTransitionCallback,
+  type ViewTransitionClass,
+  type ViewTransitionInstance,
+  type ViewTransitionProps,
 } from "./suspense.ts";
 export {
   type AnyComponentFn,

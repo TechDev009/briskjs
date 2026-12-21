@@ -63,4 +63,33 @@ describe("@reactant/compat unit contracts", () => {
     expect(isValidElement(arr[0]) && arr[0].key).toBe(".0");
     expect(isValidElement(arr[1]) && arr[1].key).toBe("k2");
   });
+
+  it("supports addTransitionType, cacheSignal/runWithCacheSignal, and ViewTransition exports", async () => {
+    const {
+      ViewTransition,
+      addTransitionType,
+      cacheSignal,
+      getActiveTransitionTypes,
+      runWithCacheSignal,
+      startTransition,
+      unstable_ViewTransition,
+    } = await import("./index.ts");
+
+    expect(ViewTransition).toBe(unstable_ViewTransition);
+    expect(cacheSignal()).toBeNull();
+
+    const controller = new AbortController();
+    runWithCacheSignal(controller.signal, () => {
+      expect(cacheSignal()).toBe(controller.signal);
+    });
+    expect(cacheSignal()).toBeNull();
+
+    expect(getActiveTransitionTypes()).toEqual([]);
+    startTransition(() => {
+      addTransitionType("nav-forward");
+      addTransitionType("nav-forward");
+      expect(getActiveTransitionTypes()).toEqual(["nav-forward"]);
+    });
+    expect(getActiveTransitionTypes()).toEqual([]);
+  });
 });

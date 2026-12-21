@@ -1457,4 +1457,48 @@ describe("@reactant/dom Phase 1 browser integration", () => {
 
     root.unmount();
   });
+
+  it("mounts, updates, and exits <ViewTransition> with viewTransitionName wrapper when named", async () => {
+    const { ViewTransition } = await import("@reactant/core");
+    const events: string[] = [];
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    root.render(
+      createElement(
+        ViewTransition,
+        {
+          name: "hero",
+          onEnter: (inst: { readonly name: string }) => events.push(`enter:${inst.name}`),
+          onUpdate: (inst: { readonly name: string }) => events.push(`update:${inst.name}`),
+          onExit: (inst: { readonly name: string }) => events.push(`exit:${inst.name}`),
+        },
+        createElement("span", null, "v1"),
+      ),
+    );
+    flushSync();
+    const wrapper = host.firstElementChild as HTMLElement;
+    expect(wrapper.style.display).toBe("contents");
+    expect(events).toEqual(["enter:hero"]);
+
+    root.render(
+      createElement(
+        ViewTransition,
+        {
+          name: "hero",
+          onEnter: (inst: { readonly name: string }) => events.push(`enter:${inst.name}`),
+          onUpdate: (inst: { readonly name: string }) => events.push(`update:${inst.name}`),
+          onExit: (inst: { readonly name: string }) => events.push(`exit:${inst.name}`),
+        },
+        createElement("span", null, "v2"),
+      ),
+    );
+    flushSync();
+    expect(events).toEqual(["enter:hero", "exit:hero", "update:hero"]);
+
+    root.unmount();
+    expect(events).toEqual(["enter:hero", "exit:hero", "update:hero", "exit:hero"]);
+  });
 });

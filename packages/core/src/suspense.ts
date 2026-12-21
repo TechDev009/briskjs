@@ -1,6 +1,6 @@
 import { REACT_SUSPENSE_SYMBOL, VNodeFlag } from "@reactant/shared";
 import { type Context, createContext } from "./context.ts";
-import { useContext } from "./hooks.ts";
+import { getActiveTransitionTypes, useContext, useLayoutEffect, useRef } from "./hooks.ts";
 import { createElement } from "./jsx-runtime.ts";
 import { type AnyComponentFn, type ComponentFn, type VNode, createVNode } from "./vnode.ts";
 
@@ -34,6 +34,65 @@ export function Activity(props: ActivityProps): VNode {
     hidden ? { hidden: true, style: HIDDEN_STYLE } : { hidden: false },
     createElement(ACTIVITY_HIDDEN_CONTEXT.Provider, { value: hidden }, props.children ?? null),
   );
+}
+
+export type ViewTransitionClass = string | "auto" | "none" | Readonly<Record<string, string>>;
+
+export interface ViewTransitionInstance {
+  readonly name: string;
+}
+
+export type ViewTransitionCallback = (
+  instance: ViewTransitionInstance,
+  types: readonly string[],
+) => void;
+
+export interface ViewTransitionProps extends Record<string, unknown> {
+  readonly name?: string;
+  readonly enter?: ViewTransitionClass;
+  readonly exit?: ViewTransitionClass;
+  readonly update?: ViewTransitionClass;
+  readonly share?: ViewTransitionClass;
+  readonly default?: ViewTransitionClass;
+  readonly onEnter?: ViewTransitionCallback;
+  readonly onExit?: ViewTransitionCallback;
+  readonly onUpdate?: ViewTransitionCallback;
+  readonly onShare?: ViewTransitionCallback;
+  readonly children?: unknown;
+}
+
+/**
+ * React 19.2 `<ViewTransition>`: runs enter/update/exit callbacks with active
+ * transition types from `addTransitionType()` and applies CSS `view-transition-name`
+ * via a zero-layout `display: contents` wrapper when `name` is provided.
+ */
+export function ViewTransition(props: ViewTransitionProps): unknown {
+  const mounted = useRef(false);
+  const name = props.name ?? "auto";
+  const cbRef = useRef(props);
+  cbRef.current = props;
+  useLayoutEffect(() => {
+    const p = cbRef.current ?? props;
+    const inst: ViewTransitionInstance = { name };
+    const types = getActiveTransitionTypes();
+    if (!mounted.current) {
+      mounted.current = true;
+      p.onEnter?.(inst, types);
+    } else {
+      p.onUpdate?.(inst, types);
+    }
+    return () => {
+      (cbRef.current ?? props).onExit?.(inst, getActiveTransitionTypes());
+    };
+  });
+  if (props.name !== undefined) {
+    return createElement(
+      "div",
+      { style: { display: "contents", viewTransitionName: props.name } },
+      props.children ?? null,
+    );
+  }
+  return props.children ?? null;
 }
 
 export interface SuspenseListCoordinator {

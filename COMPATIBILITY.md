@@ -11,11 +11,11 @@ Verified via `npm run check`:
 | TypeScript (`tsc -b tsconfig.json`) | Pass (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `isolatedDeclarations`) |
 | Lint & Format (`biome check .`) | Pass (`104` files, `0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
-| Clone Check (`jscpd packages harness`) | `9` clones (`86` lines / `0.64%`, `940` tokens / `0.7%`), **0 production clones** |
-| Unit & Integration Tests (`vitest`) | **32/32** files, **247/247** tests passed |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `43,875 B` raw / `15,861 B` gzipped (budget: `16,128 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `52,719 B` raw / `18,986 B` gzipped (budget: `19,200 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `13,219 B` raw / `5,446 B` gzipped (budget: `12,288 B`) |
+| Clone Check (`jscpd packages harness`) | `9` clones (`86` lines / `0.63%`, `940` tokens / `0.69%`), **0 production clones** |
+| Unit & Integration Tests (`vitest`) | **32/32** files, **249/249** tests passed |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `44,435 B` raw / `16,092 B` gzipped (budget: `16,384 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `53,279 B` raw / `19,207 B` gzipped (budget: `19,456 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `13,244 B` raw / `5,456 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -93,14 +93,16 @@ Script: `scripts/browser-e2e-libs.mjs`
 19. **Legacy `UNSAFE_componentWill*` lifecycles** (`packages/core/src/class-component.ts`, `packages/core/src/reconciler.ts`): invoked `UNSAFE_componentWillMount`, `UNSAFE_componentWillReceiveProps`, and `UNSAFE_componentWillUpdate` when `getDerivedStateFromProps` is absent, with zero allocation when unused.
 20. **`<Activity>` effect pause and resume** (`packages/core/src/suspense.ts`, `packages/core/src/hooks.ts`, `packages/core/src/reconciler.ts`): provides an internal `ACTIVITY_HIDDEN_CONTEXT` so hiding an `<Activity>` cleans up effects and `useSyncExternalStore` subscriptions across normal and `memo`ized subtrees, suppresses new effects while hidden, and re-runs them on return to `"visible"` while preserving DOM and state.
 21. **`useOptimistic` async-transition auto-revert** (`packages/core/src/hooks.ts`): tracks optimistic updates inside `startTransition` / `useTransition` via a reference-guarded revert callback so settled (resolved or rejected) async transitions and synchronous throws revert back to `passthrough` even when `passthrough` stays identical.
+22. **`<ViewTransition>` and `unstable_ViewTransition`** (`packages/core/src/suspense.ts`, `packages/compat/src/index.ts`): implemented React 19.2 `<ViewTransition>` firing `onEnter`/`onUpdate`/`onExit` with active transition types and applying CSS `view-transition-name` via a zero-layout `display: contents` wrapper when `name` is set (zero extra DOM node when omitted).
+23. **`addTransitionType` & `getActiveTransitionTypes`** (`packages/core/src/hooks.ts`, `packages/compat/src/index.ts`): records transition types lazily inside `startTransition` / `useTransition` scopes and feeds them to `<ViewTransition>` callbacks.
+24. **Scoped `cacheSignal` & `runWithCacheSignal`** (`packages/compat/src/index.ts`): returns the active request/cache `AbortSignal` inside `runWithCacheSignal(signal, fn)` and `null` outside, matching React 19.2 RSC semantics.
 
 ## Known Trade-offs & Remaining Gaps
 
 Tracked intentionally to avoid hot-path allocations or extra bundle weight in production:
 
 - **`StrictMode` (`packages/compat/src/index.ts`):** Pass-through wrapper; double-invocation is toggled globally via `setStrictModeDoubleInvoke(true)` rather than per-VNode flags.
-- **Dev / RSC stubs (`packages/compat/src/index.ts`):** `addTransitionType`, `cacheSignal`, and `captureOwnerStack` are no-op / `null` stubs.
-- **`<ViewTransition>` (React 19.2):** Not implemented.
+- **`captureOwnerStack` (`packages/compat/src/index.ts`):** Dev-only stack helper; returns `null` (matching production React).
 
 ## Reproducing the Results
 

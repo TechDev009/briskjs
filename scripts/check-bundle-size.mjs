@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 15.75 * 1024, // 15.75 KB budget (incl. Activity effect pause/resume, useOptimistic revert, SuspenseList, StrictMode, error boundaries)
+    maxGzipBytes: 16 * 1024, // 16 KB budget (incl. Activity, ViewTransition, addTransitionType, useOptimistic revert, SuspenseList, StrictMode, error boundaries)
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 18.75 * 1024, // 18.75 KB incl. block, list, resources, IME, DevTools, Activity effect pause/resume, useOptimistic revert
+    maxGzipBytes: 19 * 1024, // 19 KB incl. block, list, resources, IME, DevTools, Activity, ViewTransition, addTransitionType, useOptimistic revert
   },
   {
     label: "Server SSR (@reactant/dom/server)",

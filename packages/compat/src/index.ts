@@ -23,12 +23,31 @@ export const version: string = "19.0.0";
 /** React 19 alias for `useActionState`. */
 export const useFormState: typeof Core.useActionState = Core.useActionState;
 
-/** React 19 transition annotation hook (no-op when view transitions are unused). */
-export function addTransitionType(_type: string): void {}
+/** React 19.2 transition type annotation hook wired into `<ViewTransition>`. */
+export const addTransitionType: typeof Core.addTransitionType = Core.addTransitionType;
 
-/** React 19 `cacheSignal()` returns an AbortSignal inside a scoped cache lifetime, or `null`. */
+/** React 19.2 `<ViewTransition>` and `unstable_ViewTransition` alias. */
+export const ViewTransition: typeof Core.ViewTransition = Core.ViewTransition;
+export const unstable_ViewTransition: typeof Core.ViewTransition = Core.ViewTransition;
+
+let currentCacheSignal: AbortSignal | null = null;
+
+/**
+ * Runs `fn` with a request- or cache-scoped `AbortSignal` visible to `cacheSignal()`.
+ */
+export function runWithCacheSignal<T>(signal: AbortSignal | null, fn: () => T): T {
+  const prev = currentCacheSignal;
+  currentCacheSignal = signal;
+  try {
+    return fn();
+  } finally {
+    currentCacheSignal = prev;
+  }
+}
+
+/** React 19.2 `cacheSignal()` returns an AbortSignal inside a scoped cache lifetime, or `null`. */
 export function cacheSignal(): AbortSignal | null {
-  return null;
+  return currentCacheSignal;
 }
 
 /** React 19 `captureOwnerStack()` returns the current owner stack in dev, or `null`. */
@@ -310,6 +329,9 @@ export interface ReactCompatDefaultExport {
   readonly useEffectEvent: typeof Core.useEffectEvent;
   readonly startTransition: typeof Core.startTransition;
   readonly addTransitionType: typeof addTransitionType;
+  readonly ViewTransition: typeof ViewTransition;
+  readonly unstable_ViewTransition: typeof unstable_ViewTransition;
+  readonly Activity: typeof Core.Activity;
   readonly cacheSignal: typeof cacheSignal;
   readonly captureOwnerStack: typeof captureOwnerStack;
 }
@@ -355,6 +377,9 @@ const ReactDefault: ReactCompatDefaultExport = {
   useEffectEvent: Core.useEffectEvent,
   startTransition: Core.startTransition,
   addTransitionType,
+  ViewTransition,
+  unstable_ViewTransition,
+  Activity: Core.Activity,
   cacheSignal,
   captureOwnerStack,
 };

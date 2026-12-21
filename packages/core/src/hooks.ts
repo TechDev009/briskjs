@@ -348,13 +348,32 @@ export function useImperativeHandle<T>(
 
 let inTransition = false;
 let activeReverts: (() => void)[] | null = null;
+let activeTypes: string[] | null = null;
+const EMPTY_TYPES: readonly string[] = Object.freeze([]);
+
+/**
+ * React 19.2 `addTransitionType(type)`: annotates the currently active transition
+ * so `<ViewTransition>` callbacks receive the matching transition types.
+ */
+export function addTransitionType(type: string): void {
+  if (!inTransition) return;
+  if (activeTypes === null) activeTypes = [type];
+  else if (!activeTypes.includes(type)) activeTypes.push(type);
+}
+
+/** Returns transition types registered in the active transition scope (empty outside). */
+export function getActiveTransitionTypes(): readonly string[] {
+  return activeTypes ?? EMPTY_TYPES;
+}
 
 function runTransition(scope: TransitionCallback): unknown {
   const prev = inTransition;
   const prevReverts = activeReverts;
+  const prevTypes = activeTypes;
   const local: (() => void)[] = [];
   inTransition = true;
   activeReverts = local;
+  activeTypes = null;
   const done = (): void => {
     for (const fn of local) fn();
   };
@@ -364,11 +383,13 @@ function runTransition(scope: TransitionCallback): unknown {
   } catch (err) {
     inTransition = prev;
     activeReverts = prevReverts;
+    activeTypes = prevTypes;
     done();
     throw err;
   }
   inTransition = prev;
   activeReverts = prevReverts;
+  activeTypes = prevTypes;
   if (isHookThenable(result) && local.length > 0) result.then(done, done);
   return result;
 }
