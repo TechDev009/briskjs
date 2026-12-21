@@ -38,6 +38,7 @@ import {
   type VNodeKey,
   type VNodeType,
   isForwardRefType,
+  isLazyType,
   isMemoType,
   isVerifiedVNode,
   resolveFlags,
@@ -284,6 +285,7 @@ export function createReconciler<THostNode, TTextNode>(
     hostNode: THostNode,
     prevProps: Readonly<Record<string, unknown>>,
     nextProps: Readonly<Record<string, unknown>>,
+    tag?: string,
   ): void {
     if (prevProps === nextProps) return;
     if (prevProps !== EMPTY_RECORD) {
@@ -322,6 +324,11 @@ export function createReconciler<THostNode, TTextNode>(
       if (rawKey === "dangerouslySetInnerHTML") {
         const htmlObj = nextValue as { readonly __html?: unknown } | undefined;
         const rawHtml = typeof htmlObj?.__html === "string" ? htmlObj.__html : "";
+        if (tag === "style") {
+          host.clearChildren?.(hostNode);
+          host.insertBefore(hostNode, host.createText(rawHtml), null);
+          continue;
+        }
         const trusted = host.security.sanitizeHtml(rawHtml);
         host.setTrustedHtml(hostNode, trusted);
         continue;
@@ -553,6 +560,9 @@ export function createReconciler<THostNode, TTextNode>(
       }
       if (isMemoType(type)) {
         return invokeFunctionType(type.type, props, ref);
+      }
+      if (isLazyType(type)) {
+        return invokeFunctionType(type._init(type._payload) as VNodeType, props, ref);
       }
       if (typeof type === "function") {
         // React 19 passes `ref` inside props when present so function components can accept ref directly.
@@ -969,7 +979,7 @@ export function createReconciler<THostNode, TTextNode>(
         );
 
         if (boundary !== null) hostHooks.attachEventBoundary?.(el, boundary);
-        applyElementProps(el, EMPTY_RECORD, appliedProps);
+        applyElementProps(el, EMPTY_RECORD, appliedProps, tag);
 
         const rawChildren = vnode.props["children"];
         let mountedChildren: MountedNode<THostNode, TTextNode>[];
@@ -1280,7 +1290,7 @@ export function createReconciler<THostNode, TTextNode>(
             prev.formChannel,
           );
           if (formChannel !== undefined) prev.formChannel = formChannel;
-          applyElementProps(prev.hostNode, prev.props, nextPropsToApply);
+          applyElementProps(prev.hostNode, prev.props, nextPropsToApply, prev.tag);
           prev.props = nextPropsToApply;
           const rawChildren = vnode.props["children"];
           const prevNs = currentNamespace;

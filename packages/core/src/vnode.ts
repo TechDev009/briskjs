@@ -68,6 +68,22 @@ export type VNodeKey = string | number | null;
 
 export const FORWARD_REF_SYMBOL: symbol = Symbol.for("react.forward_ref");
 export const MEMO_SYMBOL: symbol = Symbol.for("react.memo");
+export const LAZY_SYMBOL: symbol = Symbol.for("react.lazy");
+
+export interface LazyComponent {
+  readonly $$typeof: symbol;
+  readonly _payload: unknown;
+  readonly _init: (payload: unknown) => unknown;
+}
+
+export function isLazyType(value: unknown): value is LazyComponent {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { $$typeof?: unknown }).$$typeof === LAZY_SYMBOL &&
+    typeof (value as { _init?: unknown })._init === "function"
+  );
+}
 
 export function forwardRef<
   TInstance,
@@ -146,6 +162,7 @@ export function resolveFlags(type: VNodeType): VNodeFlagMask {
   if (
     isForwardRefType(type) ||
     isMemoType(type) ||
+    isLazyType(type) ||
     (typeof type === "object" &&
       type !== null &&
       (type as { $$typeof?: unknown }).$$typeof === CONTEXT_SYMBOL)
