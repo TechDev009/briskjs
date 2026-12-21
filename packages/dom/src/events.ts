@@ -52,12 +52,12 @@ function normalizeEventName(el: Element, name: string, capture: boolean): string
  * - Stores element handlers in a WeakMap (zero DOM expando leaks).
  * - Walks up the DOM tree and hops across Portal boundaries to the React parent host.
  */
-export function createDomEventBridge(rootContainer: Element): DomEventBridge {
+export function createDomEventBridge(rootContainer: Element | Document): DomEventBridge {
   const handlersByElement = new WeakMap<Element, Map<string, DomEventHandler>>();
   const portalReactParent = new WeakMap<Element, Element>();
-  const attachedContainers = new Set<Element>();
+  const attachedContainers = new Set<Element | Document>();
   const delegatedEvents = new Set<string>();
-  const containerListeners = new Map<Element, Map<string, EventListener>>();
+  const containerListeners = new Map<Element | Document, Map<string, EventListener>>();
   let composingTarget: Element | null = null;
   let compositionAttached = false;
 
@@ -145,7 +145,7 @@ export function createDomEventBridge(rootContainer: Element): DomEventBridge {
     }
   }
 
-  function attachEventToContainer(container: Element, eventName: string): void {
+  function attachEventToContainer(container: Element | Document, eventName: string): void {
     let map = containerListeners.get(container);
     if (map === undefined) {
       map = new Map<string, EventListener>();
@@ -178,7 +178,7 @@ export function createDomEventBridge(rootContainer: Element): DomEventBridge {
     }
   }
 
-  function registerContainer(container: Element): void {
+  function registerContainer(container: Element | Document): void {
     if (attachedContainers.has(container)) return;
     attachedContainers.add(container);
     for (const eventName of delegatedEvents) {

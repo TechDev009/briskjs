@@ -21,7 +21,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "@reactant/compat";
-import { Suspense } from "@reactant/core";
+import { Activity, Suspense, ViewTransition } from "@reactant/core";
 import { createRoot, flushSync, hydrateRoot } from "@reactant/dom/client";
 import { renderToString } from "@reactant/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -440,6 +440,137 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     const root = hydrateRoot(host, tree);
     expect(host.querySelector("h1")).toBe(originalHeading);
     expect(host.querySelector("h1")?.textContent).toBe("Hi");
+    root.unmount();
+  });
+
+  it("unwraps react.lazy Flight-style elements and direct children", () => {
+    const lazyElement = {
+      $$typeof: Symbol.for("react.lazy"),
+      _payload: "ok-lazy",
+      _init: (payload: string) => createElement("span", { id: "lz" }, payload),
+    };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    root.render(createElement("div", null, lazyElement));
+    expect(host.querySelector("#lz")?.textContent).toBe("ok-lazy");
+    root.unmount();
+  });
+
+  it("retries root render and flushDirtyComponents on suspended thenables", async () => {
+    let resolved = false;
+    let resolveFn!: () => void;
+    const gate = new Promise<string>((res) => {
+      resolveFn = () => {
+        resolved = true;
+        res("ready");
+      };
+    });
+    let setStep!: (n: number) => void;
+
+    function AsyncLeaf(props: { readonly step: number }): unknown {
+      if (props.step === 1 && !resolved) {
+        throw gate;
+      }
+      return createElement("p", { id: "st" }, `step=${props.step}`);
+    }
+
+    function App(): unknown {
+      const [step, update] = useState(0);
+      setStep = update;
+      return createElement(AsyncLeaf, { step });
+    }
+
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    root.render(createElement(App, null));
+    expect(host.querySelector("#st")?.textContent).toBe("step=0");
+
+    setStep(1);
+    await Promise.resolve();
+    resolveFn();
+    await gate;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(host.querySelector("#st")?.textContent).toBe("step=1");
+    root.unmount();
+  });
+
+  it("hydrates <ViewTransition> and <Activity> wrappers without stealing or misplacing SSR nodes", () => {
+    let setTab!: (t: "a" | "b") => void;
+    function Tabs(): unknown {
+      const [tab, update] = useState<"a" | "b">("a");
+      setTab = update;
+      return createElement(
+        "section",
+        null,
+        createElement(
+          ViewTransition,
+          { name: "demo-panel" },
+          createElement(
+            Activity,
+            { mode: tab === "a" ? "visible" : "hidden" },
+            createElement("div", { id: "panel-a" }, "Panel A"),
+          ),
+          createElement(
+            Activity,
+            { mode: tab === "b" ? "visible" : "hidden" },
+            createElement("div", { id: "panel-b" }, "Panel B"),
+          ),
+        ),
+      );
+    }
+
+    const host = document.createElement("div");
+    host.innerHTML = '<section><div id="panel-a">Panel A</div></section>';
+    const ssrPanelA = host.querySelector("#panel-a");
+    const errors: unknown[] = [];
+
+    const root = hydrateRoot(host, createElement(Tabs, null), {
+      onRecoverableError: (e) => errors.push(e),
+    });
+    expect(errors).toEqual([]);
+    const panelA = host.querySelector("#panel-a") as HTMLElement;
+    expect(panelA).toBe(ssrPanelA);
+    expect(panelA.parentElement?.hasAttribute("hidden")).toBe(false);
+
+    setTab("b");
+    flushSync();
+    expect(panelA.parentElement?.hasAttribute("hidden")).toBe(true);
+    const panelB = host.querySelector("#panel-b") as HTMLElement;
+    expect(panelB.parentElement?.hasAttribute("hidden")).toBe(false);
+    root.unmount();
+  });
+
+  it("skips Next.js SSR <head>, <script>, and empty <div hidden> during Document hydration", () => {
+    const doc = document.implementation.createHTMLDocument("test");
+    doc.head.innerHTML = '<meta charset="utf-8">';
+    doc.body.innerHTML =
+      '<div hidden=""></div><main><h1>OK</h1></main><script>/* next_f */</script>';
+    const origMain = doc.body.querySelector("main");
+    const origHidden = doc.body.querySelector("div[hidden]");
+    const origScript = doc.body.querySelector("script");
+    const errors: unknown[] = [];
+
+    const root = hydrateRoot(
+      doc,
+      createElement(
+        "html",
+        { lang: "en" },
+        createElement("body", null, createElement("main", null, createElement("h1", null, "OK"))),
+      ),
+      { onRecoverableError: (e) => errors.push(e) },
+    );
+    expect(errors).toEqual([]);
+    expect(doc.body.querySelector("main")).toBe(origMain);
+    expect(doc.body.querySelector("div[hidden]")).toBe(origHidden);
+    expect(doc.body.querySelector("script")).toBe(origScript);
+    root.unmount();
+  });
+
+  it("renders safe <style dangerouslySetInnerHTML> text without loosening HTML sinks", () => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    root.render(createElement("style", { dangerouslySetInnerHTML: { __html: ".x{color:red}" } }));
+    expect(host.querySelector("style")?.textContent).toBe(".x{color:red}");
     root.unmount();
   });
 });

@@ -10,7 +10,7 @@ export interface DevToolsFiberSnapshot {
 
 export interface DevToolsRootEntry {
   readonly id: number;
-  readonly container: Element;
+  readonly container: Element | Document;
   readonly commitCount: number;
   readonly lastCommitDurationMs: number;
   readonly lastOwnerStack?: string;
@@ -77,7 +77,7 @@ export function serializeDomTree(root: Element): DevToolsFiberSnapshot {
  * Read-only DevTools bridge: notifies an installed global hook without exposing
  * mutable reconciler internals. Zero allocation when no hook is present.
  */
-export function registerDevToolsRoot(container: Element): DevToolsRootHandle {
+export function registerDevToolsRoot(container: Element | Document): DevToolsRootHandle {
   const hook = (globalThis as { __REACT_DEVTOOLS_GLOBAL_HOOK__?: GlobalDevToolsHook })
     .__REACT_DEVTOOLS_GLOBAL_HOOK__;
   if (!hook) return NOOP_HANDLE;
@@ -95,9 +95,11 @@ export function registerDevToolsRoot(container: Element): DevToolsRootHandle {
   let commitCount = 0;
   let lastCommitDurationMs = 0;
   const includeFiberTree = hook.supportsFiber === true;
+  const rootEl =
+    container.nodeType === 9 ? (container as Document).documentElement : (container as Element);
   const entry = (): DevToolsRootEntry =>
-    includeFiberTree
-      ? { id, container, commitCount, lastCommitDurationMs, fiberTree: serializeDomTree(container) }
+    includeFiberTree && rootEl !== null
+      ? { id, container, commitCount, lastCommitDurationMs, fiberTree: serializeDomTree(rootEl) }
       : { id, container, commitCount, lastCommitDurationMs };
 
   hook.onEngineRootMounted?.(entry());

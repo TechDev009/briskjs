@@ -38,10 +38,13 @@ export function flushSync<T>(fn?: () => T): T | undefined {
 }
 
 function createInternalRoot(
-  container: Element,
+  container: Element | Document,
   options: CreateRootOptions,
 ): { readonly root: ReconcilerRoot; readonly domRoot: DomRoot } {
-  const doc: Document = container.ownerDocument ?? globalThis.document;
+  const doc: Document =
+    container.nodeType === 9
+      ? (container as Document)
+      : (container.ownerDocument ?? globalThis.document);
   const security = createSecuritySink(options.securityPolicy);
   const scheduler = options.scheduler ?? createMicrotaskScheduler();
   const eventBridge = createDomEventBridge(container);
@@ -77,7 +80,7 @@ function createInternalRoot(
     },
   });
 
-  const root = reconciler.createRoot(container);
+  const root = reconciler.createRoot(container as Element);
   const devtools = registerDevToolsRoot(container);
   activeRootsForFlush.add(root);
 
@@ -109,7 +112,7 @@ export function createRoot(container: Element, options: CreateRootOptions = {}):
  * attaches delegated event listeners, and recovers cleanly on DOM mismatches.
  */
 export function hydrateRoot(
-  container: Element,
+  container: Element | Document,
   initialChildren: unknown,
   options: CreateRootOptions = {},
 ): DomRoot {
