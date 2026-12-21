@@ -27,12 +27,29 @@ export const ACTIVITY_HIDDEN_CONTEXT: Context<boolean> = createContext<boolean>(
  * subtree state and DOM identity while hiding visual output and pausing effects when
  * `mode === "hidden"`.
  */
+const hydrationWrapperMode = new WeakMap<object, 1 | 2>();
+
+export function getHydrationWrapperMode(props: object): 1 | 2 | undefined {
+  return hydrationWrapperMode.get(props);
+}
+
+function createWrapperVNode(props: Record<string, unknown>, mode: 1 | 2): VNode {
+  hydrationWrapperMode.set(props, mode);
+  return createVNode("div", props, null, null, VNodeFlag.Element);
+}
+
 export function Activity(props: ActivityProps): VNode {
   const hidden = props.mode === "hidden";
-  return createElement(
-    "div",
-    hidden ? { hidden: true, style: HIDDEN_STYLE } : { hidden: false },
-    createElement(ACTIVITY_HIDDEN_CONTEXT.Provider, { value: hidden }, props.children ?? null),
+  const child = createElement(
+    ACTIVITY_HIDDEN_CONTEXT.Provider,
+    { value: hidden },
+    props.children ?? null,
+  );
+  return createWrapperVNode(
+    hidden
+      ? { hidden: true, style: HIDDEN_STYLE, children: child }
+      : { hidden: false, children: child },
+    hidden ? 2 : 1,
   );
 }
 
@@ -86,10 +103,12 @@ export function ViewTransition(props: ViewTransitionProps): unknown {
     };
   });
   if (props.name !== undefined) {
-    return createElement(
-      "div",
-      { style: { display: "contents", viewTransitionName: props.name } },
-      props.children ?? null,
+    return createWrapperVNode(
+      {
+        style: { display: "contents", viewTransitionName: props.name },
+        children: props.children ?? null,
+      },
+      1,
     );
   }
   return props.children ?? null;

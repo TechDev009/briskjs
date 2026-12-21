@@ -28,6 +28,7 @@ import {
   ACTIVITY_HIDDEN_CONTEXT,
   SUSPENSE_LIST_CONTEXT,
   type SuspenseProps,
+  getHydrationWrapperMode,
   isThenable,
   use,
 } from "./suspense.ts";
@@ -953,9 +954,16 @@ export function createReconciler<THostNode, TTextNode>(
 
         let el: THostNode;
         let adopted = false;
+        let wrapperMode: 1 | 2 | undefined;
         if (hydrationCursors !== null && host.isMatchingElement !== undefined) {
           const cur = hydrationCursors.get(parentHost) ?? null;
-          if (cur !== null && host.isMatchingElement(cur, tag)) {
+          wrapperMode = getHydrationWrapperMode(vnode.props);
+          if (wrapperMode === 1) {
+            el = host.createElement(tag, elementNs);
+            hydrationCursors.set(el, cur);
+          } else if (wrapperMode === 2) {
+            el = host.createElement(tag, elementNs);
+          } else if (cur !== null && host.isMatchingElement(cur, tag)) {
             el = cur;
             adopted = true;
             hydrationCursors.set(parentHost, host.nextSibling?.(cur) ?? null);
@@ -1004,6 +1012,8 @@ export function createReconciler<THostNode, TTextNode>(
         if (adopted && tag === "noscript") {
           mountedChildren = [];
         } else {
+          const savedHydration = wrapperMode === 2 ? hydrationCursors : undefined;
+          if (savedHydration !== undefined) hydrationCursors = null;
           currentNamespace = childNs;
           try {
             if (
@@ -1014,6 +1024,7 @@ export function createReconciler<THostNode, TTextNode>(
               mountedChildren = [];
             } else if (
               !adopted &&
+              wrapperMode !== 1 &&
               (typeof rawChildren === "string" || typeof rawChildren === "number")
             ) {
               const text = typeof rawChildren === "string" ? rawChildren : String(rawChildren);
@@ -1043,7 +1054,12 @@ export function createReconciler<THostNode, TTextNode>(
             }
           } finally {
             currentNamespace = prevNs;
+            if (savedHydration !== undefined) hydrationCursors = savedHydration;
           }
+        }
+        if (wrapperMode === 1 && hydrationCursors !== null) {
+          hydrationCursors.set(parentHost, hydrationCursors.get(el) ?? null);
+          hydrationCursors.delete(el);
         }
         if (tag.charCodeAt(0) === 115 && tag === "select" && appliedProps["value"] !== undefined) {
           host.setProp(el, "value" as SafePropKey, undefined, appliedProps["value"]);
