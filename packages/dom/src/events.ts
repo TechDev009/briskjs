@@ -63,6 +63,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   allRoots.add(rootContainer);
   const handlersByElement = new WeakMap<Element, Map<string, DomEventHandler>>();
   const portalReactParent = new WeakMap<Element, Element>();
+  const directListeners = new WeakMap<Element, Set<string>>();
+  const directBubbleEvents = new WeakSet<Event>();
   const attachedContainers = new Set<Element | Document>();
   const delegatedEvents = new Set<string>();
   const containerListeners = new Map<Element | Document, Map<string, EventListener>>();
@@ -204,7 +206,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
               target.addEventListener(
                 eventName,
                 (e: Event) => {
-                  dispatchDelegated(eventName, e, false);
+                  if (!directBubbleEvents.has(e)) dispatchDelegated(eventName, e, false);
                 },
                 { once: true },
               );
@@ -272,6 +274,33 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         handlersByElement.set(el, map);
       }
       map.set(key, handler);
+      if (
+        !capture &&
+        !isCaptureOnly(nativeName) &&
+        !isTargetOnly(nativeName) &&
+        (el.tagName === "VIDEO" ||
+          el.tagName === "AUDIO" ||
+          el.tagName === "DIALOG" ||
+          nativeName === "invalid")
+      ) {
+        let attached = directListeners.get(el);
+        if (attached === undefined) {
+          attached = new Set<string>();
+          directListeners.set(el, attached);
+        }
+        if (!attached.has(nativeName)) {
+          attached.add(nativeName);
+          el.addEventListener(
+            nativeName,
+            (e: Event) => {
+              if (e.bubbles || directBubbleEvents.has(e)) return;
+              directBubbleEvents.add(e);
+              dispatchDelegated(nativeName, e, false);
+            },
+            false,
+          );
+        }
+      }
       ensureDelegated(nativeName);
     },
 

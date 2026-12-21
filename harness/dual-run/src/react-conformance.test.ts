@@ -1279,4 +1279,47 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
 
     root.unmount();
   });
+
+  it("fires emulated non-bubbling media bubble handlers before native ref listeners", () => {
+    const log: string[] = [];
+    let videoEl: HTMLVideoElement | null = null;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    root.render(
+      createElement(
+        "div",
+        {
+          onPlayCapture: () => log.push("parent capture"),
+          onPlay: () => log.push("parent bubble"),
+        },
+        createElement("video", {
+          onPlayCapture: () => log.push("inner capture"),
+          onPlay: () => log.push("inner bubble"),
+          ref: (node: HTMLVideoElement | null) => {
+            videoEl = node;
+            if (node !== null) {
+              node.addEventListener("play", (e) => {
+                log.push("inner native");
+                e.stopPropagation();
+              });
+            }
+          },
+        }),
+      ),
+    );
+    flushSync();
+
+    (videoEl as unknown as HTMLVideoElement).dispatchEvent(new Event("play", { bubbles: false }));
+    expect(log).toEqual([
+      "parent capture",
+      "inner capture",
+      "inner bubble",
+      "parent bubble",
+      "inner native",
+    ]);
+
+    root.unmount();
+  });
 });
