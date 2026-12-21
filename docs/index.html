@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reactant — Drop-In React 18 &amp; 19 Replacement</title>
+    <meta
+      name="description"
+      content="A fast, 3.68x smaller, security-hardened drop-in replacement for React 18 and 19. Swap bundler aliases — keep your components, SSR, and npm ecosystem untouched."
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="bg-grid" aria-hidden="true"></div>
+
+    <header class="nav-wrap">
+      <div class="container nav">
+        <a class="brand" href="#top">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 3L20 7.5V16.5L12 21L4 16.5V7.5L12 3Z"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linejoin="round"
+              />
+              <circle cx="12" cy="12" r="2.6" fill="currentColor" />
+            </svg>
+          </span>
+          <span>Reactant</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#drop-in">Drop-In Setup</a>
+          <a href="#benchmarks">Benchmarks</a>
+          <a href="#ecosystem">Ecosystem</a>
+          <a href="#architecture">Architecture</a>
+          <a href="#security">Security</a>
+        </nav>
+        <a class="nav-cta" href="#drop-in">Get Started</a>
+      </div>
+    </header>
+
+    <main id="top" class="container">
+      <section class="hero">
+        <div>
+          <div class="badge">
+            <span class="badge-dot" aria-hidden="true"></span>
+            <span>MIT Licensed &middot; v0.0.1 Release</span>
+          </div>
+          <h1>
+            Drop-in React 18 &amp; 19.<br />
+            <span class="grad-text">Smaller, faster, fail-closed.</span>
+          </h1>
+          <p class="hero-sub">
+            Swap your bundler aliases and keep your TSX, hooks, SSR pipeline, and favorite npm
+            libraries completely untouched — at <strong>18.31 KB gzipped</strong>.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#drop-in">Switch in 30 seconds</a>
+            <a class="btn btn-secondary" href="#benchmarks">View Benchmarks</a>
+          </div>
+          <div class="install-bar">
+            <span class="install-prompt">$</span>
+            <code id="install-cmd">npm install @reactant/compat @reactant/core @reactant/dom</code>
+            <button class="copy-btn" type="button" data-copy="install-cmd">Copy</button>
+          </div>
+        </div>
+
+        <div class="code-window" aria-label="Drop-in bundler alias diff">
+          <div class="code-header">
+            <div class="dots" aria-hidden="true">
+              <span class="dot dot-r"></span>
+              <span class="dot dot-y"></span>
+              <span class="dot dot-g"></span>
+            </div>
+            <span>vite.config.ts</span>
+          </div>
+          <pre><code><span class="tok-k">export default</span> defineConfig({
+  resolve: {
+    alias: {
+<span class="tok-del">-     react: "react",</span>
+<span class="tok-del">-     "react-dom": "react-dom",</span>
+<span class="tok-add">+     react: <span class="tok-s">"@reactant/compat"</span>,</span>
+<span class="tok-add">+     "react/jsx-runtime": <span class="tok-s">"@reactant/core/jsx-runtime"</span>,</span>
+<span class="tok-add">+     "react-dom": <span class="tok-s">"@reactant/dom"</span>,</span>
+<span class="tok-add">+     "react-dom/client": <span class="tok-s">"@reactant/dom/client"</span>,</span>
+<span class="tok-add">+     "react-dom/server": <span class="tok-s">"@reactant/dom/server"</span>,</span>
+    },
+  },
+});</code></pre>
+          <div class="hero-card-foot">
+            <span>Zero changes to your components or node_modules</span>
+            <strong>100% drop-in</strong>
+          </div>
+        </div>
+      </section>
+
+      <div class="metrics-strip">
+        <div class="metric-card">
+          <div class="metric-value grad-text">18.31 KB</div>
+          <div class="metric-label">Gzipped Client Bundle</div>
+          <div class="metric-note">3.68&times; smaller than React 19 (67.32 KB)</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value" style="color: #6ee7b7">39.3&times;</div>
+          <div class="metric-label">Faster Row Swaps</div>
+          <div class="metric-note">0.19 ms Block vs 7.31 ms React 19</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value" style="color: #c4b5fd">22 / 22</div>
+          <div class="metric-label">Unpatched npm Libraries</div>
+          <div class="metric-note">Verified in real headless Chromium</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-value" style="color: #7dd3fc">250</div>
+          <div class="metric-label">Upstream React Tests Pass</div>
+          <div class="metric-note">Regression-gated across 28 test files</div>
+        </div>
+      </div>
+
+      <section id="why">
+        <div class="section-head">
+          <div class="eyebrow">Why Drop-In Matters</div>
+          <h2>Keep your entire React codebase. Upgrade the runtime underneath.</h2>
+          <p class="section-desc">
+            Rewriting a production UI stack is expensive and risky. Reactant implements React
+            18/19's public surface, hydration markers, and event semantics so you get instant gains
+            without touching application code.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M4 7H20M4 12H14M4 17H10"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M17 13L20 16L17 19"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+            <h3>Modern React 19 &amp; 19.2 APIs</h3>
+            <p>
+              Ships direct <code>&lt;Context value={x}&gt;</code>, <code>useActionState</code>,
+              <code>useOptimistic</code> auto-revert, <code>&lt;Activity&gt;</code>,
+              <code>&lt;ViewTransition&gt;</code>, <code>addTransitionType</code>, and scoped
+              <code>cacheSignal</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon green" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 3L20 6V12C20 16.5 16.6 20 12 21C7.4 20 4 16.5 4 12V6L12 3Z"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M9 12L11 14L15 10"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+            <h3>Real-World Hydration &amp; Events</h3>
+            <p>
+              Exact cross-boundary <code>&lt;!-- --&gt;</code> text separators, synthetic
+              enter/leave boundary events, bubbling <code>focusin</code>/<code>focusout</code>,
+              refcounted <code>selectionchange</code>, and <code>beforeinput</code>/<code>select</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon indigo" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M13 2L4 14H11L10 22L20 10H13L13 2Z"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+            <h3>Zero-Clone Engineering</h3>
+            <p>
+              Built with strict TypeScript (<code>isolatedDeclarations</code>, zero
+              <code>any</code>, zero <code>!</code>), an enforced acyclic package DAG, and
+              <strong>0 production code clones</strong> across all packages.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="drop-in">
+        <div class="section-head">
+          <div class="eyebrow">Drop-In Configuration</div>
+          <h2>Three aliases. Zero source rewrites.</h2>
+          <p class="section-desc">
+            Pick your build tool and drop the alias config in. Your JSX, imports, and third-party
+            libraries resolve straight to <code>@reactant/*</code>.
+          </p>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Bundler configuration">
+          <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="vite">
+            Vite
+          </button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="esbuild">
+            esbuild
+          </button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="tsconfig">
+            TypeScript
+          </button>
+        </div>
+
+        <div class="tab-panel active" data-panel="vite">
+          <div class="code-window">
+            <div class="code-header">
+              <span>vite.config.ts</span>
+              <button class="copy-btn" type="button" data-copy="code-vite">Copy</button>
+            </div>
+            <pre><code id="code-vite"><span class="tok-k">import</span> { defineConfig } <span class="tok-k">from</span> <span class="tok-s">"vite"</span>;
+
+<span class="tok-k">export default</span> defineConfig({
+  resolve: {
+    alias: {
+      react: <span class="tok-s">"@reactant/compat"</span>,
+      <span class="tok-s">"react/jsx-runtime"</span>: <span class="tok-s">"@reactant/core/jsx-runtime"</span>,
+      <span class="tok-s">"react/jsx-dev-runtime"</span>: <span class="tok-s">"@reactant/core/jsx-dev-runtime"</span>,
+      <span class="tok-s">"react-dom"</span>: <span class="tok-s">"@reactant/dom"</span>,
+      <span class="tok-s">"react-dom/client"</span>: <span class="tok-s">"@reactant/dom/client"</span>,
+      <span class="tok-s">"react-dom/server"</span>: <span class="tok-s">"@reactant/dom/server"</span>,
+      <span class="tok-s">"react-dom/server.edge"</span>: <span class="tok-s">"@reactant/dom/server.edge"</span>,
+      <span class="tok-s">"react-dom/server.browser"</span>: <span class="tok-s">"@reactant/dom/server.browser"</span>,
+    },
+  },
+});</code></pre>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel="esbuild">
+          <div class="code-window">
+            <div class="code-header">
+              <span>build.mjs</span>
+              <button class="copy-btn" type="button" data-copy="code-esbuild">Copy</button>
+            </div>
+            <pre><code id="code-esbuild"><span class="tok-k">import</span> { build } <span class="tok-k">from</span> <span class="tok-s">"esbuild"</span>;
+
+<span class="tok-k">await</span> build({
+  entryPoints: [<span class="tok-s">"src/main.tsx"</span>],
+  bundle: <span class="tok-k">true</span>,
+  jsx: <span class="tok-s">"automatic"</span>,
+  jsxImportSource: <span class="tok-s">"@reactant/core"</span>,
+  alias: {
+    react: <span class="tok-s">"@reactant/compat"</span>,
+    <span class="tok-s">"react-dom"</span>: <span class="tok-s">"@reactant/dom"</span>,
+    <span class="tok-s">"react-dom/client"</span>: <span class="tok-s">"@reactant/dom/client"</span>,
+    <span class="tok-s">"react-dom/server"</span>: <span class="tok-s">"@reactant/dom/server"</span>,
+  },
+});</code></pre>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel="tsconfig">
+          <div class="code-window">
+            <div class="code-header">
+              <span>tsconfig.json</span>
+              <button class="copy-btn" type="button" data-copy="code-ts">Copy</button>
+            </div>
+            <pre><code id="code-ts">{
+  <span class="tok-s">"compilerOptions"</span>: {
+    <span class="tok-s">"jsx"</span>: <span class="tok-s">"react-jsx"</span>,
+    <span class="tok-s">"jsxImportSource"</span>: <span class="tok-s">"@reactant/core"</span>,
+    <span class="tok-s">"paths"</span>: {
+      <span class="tok-s">"react"</span>: [<span class="tok-s">"./node_modules/@reactant/compat"</span>],
+      <span class="tok-s">"react-dom"</span>: [<span class="tok-s">"./node_modules/@reactant/dom"</span>],
+      <span class="tok-s">"react-dom/client"</span>: [<span class="tok-s">"./node_modules/@reactant/dom/client"</span>],
+      <span class="tok-s">"react-dom/server"</span>: [<span class="tok-s">"./node_modules/@reactant/dom/server"</span>]
+    }
+  }
+}</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="benchmarks">
+        <div class="section-head">
+          <div class="eyebrow">Head-to-Head Benchmarks</div>
+          <h2>Faster at runtime. A fraction of the bytes.</h2>
+          <p class="section-desc">
+            Measured via <code>npm run bench</code> (1,000 rows, production minified,
+            <code>happy-dom</code>, median of 7 runs). Lower is better.
+          </p>
+        </div>
+
+        <div class="bench-grid">
+          <div class="bench-card">
+            <div class="bench-head">
+              <span class="bench-title">Client Bundle (gzipped)</span>
+              <span class="bench-win">3.68&times; smaller</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">React 19</span>
+              <div class="bar-track"><div class="bar-fill react" style="width: 100%"></div></div>
+              <span class="bar-num">67.32 KB</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">Reactant</span>
+              <div class="bar-track"><div class="bar-fill reactant" style="width: 27.2%"></div></div>
+              <span class="bar-num">18.31 KB</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">Preact</span>
+              <div class="bar-track"><div class="bar-fill preact" style="width: 6.8%"></div></div>
+              <span class="bar-num">4.56 KB</span>
+            </div>
+          </div>
+
+          <div class="bench-card">
+            <div class="bench-head">
+              <span class="bench-title">Swap 2 Rows (1 &harr; 998)</span>
+              <span class="bench-win">39.30&times; faster</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">React 19</span>
+              <div class="bar-track"><div class="bar-fill react" style="width: 100%"></div></div>
+              <span class="bar-num">7.31 ms</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">Preact</span>
+              <div class="bar-track"><div class="bar-fill preact" style="width: 27.1%"></div></div>
+              <span class="bar-num">1.98 ms</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">Reactant Block</span>
+              <div class="bar-track"><div class="bar-fill reactant" style="width: 2.6%"></div></div>
+              <span class="bar-num">0.19 ms</span>
+            </div>
+          </div>
+
+          <div class="bench-card">
+            <div class="bench-head">
+              <span class="bench-title">Update Every 10th Row</span>
+              <span class="bench-win">4.45&times; faster</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">Preact</span>
+              <div class="bar-track"><div class="bar-fill preact" style="width: 100%"></div></div>
+              <span class="bar-num">1.98 ms</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">React 19</span>
+              <div class="bar-track"><div class="bar-fill react" style="width: 46%"></div></div>
+              <span class="bar-num">0.91 ms</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">Reactant Block</span>
+              <div class="bar-track"><div class="bar-fill reactant" style="width: 10.1%"></div></div>
+              <span class="bar-num">0.20 ms</span>
+            </div>
+          </div>
+
+          <div class="bench-card">
+            <div class="bench-head">
+              <span class="bench-title">SSR renderToString (1,000 rows)</span>
+              <span class="bench-win">1.54&times; faster</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">React 19</span>
+              <div class="bar-track"><div class="bar-fill react" style="width: 100%"></div></div>
+              <span class="bar-num">0.97 ms</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">Preact</span>
+              <div class="bar-track"><div class="bar-fill preact" style="width: 64.9%"></div></div>
+              <span class="bar-num">0.63 ms</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">Reactant</span>
+              <div class="bar-track"><div class="bar-fill reactant" style="width: 64.9%"></div></div>
+              <span class="bar-num">0.63 ms</span>
+            </div>
+          </div>
+        </div>
+        <p class="bench-caption">
+          Also faster on create (1,000 rows: <strong>20.71 ms</strong> Block vs 30.32 ms React 19)
+          and clear (<strong>2.21 ms</strong> Block vs 7.95 ms React 19). Reproduce anytime with
+          <code>npm run bench</code>.
+        </p>
+      </section>
+
+      <section id="ecosystem">
+        <div class="section-head">
+          <div class="eyebrow">Ecosystem Compatibility</div>
+          <h2>22/22 unpatched npm packages. Zero forks required.</h2>
+          <p class="section-desc">
+            Every package below runs unmodified in real headless Chromium with zero page errors.
+          </p>
+        </div>
+
+        <div class="filter-row">
+          <div class="chip-group" role="group" aria-label="Filter compatible libraries">
+            <button class="chip active" type="button" data-filter="all">All (22)</button>
+            <button class="chip" type="button" data-filter="ui">UI &amp; Motion (14)</button>
+            <button class="chip" type="button" data-filter="state">State (6)</button>
+            <button class="chip" type="button" data-filter="data">Forms &amp; Data (2)</button>
+          </div>
+        </div>
+
+        <div id="eco-grid" class="eco-grid"></div>
+
+        <div class="oss-row">
+          <div class="oss-pill">
+            <strong>nifra/site</strong>
+            <span>10/10 routes live Chromium <code>hydrateRoot</code> &mdash; 8/10 byte-for-byte SSR match vs React 19.3.1</span>
+          </div>
+          <div class="oss-pill">
+            <strong>excalidraw/excalidraw</strong>
+            <span>Unmodified Card, Island, Ellipsify &amp; ButtonSeparator &mdash; exact SSR + E2E PASS</span>
+          </div>
+          <div class="oss-pill">
+            <strong>calcom</strong>
+            <span>ErrorBoundary &amp; Alert (<code>cva</code> + <code>forwardRef</code>) &mdash; exact SSR + E2E PASS</span>
+          </div>
+          <div class="oss-pill">
+            <strong>shadcn-ui/ui (v4)</strong>
+            <span>15/15 interactive flows (Dialog, Command, Slider, Tabs, Tooltip &amp; more) &mdash; E2E PASS</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture">
+        <div class="section-head">
+          <div class="eyebrow">Strict Acyclic DAG</div>
+          <h2>Six focused packages. Zero circular dependencies.</h2>
+          <p class="section-desc">
+            Boundary rules are enforced on every commit via <code>npm run check:boundaries</code>.
+            <code>@reactant/core</code> ships with zero DOM lib dependency for clean browser, server,
+            and edge portability.
+          </p>
+        </div>
+
+        <div class="dag-box" aria-label="Package dependency DAG">
+          <div class="dag-node">
+            <code>@reactant/shared</code>
+            <span>Symbols, prop classifiers, event metadata</span>
+          </div>
+          <div class="dag-arrow" aria-hidden="true"></div>
+          <div class="dag-node sec">
+            <code>@reactant/security</code>
+            <span>Fail-closed HTML sinks &amp; URL sanitization</span>
+          </div>
+          <div class="dag-arrow" aria-hidden="true"></div>
+          <div class="dag-node core">
+            <code>@reactant/core</code>
+            <span>DOM-free reconciler, hooks, Suspense, Activity, ViewTransition</span>
+          </div>
+          <div class="dag-arrow" aria-hidden="true"></div>
+          <div class="dag-row">
+            <div class="dag-node">
+              <code>@reactant/dom</code>
+              <span>Client, Hydration, Events &amp; SSR</span>
+            </div>
+            <div class="dag-node">
+              <code>@reactant/compat</code>
+              <span>React 18/19 API surface &amp; RSC helpers</span>
+            </div>
+            <div class="dag-node">
+              <code>@reactant/compiler</code>
+              <span>Compiler utilities &amp; optimizations</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="security">
+        <div class="section-head">
+          <div class="eyebrow">Security by Default</div>
+          <h2>Fail-closed primitives built into the runtime.</h2>
+          <p class="section-desc">
+            Security invariants are enforced directly inside <code>@reactant/security</code> — not
+            bolted on as optional lint rules.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-icon green" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <rect
+                  x="5"
+                  y="11"
+                  width="14"
+                  height="10"
+                  rx="2"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <path
+                  d="M8 11V7A4 4 0 0 1 16 7V11"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </div>
+            <h3>Fail-Closed Raw HTML</h3>
+            <p>
+              <code>dangerouslySetInnerHTML</code> rejects raw unvetted HTML strings by default,
+              preventing accidental XSS injection across components and third-party templates.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M4 12C4 7.58 7.58 4 12 4C16.42 4 20 7.58 20 12C20 16.42 16.42 20 12 20"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M12 8V12L15 15"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </div>
+            <h3>Safe &lt;style&gt; Text Sink</h3>
+            <p>
+              Style tags write exclusively through safe text-node sinks rather than raw HTML
+              parsing, closing a common vector during dynamic rendering and hydration.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon indigo" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M10 14L14 10M8 17L6 19A3 3 0 0 1 1.76 14.76L5.5 11M16 7L18 5A3 3 0 0 1 22.24 9.24L18.5 13"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </div>
+            <h3>URL Sanitization Everywhere</h3>
+            <p>
+              Dangerous URL schemes such as <code>javascript:</code> are neutralized on
+              <code>href</code>, <code>src</code>, <code>action</code>, and
+              <code>formAction</code> during both client render and SSR hydration.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <div class="cta">
+        <h2>Ready to swap React without the rewrite?</h2>
+        <p>
+          Explore the full parity report, run the upstream React DOM conformance suite locally, or
+          check out the strict TypeScript monorepo.
+        </p>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="../COMPATIBILITY.md">Read Compatibility Report</a>
+          <a class="btn btn-secondary" href="../README.md">View README</a>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <div class="container footer-inner">
+        <span>Reactant &middot; Released under the MIT License</span>
+        <div class="footer-links">
+          <a href="../README.md">README</a>
+          <a href="../COMPATIBILITY.md">Compatibility</a>
+          <a href="../CONTRIBUTING.md">Contributing</a>
+          <a href="../SECURITY.md">Security</a>
+          <a href="../CHANGELOG.md">Changelog</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,21 +1,23 @@
 # Ecosystem Compatibility Report
 
-Public compatibility matrix for `@reactant/*` verified against unmodified open-source React 18/19 repositories and unpatched npm packages.
+Public compatibility matrix for `@reactant/*` verified against unmodified open-source React 18/19 repositories, unpatched npm packages, and the upstream React DOM test suite.
 
 ## Quality & Bundle Metrics
 
-Verified via `npm run check`:
+Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:conformance`:
 
 | Metric | Result |
 | --- | --- |
 | TypeScript (`tsc -b tsconfig.json`) | Pass (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `isolatedDeclarations`) |
-| Lint & Format (`biome check .`) | Pass (`104` files, `0` errors) |
+| Lint & Format (`biome check .`) | Pass (`0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
-| Clone Check (`jscpd packages harness`) | `9` clones (`86` lines / `0.63%`, `940` tokens / `0.69%`), **0 production clones** |
-| Unit & Integration Tests (`vitest`) | **32/32** files, **249/249** tests passed |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `44,435 B` raw / `16,092 B` gzipped (budget: `16,384 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `53,279 B` raw / `19,207 B` gzipped (budget: `19,456 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `13,244 B` raw / `5,456 B` gzipped (budget: `12,288 B`) |
+| Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
+| Prod Clone Check (`check:clones:prod`) | `31` files, `6,877` lines, `0` clones (`0%`) |
+| Unit & Integration Tests (`vitest`) | **32/32** files, **277/277** tests passed |
+| Upstream React Conformance (`test:conformance`) | **250** pass across 28 upstream files (`100%` pass on 4 public-API files) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `52,267 B` raw / `18,752 B` gzipped (budget: `18,944 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `61,258 B` raw / `21,982 B` gzipped (budget: `22,272 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `14,306 B` raw / `5,871 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -23,7 +25,7 @@ Verified via `npm run bench` (1,000 rows, `happy-dom`, production minified, medi
 
 | Benchmark | React 19 | Preact | @reactant VDOM | @reactant Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `18.76 KB` | `18.76 KB` | **3.59x smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `18.31 KB` | `18.31 KB` | **3.68x smaller** |
 | Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46x (Block) / 1.64x (List)** |
 | Update every 10th row | `0.91 ms` | `1.98 ms` | `0.92 ms` | `0.20 ms` | **4.45x (Block) / 10.28x (List)** |
 | Swap 2 rows (1 <-> 998) | `7.31 ms` | `1.98 ms` | `0.87 ms` | `0.19 ms` | **39.30x (Block) / 101.27x (List)** |
@@ -70,7 +72,25 @@ Script: `scripts/browser-e2e-libs.mjs`
 - **22/22** library flows passed in real headless Chromium (`0` page errors):
   `framer-motion`, `@radix-ui/react-dialog`, `@radix-ui/react-tabs`, `@radix-ui/react-accordion`, `@radix-ui/react-toast`, `@ariakit/react`, `react-aria-components`, `zustand`, `@tanstack/react-store`, `@xstate/react` + `xstate`, `@preact/signals-react`, `@legendapp/state`, `jotai`, `react-hook-form`, `cmdk`, `input-otp`, `react-call`, `react-zoom-pan-pinch`, `@tanstack/react-query`, `lucide-react`, `use-stick-to-bottom`, `react-confetti`.
 
-## Real-World Compatibility Fixes Found by Public OSS Testing
+### 4. Upstream React DOM Conformance Suite
+Script: `scripts/conformance-upstream.mjs`
+
+- **250 pass / 195 fail / 0 skip / 9 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **100% pass** on 4 public-API files:
+  - `ReactDOMNativeEventHeuristic-test.js` (`8/0`)
+  - `ReactDOMHooks-test.js` (`2/0`)
+  - `ReactDOMNestedEvents-test.js` (`1/0`)
+  - `ReactErrorBoundariesHooks-test.internal.js` (`1/0`)
+- High-coverage suites:
+  - `ReactDOMEventPropagation-test.js` (`87/5`)
+  - `ReactDOMSelect-test.js` (`58/3`)
+  - `ReactDOMHydrationDiff-test.js` (`36/3`)
+  - `ReactDOMEventListener-test.js` (`20/4`)
+  - `ReactServerRenderingHydration-test.js` (`18/6`)
+  - `ReactBrowserEventEmitter-test.js` (`9/1`)
+- Remaining `195` failures break down cleanly into non-goal React internals/shims (`114` `react-reconciler/constants`, `37` `react-dom/unstable_testing`, `12` `jsdom`, `2` `ReactDOMSelection`, `3` `ReactDOM.browser`/`unstable_SuspenseList`), intentional fail-closed `dangerouslySetInnerHTML` (`5`), removed legacy `findDOMNode` (`2`), standard DOM-order propagation for `onBeforeInput`/`onComposition*` (`4`), omitted Fiber pre-warming render (`2`), and `happy-dom`/runner quirks.
+
+## Real-World Compatibility Fixes Found by Public OSS & Conformance Testing
 
 1. **Cross-boundary `<!-- -->` SSR text separators** (`packages/dom/src/server.ts`): propagated `TextCursor` across arrays, `Fragment`, `Suspense`, class, and function components.
 2. **Empty string hydration anchor** (`packages/core/src/reconciler.ts`): silenced false `Expected text.` mismatch for `""` while still inserting the anchor text node.
@@ -96,6 +116,10 @@ Script: `scripts/browser-e2e-libs.mjs`
 22. **`<ViewTransition>` and `unstable_ViewTransition`** (`packages/core/src/suspense.ts`, `packages/compat/src/index.ts`): implemented React 19.2 `<ViewTransition>` firing `onEnter`/`onUpdate`/`onExit` with active transition types and applying CSS `view-transition-name` via a zero-layout `display: contents` wrapper when `name` is set (zero extra DOM node when omitted).
 23. **`addTransitionType` & `getActiveTransitionTypes`** (`packages/core/src/hooks.ts`, `packages/compat/src/index.ts`): records transition types lazily inside `startTransition` / `useTransition` scopes and feeds them to `<ViewTransition>` callbacks.
 24. **Scoped `cacheSignal` & `runWithCacheSignal`** (`packages/compat/src/index.ts`): returns the active request/cache `AbortSignal` inside `runWithCacheSignal(signal, fn)` and `null` outside, matching React 19.2 RSC semantics.
+25. **Synthetic `mouseenter`/`mouseleave` & `pointerenter`/`pointerleave` and target-only `beforetoggle`** (`packages/dom/src/events.ts`): synthesizes enter/leave events from `over`/`out` boundary crossings and keeps `beforetoggle` target-only.
+26. **`img` load/error capture ordering, bubbling `input` `onChange`, and re-suspended Suspense DOM hiding** (`packages/dom/src/events.ts`, `packages/core/src/reconciler.ts`): orders image load/error capture before bubble, bubbles `input` `onChange`, and hides DOM when Suspense re-suspends.
+27. **Pointer capture bubbling** (`packages/shared/src/dom-props.ts`): treats `onGotPointerCapture` and `onLostPointerCapture` as bubbling events.
+28. **Root listener filtering, `selectionchange` refcounting, and synthetic `beforeinput`/`select`** (`packages/dom/src/events.ts`): skips non-bubbling root listeners, reference-counts document `selectionchange` listeners, and synthesizes `beforeinput`/`select` for text controls.
 
 ## Known Trade-offs & Remaining Gaps
 
@@ -109,6 +133,12 @@ Tracked intentionally to avoid hot-path allocations or extra bundle weight in pr
 ```bash
 # Full quality gate (typecheck, lint, boundaries, clones, vitest, bundle size)
 npm run check
+
+# Production zero-clone gate
+npm run check:clones:prod
+
+# Upstream React DOM conformance gate
+npm run test:conformance
 
 # Head-to-head benchmark vs React 19 and Preact
 npm run bench
