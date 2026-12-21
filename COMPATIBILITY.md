@@ -23,12 +23,12 @@ Verified via `npm run bench` (1,000 rows, `happy-dom`, production minified, medi
 
 | Benchmark | React 19 | Preact | @reactant VDOM | @reactant Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `17.90 KB` | `17.90 KB` | **3.76x smaller** |
-| Create 1,000 rows | `32.36 ms` | `28.50 ms` | `28.76 ms` | `21.39 ms` | **1.51x (Block) / 1.68x (List)** |
-| Update every 10th row | `0.81 ms` | `2.44 ms` | `0.94 ms` | `0.20 ms` | **3.99x (Block) / 9.74x (List)** |
-| Swap 2 rows (1 <-> 998) | `8.18 ms` | `2.14 ms` | `0.95 ms` | `0.19 ms` | **42.76x (Block) / 110.54x (List)** |
-| Clear 1,000 rows | `8.07 ms` | `3.17 ms` | `2.68 ms` | `2.41 ms` | **3.35x (Block) / 2.87x (List)** |
-| SSR `renderToString` (1,000 rows) | `0.82 ms` | `0.62 ms` | `0.59 ms` | — | **1.39x faster** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `18.76 KB` | `18.76 KB` | **3.59x smaller** |
+| Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46x (Block) / 1.64x (List)** |
+| Update every 10th row | `0.91 ms` | `1.98 ms` | `0.92 ms` | `0.20 ms` | **4.45x (Block) / 10.28x (List)** |
+| Swap 2 rows (1 <-> 998) | `7.31 ms` | `1.98 ms` | `0.87 ms` | `0.19 ms` | **39.30x (Block) / 101.27x (List)** |
+| Clear 1,000 rows | `7.95 ms` | `2.74 ms` | `2.54 ms` | `2.21 ms` | **3.59x (Block) / 2.88x (List)** |
+| SSR `renderToString` (1,000 rows) | `0.97 ms` | `0.63 ms` | `0.63 ms` | — | **1.54x faster** |
 
 ## Public Repository Verification
 

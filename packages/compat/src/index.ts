@@ -215,6 +215,15 @@ export function cloneElement(
   return createVNode(element.type, mergedProps, nextKey, nextRef, element.flags);
 }
 
+function countChildren(children: unknown): number {
+  if (Array.isArray(children)) {
+    let total = 0;
+    for (let i = 0; i < children.length; i += 1) total += countChildren(children[i]);
+    return total;
+  }
+  return 1;
+}
+
 function flattenChildren(children: unknown, out: unknown[] = []): unknown[] {
   if (children === null || children === undefined || typeof children === "boolean") {
     return out;
@@ -264,7 +273,8 @@ export const Children: ReactChildrenApi = {
   },
 
   count(children: unknown): number {
-    return flattenChildren(children).length;
+    if (children === null || children === undefined) return 0;
+    return countChildren(children);
   },
 
   only(children: unknown): VNode {
@@ -280,8 +290,9 @@ export const Children: ReactChildrenApi = {
     const flat = flattenChildren(children);
     for (let i = 0; i < flat.length; i += 1) {
       const item = flat[i];
-      if (isVerifiedVNode(item) && item.key === null) {
-        flat[i] = createVNode(item.type, item.props, `.${i}`, item.ref, item.flags);
+      if (isVerifiedVNode(item)) {
+        const nextKey = item.key === null ? `.${i}` : `.$${item.key}`;
+        flat[i] = createVNode(item.type, item.props, nextKey, item.ref, item.flags);
       }
     }
     return flat;

@@ -184,27 +184,55 @@ const CASES = [
           }, "Anim"),
         );
       }
-      const m = mount(h(Box, null));
-      await wait(60);
-      const initFrames = await waitFrames(4);
-      const initOpacity = m.host.querySelector("#fm-box")?.style.opacity;
-      m.host.querySelector("#fm-btn").click();
-      flushSync(() => {});
-      await wait(200);
-      const finalFrames = await waitFrames(6);
-      const box = m.host.querySelector("#fm-box");
-      const rawStyle = box ? box.getAttribute("style") : null;
-      const finalOpacity = box ? getComputedStyle(box).opacity : null;
-      const finalTransform = box ? box.style.transform : "";
-      const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? null;
-      const bodyStyle = document.body.getAttribute("style");
-      const now = performance.now();
-      m.cleanup();
-      return {
-        passed: box !== null && Number(finalOpacity) >= 0.99 && finalTransform.includes("40px"),
-        renders, initOpacity, finalOpacity, finalTransform, rawStyle,
-        initFrames, finalFrames, prefersReducedMotion, bodyStyle, now,
+      const origRaf = window.requestAnimationFrame;
+      const origCaf = window.cancelAnimationFrame;
+      let nextId = 1;
+      const pending = new Map();
+      // Under Chromium --virtual-time-budget, native rAF can emit 0 ticks; drive real 16ms frames.
+      window.requestAnimationFrame = (cb) => {
+        const id = nextId++;
+        const t = setTimeout(() => {
+          pending.delete(id);
+          cb(performance.now());
+        }, 16);
+        pending.set(id, t);
+        return id;
       };
+      window.cancelAnimationFrame = (id) => {
+        const t = pending.get(id);
+        if (t !== undefined) {
+          clearTimeout(t);
+          pending.delete(id);
+        }
+      };
+      try {
+        const m = mount(h(Box, null));
+        await wait(60);
+        const initFrames = await waitFrames(4);
+        const initOpacity = m.host.querySelector("#fm-box")?.style.opacity;
+        m.host.querySelector("#fm-btn").click();
+        flushSync(() => {});
+        await wait(200);
+        const finalFrames = await waitFrames(6);
+        const box = m.host.querySelector("#fm-box");
+        const rawStyle = box ? box.getAttribute("style") : null;
+        const finalOpacity = box ? getComputedStyle(box).opacity : null;
+        const finalTransform = box ? box.style.transform : "";
+        const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? null;
+        const bodyStyle = document.body.getAttribute("style");
+        const now = performance.now();
+        m.cleanup();
+        return {
+          passed: box !== null && Number(finalOpacity) >= 0.99 && finalTransform.includes("40px"),
+          renders, initOpacity, finalOpacity, finalTransform, rawStyle,
+          initFrames, finalFrames, prefersReducedMotion, bodyStyle, now,
+        };
+      } finally {
+        for (const t of pending.values()) clearTimeout(t);
+        pending.clear();
+        window.requestAnimationFrame = origRaf;
+        window.cancelAnimationFrame = origCaf;
+      }
     },
   },
   {

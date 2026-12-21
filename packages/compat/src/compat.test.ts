@@ -19,7 +19,7 @@ describe("@reactant/compat unit contracts", () => {
     const el = createElement("span", null, "x");
     expect(Children.only(el)).toBe(el);
     expect(() => Children.only([el, el])).toThrow();
-    expect(Children.count([el, null, false, ["a", "b"]])).toBe(3);
+    expect(Children.count([el, null, false, ["a", "b"]])).toBe(5);
     expect(Children.map(["a", "b"], (c, i) => `${i}:${String(c)}`)).toEqual(["0:a", "1:b"]);
 
     const seen: unknown[] = [];
@@ -61,7 +61,7 @@ describe("@reactant/compat unit contracts", () => {
       createElement("span", { key: "k2" }, "two"),
     ]);
     expect(isValidElement(arr[0]) && arr[0].key).toBe(".0");
-    expect(isValidElement(arr[1]) && arr[1].key).toBe("k2");
+    expect(isValidElement(arr[1]) && arr[1].key).toBe(".$k2");
   });
 
   it("supports addTransitionType, cacheSignal/runWithCacheSignal, and ViewTransition exports", async () => {
