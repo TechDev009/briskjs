@@ -1,0 +1,111 @@
+// @vitest-environment happy-dom
+import { decodeReply, encodeReply } from "@engine/compat/rsc";
+import { createElement } from "@engine/core";
+import { createDomCompiledBlockFactory } from "@engine/dom";
+import { createRoot } from "@engine/dom/client";
+import { renderToString } from "@engine/dom/server";
+import { SecurityViolationError } from "@engine/security";
+import { afterEach, describe, expect, it } from "vitest";
+
+const DANGEROUS_URLS: readonly string[] = [
+  "javascript:alert(1)",
+  "JAVASCRIPT:alert(1)",
+  "  ja\tvA\nscript:alert(1)",
+  "vbscript:msgbox(1)",
+  "data:text/html,<script>alert(1)</script>",
+  "\u0000javascript:alert(1)",
+  "java\rscript:void(0)",
+];
+
+const FORBIDDEN_KEYS: readonly string[] = ["__proto__", "constructor", "prototype"];
+
+describe("Adversarial security fuzzing across SSR, DOM, Block, and RSC sinks", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("blocks every obfuscated dangerous URL across SSR, DOM, compiled block spread, and RSC reply codecs", () => {
+    const urlAttrs = ["href", "src", "action", "formAction"] as const;
+    const blockFactory = createDomCompiledBlockFactory("<a></a>", [{ kind: "spread", path: [] }]);
+
+    for (const url of DANGEROUS_URLS) {
+      for (const attr of urlAttrs) {
+        // SSR
+        expect(() => renderToString(createElement("a", { [attr]: url }, "x"))).toThrow(
+          SecurityViolationError,
+        );
+
+        // DOM client
+        const host = document.createElement("div");
+        const root = createRoot(host);
+        expect(() => root.render(createElement("a", { [attr]: url }, "x"))).toThrow(
+          SecurityViolationError,
+        );
+        root.unmount();
+
+        // Compiled block spread slot
+        const block = blockFactory([{ [attr]: url }]);
+        expect(() => block.mount(document.createElement("div"), null)).toThrow(
+          SecurityViolationError,
+        );
+      }
+
+      // RSC Flight decodeReply
+      const forgedPayload = JSON.stringify({ $: "el", t: "a", p: { href: url }, k: null });
+      expect(() => decodeReply(forgedPayload)).toThrow(SecurityViolationError);
+    }
+  });
+
+  it("blocks prototype-pollution keys across SSR, DOM, block spreads, and RSC encode/decode", () => {
+    const blockFactory = createDomCompiledBlockFactory("<div></div>", [
+      { kind: "spread", path: [] },
+    ]);
+
+    for (const badKey of FORBIDDEN_KEYS) {
+      const props = Object.create(null) as Record<string, unknown>;
+      props[badKey] = "polluted";
+
+      expect(() => renderToString(createElement("div", props))).toThrow(SecurityViolationError);
+
+      const host = document.createElement("div");
+      const root = createRoot(host);
+      expect(() => root.render(createElement("div", props))).toThrow(SecurityViolationError);
+      root.unmount();
+
+      const block = blockFactory([props]);
+      expect(() => block.mount(document.createElement("div"), null)).toThrow(
+        SecurityViolationError,
+      );
+
+      expect(() => encodeReply(props)).toThrow(SecurityViolationError);
+      expect(() => decodeReply(`{"${badKey}":{"polluted":true}}`)).toThrow(SecurityViolationError);
+    }
+  });
+
+  it("refuses dangerouslySetInnerHTML without an explicit sanitizer across SSR, DOM, and compiled block html slots", () => {
+    const payloads = [
+      "<img src=x onerror=alert(1)>",
+      "<script>alert(1)</script>",
+      "<svg/onload=1>",
+    ];
+    const blockFactory = createDomCompiledBlockFactory("<div></div>", [{ kind: "html", path: [] }]);
+
+    for (const raw of payloads) {
+      expect(() =>
+        renderToString(createElement("div", { dangerouslySetInnerHTML: { __html: raw } })),
+      ).toThrow(SecurityViolationError);
+
+      const host = document.createElement("div");
+      const root = createRoot(host);
+      expect(() =>
+        root.render(createElement("div", { dangerouslySetInnerHTML: { __html: raw } })),
+      ).toThrow(SecurityViolationError);
+      root.unmount();
+
+      const block = blockFactory([{ __html: raw }]);
+      expect(() => block.mount(document.createElement("div"), null)).toThrow(
+        SecurityViolationError,
+      );
+    }
+  });
+});
