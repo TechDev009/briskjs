@@ -548,7 +548,13 @@ export function createReconciler<THostNode, TTextNode>(
               node.child = renderComponentChild(node, null);
             }
           } catch (err) {
-            if (isThenable(err) || !bubbleErrorToBoundary(node, err)) {
+            if (isThenable(err)) {
+              attachWakeable(rootPromises, err, () => {
+                if (node.mounted) scheduleDirtyNode(node, "default");
+              });
+              continue;
+            }
+            if (!bubbleErrorToBoundary(node, err)) {
               throw err;
             }
           } finally {
