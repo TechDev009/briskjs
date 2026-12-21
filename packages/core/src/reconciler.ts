@@ -954,7 +954,10 @@ export function createReconciler<THostNode, TTextNode>(
         let el: THostNode;
         let adopted = false;
         if (hydrationCursors !== null && host.isMatchingElement !== undefined) {
-          const cur = hydrationCursors.get(parentHost) ?? null;
+          let cur = hydrationCursors.get(parentHost) ?? null;
+          if (tag === "body" && cur !== null && host.isMatchingElement(cur, "head")) {
+            cur = host.nextSibling?.(cur) ?? null;
+          }
           if (cur !== null && host.isMatchingElement(cur, tag)) {
             el = cur;
             adopted = true;
