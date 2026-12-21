@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_SECURITY_POLICY,
+  SecurityViolationError,
+  createSecuritySink,
+  isSafePropKey,
+} from "./policy.ts";
+
+describe("createSecuritySink", () => {
+  const strictSink = createSecuritySink(DEFAULT_SECURITY_POLICY);
+
+  it("allows safe absolute and relative URLs", () => {
+    expect(strictSink.sanitizeUrl("https://example.com/app", "href")).toBe(
+      "https://example.com/app",
+    );
+    expect(strictSink.sanitizeUrl("/dashboard?tab=1", "href")).toBe("/dashboard?tab=1");
+    expect(strictSink.sanitizeUrl("#section-2", "href")).toBe("#section-2");
+    expect(strictSink.sanitizeUrl("mailto:team@example.com", "href")).toBe(
+      "mailto:team@example.com",
+    );
+  });
+
+  it("blocks javascript:, vbscript:, obfuscated, and data: URLs in strict mode", () => {
+    const payloads = [
+      "javascript:alert(1)",
+      "  Ja\tVa\nScRiPt:alert(1)",
+      "\u0000javascript:void(0)",
+      "vbscript:msgbox(1)",
+      "data:text/html,<script>alert(1)</script>",
+    ];
+
+    for (const payload of payloads) {
+      expect(() => strictSink.sanitizeUrl(payload, "href")).toThrow(SecurityViolationError);
+    }
+  });
+
+  it("neutralizes dangerous URLs to about:blank when strictThrowOnViolation is false", () => {
+    const softSink = createSecuritySink({
+      ...DEFAULT_SECURITY_POLICY,
+      strictThrowOnViolation: false,
+    });
+    expect(softSink.sanitizeUrl("javascript:alert(1)", "href")).toBe("about:blank");
+  });
+
+  it("blocks prototype-pollution prop keys", () => {
+    expect(isSafePropKey("className")).toBe(true);
+    expect(isSafePropKey("__proto__")).toBe(false);
+    expect(isSafePropKey("constructor")).toBe(false);
+    expect(isSafePropKey("prototype")).toBe(false);
+
+    expect(() => strictSink.validatePropKey("__proto__")).toThrow(SecurityViolationError);
+  });
+
+  it("rejects raw HTML when no sanitizer policy is configured", () => {
+    expect(() => strictSink.sanitizeHtml("<b>hi</b>")).toThrow(SecurityViolationError);
+  });
+});
