@@ -93,6 +93,7 @@ export {
   type ActivityProps,
   isThenable,
   lazy,
+  STRICT_MODE_CONTEXT,
   Suspense,
   SUSPENSE_LIST_CONTEXT,
   SuspenseList,

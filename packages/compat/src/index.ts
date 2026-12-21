@@ -56,7 +56,7 @@ export function captureOwnerStack(): string | null {
 }
 
 export function StrictMode(props: { readonly children?: unknown }): unknown {
-  return props.children ?? null;
+  return createElement(Core.STRICT_MODE_CONTEXT.Provider, { value: true }, props.children ?? null);
 }
 
 export type ProfilerOnRenderCallback = (

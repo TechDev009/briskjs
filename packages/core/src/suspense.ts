@@ -21,6 +21,7 @@ export interface ActivityProps extends Record<string, unknown> {
 const HIDDEN_STYLE: Readonly<{ readonly display: "none" }> = Object.freeze({ display: "none" });
 
 export const ACTIVITY_HIDDEN_CONTEXT: Context<boolean> = createContext<boolean>(false);
+export const STRICT_MODE_CONTEXT: Context<boolean> = createContext<boolean>(false);
 
 /**
  * React 19.2 `<Activity mode="visible" | "hidden">` (`Offscreen`): preserves mounted

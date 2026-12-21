@@ -26,6 +26,7 @@ import {
 import { ERROR_BOUNDARY_SYMBOL, type ErrorBoundaryProps, type PortalVNode } from "./jsx-runtime.ts";
 import {
   ACTIVITY_HIDDEN_CONTEXT,
+  STRICT_MODE_CONTEXT,
   SUSPENSE_LIST_CONTEXT,
   type SuspenseProps,
   getHydrationWrapperMode,
@@ -182,6 +183,7 @@ export interface ReconcilerHostHooks<THostNode> {
   ) => boolean;
   readonly onCaughtError?: (error: unknown, info?: unknown) => void;
   readonly onUncaughtError?: (error: unknown, info?: unknown) => void;
+  readonly isContinuousUpdate?: () => boolean;
 }
 
 const MAX_RENDER_PASSES = 25;
@@ -381,6 +383,29 @@ export function createReconciler<THostNode, TTextNode>(
     }
   }
 
+  function cleanupEffectList(records: EffectRecord[]): void {
+    for (const record of records) {
+      if (record.cleanup !== undefined) {
+        const prevCleanup = record.cleanup;
+        record.cleanup = undefined;
+        prevCleanup();
+      }
+    }
+  }
+
+  function replayStrictEffects(layout: EffectRecord[], passive: EffectRecord[]): void {
+    cleanupEffectList(layout);
+    cleanupEffectList(passive);
+    for (const record of layout) {
+      const nextCleanup = record.create();
+      record.cleanup = typeof nextCleanup === "function" ? nextCleanup : undefined;
+    }
+    for (const record of passive) {
+      const nextCleanup = record.create();
+      record.cleanup = typeof nextCleanup === "function" ? nextCleanup : undefined;
+    }
+  }
+
   function createRoot(container: THostNode): ReconcilerRoot {
     let rootNode: MountedNode<THostNode, TTextNode> | null = null;
     const dirtyComponents = new Set<
@@ -388,7 +413,13 @@ export function createReconciler<THostNode, TTextNode>(
       | MountedClassComponent<THostNode, TTextNode>
       | MountedSuspense<THostNode, TTextNode>
     >();
+    const continuousDirty = new Set<
+      | MountedComponent<THostNode, TTextNode>
+      | MountedClassComponent<THostNode, TTextNode>
+      | MountedSuspense<THostNode, TTextNode>
+    >();
     let pendingEffects = createEffectBuckets();
+    let strictHydrateEffects: { layout: EffectRecord[]; passive: EffectRecord[] } | null = null;
     let pendingRefs: (() => void)[] | null = null;
     let flushScheduled = false;
     let currentNamespace: string | undefined;
@@ -489,12 +520,22 @@ export function createReconciler<THostNode, TTextNode>(
     function commitEffects(): void {
       const buckets = pendingEffects;
       pendingEffects = createEffectBuckets();
+      const strictBatch = strictHydrateEffects;
+      strictHydrateEffects = null;
       flushEffectList(buckets.insertion);
       if (buckets.passive.length > 0) {
         const passiveBatch = buckets.passive;
         scheduler.schedule("default", () => {
           flushEffectList(passiveBatch);
+          if (
+            strictBatch !== null &&
+            (strictBatch.layout.length > 0 || strictBatch.passive.length > 0)
+          ) {
+            replayStrictEffects(strictBatch.layout, strictBatch.passive);
+          }
         });
+      } else if (strictBatch !== null && strictBatch.layout.length > 0) {
+        replayStrictEffects(strictBatch.layout, strictBatch.passive);
       }
       const refs = pendingRefs;
       if (refs !== null) {
@@ -513,6 +554,18 @@ export function createReconciler<THostNode, TTextNode>(
     ): void {
       if (!node.mounted) return;
       if (node.kind !== K_SUSPENSE) node.dirty = true;
+
+      if (lane !== "sync" && hostHooks.isContinuousUpdate?.()) {
+        continuousDirty.add(node);
+        void Promise.resolve().then(() => {
+          if (continuousDirty.size === 0) return;
+          for (const n of continuousDirty) dirtyComponents.add(n);
+          continuousDirty.clear();
+          flushDirtyComponents();
+        });
+        return;
+      }
+
       dirtyComponents.add(node);
 
       if (lane === "sync") {
@@ -812,9 +865,17 @@ export function createReconciler<THostNode, TTextNode>(
               `${comp.treePath}.0`,
             );
       if (ownEffects !== undefined && !isHidden(comp.contextMap)) {
+        const inStrictHydrate =
+          strictHydrateEffects !== null && comp.contextMap.get(STRICT_MODE_CONTEXT._id) === true;
         for (let i = 0; i < ownEffects.length; i += 1) {
           const rec = ownEffects[i];
-          if (rec !== undefined) queueEffect(rec);
+          if (rec !== undefined) {
+            queueEffect(rec);
+            if (inStrictHydrate) {
+              if (rec.timing === "layout") strictHydrateEffects?.layout.push(rec);
+              else if (rec.timing === "passive") strictHydrateEffects?.passive.push(rec);
+            }
+          }
         }
       }
       return mountedChild;
@@ -1963,6 +2024,7 @@ export function createReconciler<THostNode, TTextNode>(
       } else {
         node.mounted = false;
         dirtyComponents.delete(node);
+        continuousDirty.delete(node);
         if (node.kind === K_CLASS) {
           node.instance.componentWillUnmount?.();
           node.instance._updater = null;
@@ -2027,6 +2089,7 @@ export function createReconciler<THostNode, TTextNode>(
         hydrationCursors = new Map();
         hydrationCursors.set(container, host.firstChild(container));
         hydrationErrorHandler = onRecoverableError;
+        strictHydrateEffects = { layout: [], passive: [] };
         try {
           rootNode = patchSingleChild(
             container,
@@ -2039,6 +2102,7 @@ export function createReconciler<THostNode, TTextNode>(
           );
           trimHydrationSiblings(container);
         } catch (err) {
+          strictHydrateEffects = null;
           reportUncaughtError(err, () => this.hydrate(element, onRecoverableError));
           return;
         } finally {
@@ -2054,7 +2118,9 @@ export function createReconciler<THostNode, TTextNode>(
           rootNode = null;
         }
         dirtyComponents.clear();
+        continuousDirty.clear();
         pendingEffects = createEffectBuckets();
+        strictHydrateEffects = null;
         pendingRefs = null;
       },
 

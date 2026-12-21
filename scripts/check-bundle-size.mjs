@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 17 * 1024, // 17 KB budget (incl. hydration prop skip, unnamed hidden input skip, Flight RSC react.lazy, root thenable retry, Document hydration, Activity, ViewTransition, addTransitionType, useOptimistic revert, SuspenseList, StrictMode, error boundaries)
+    maxGzipBytes: 17.5 * 1024, // 17.5 KB budget (incl. continuous event lane heuristic, StrictMode hydration replay, hydration prop skip, unnamed hidden input skip, Flight RSC react.lazy, root thenable retry, Document hydration, Activity, ViewTransition, addTransitionType, useOptimistic revert, SuspenseList, error boundaries)
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 20 * 1024, // 20 KB incl. select conformance, Flight RSC react.lazy, root thenable retry, safe <style> sink, block, list, resources, IME, DevTools, Activity, ViewTransition
+    maxGzipBytes: 20.5 * 1024, // 20.5 KB incl. continuous event lane heuristic, StrictMode hydration replay, select conformance, Flight RSC react.lazy, root thenable retry, safe <style> sink, block, list, resources, IME, DevTools, Activity, ViewTransition
   },
   {
     label: "Server SSR (@reactant/dom/server)",

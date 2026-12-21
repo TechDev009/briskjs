@@ -37,6 +37,14 @@ export function flushSync<T>(fn?: () => T): T | undefined {
   return result;
 }
 
+const CONTINUOUS_EVENTS =
+  /^(mouse(over|out|enter|leave|move)|pointer(over|out|enter|leave|move)|scroll|wheel|touchmove|drag(over|enter|leave)?)$/;
+
+function isContinuousNativeEvent(win?: Window | null): boolean {
+  const evt = ((win ?? globalThis) as { readonly event?: { readonly type?: unknown } }).event;
+  return typeof evt?.type === "string" && CONTINUOUS_EVENTS.test(evt.type);
+}
+
 function createInternalRoot(
   container: Element | Document,
   options: CreateRootOptions,
@@ -49,10 +57,12 @@ function createInternalRoot(
   const scheduler = options.scheduler ?? createMicrotaskScheduler();
   const eventBridge = createDomEventBridge(container);
   const host = createDomHostConfig(doc, security, eventBridge);
+  const isContinuous = (): boolean => isContinuousNativeEvent(doc.defaultView);
 
   const reconciler = createReconciler(host, scheduler, {
     ...(options.onCaughtError !== undefined ? { onCaughtError: options.onCaughtError } : {}),
     ...(options.onUncaughtError !== undefined ? { onUncaughtError: options.onUncaughtError } : {}),
+    isContinuousUpdate: isContinuous,
     createPortalBoundary(portalContainer: Element, reactParentHost: Element): EventBoundary {
       return eventBridge.registerPortal(portalContainer, reactParentHost);
     },
@@ -87,6 +97,14 @@ function createInternalRoot(
   const domRoot: DomRoot = {
     render(element: unknown): void {
       activeRootsForFlush.add(root);
+      if (isContinuous()) {
+        void Promise.resolve().then(() => {
+          const t0 = performance.now();
+          root.render(element);
+          devtools.commit(performance.now() - t0);
+        });
+        return;
+      }
       const t0 = performance.now();
       root.render(element);
       devtools.commit(performance.now() - t0);

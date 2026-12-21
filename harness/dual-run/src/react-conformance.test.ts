@@ -2,6 +2,7 @@
 import {
   Children,
   Component,
+  StrictMode,
   cloneElement,
   createContext,
   createElement,
@@ -1193,6 +1194,88 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
 
     expect(loadstartLog).toEqual(["video"]);
     expect(toggleLog).toEqual(["details"]);
+
+    root.unmount();
+  });
+
+  it("replays layout and passive effects when hydrating a StrictMode subtree", async () => {
+    const log: string[] = [];
+    function Child(): unknown {
+      useLayoutEffect(() => {
+        log.push("layout mount");
+        return () => log.push("layout unmount");
+      }, []);
+      useEffect(() => {
+        log.push("effect mount");
+        return () => log.push("effect unmount");
+      }, []);
+      return createElement("span", null, "Hello");
+    }
+
+    const tree = createElement(
+      StrictMode,
+      null,
+      createElement("div", null, createElement(Child, null)),
+    );
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(tree);
+
+    const root = hydrateRoot(host, tree);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(log).toEqual([
+      "layout mount",
+      "effect mount",
+      "layout unmount",
+      "effect unmount",
+      "layout mount",
+      "effect mount",
+    ]);
+
+    root.unmount();
+  });
+
+  it("defers continuous native event updates past synchronous flushSync", async () => {
+    let targetEl: HTMLDivElement | null = null;
+    function Hover(): unknown {
+      const [hovered, setHovered] = useState(false);
+      useLayoutEffect(() => {
+        if (targetEl !== null) {
+          targetEl.onmouseover = () => setHovered(true);
+        }
+      });
+      return createElement(
+        "div",
+        {
+          id: "hv",
+          ref: (el: HTMLDivElement | null) => {
+            targetEl = el;
+          },
+        },
+        hovered ? "hovered" : "not hovered",
+      );
+    }
+
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    root.render(createElement(Hover, null));
+    expect(host.textContent).toBe("not hovered");
+
+    const win = window as unknown as { event?: Event | undefined };
+    const ev = new MouseEvent("mouseover", { bubbles: true });
+    win.event = ev;
+    try {
+      (targetEl as unknown as HTMLDivElement).dispatchEvent(ev);
+      flushSync();
+      expect(host.textContent).toBe("not hovered");
+    } finally {
+      win.event = undefined;
+    }
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(host.textContent).toBe("hovered");
 
     root.unmount();
   });
