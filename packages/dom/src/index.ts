@@ -2,6 +2,7 @@ import { type FormStatus, createPortal, useFormStatus } from "@reactant/core";
 import { createRoot, flushSync } from "./client.ts";
 import { hydrateRoot } from "./hydrate.ts";
 import {
+  type PreinitOptions,
   preconnect,
   prefetchDNS,
   preinit,
@@ -68,6 +69,39 @@ export function unstable_batchedUpdates<A extends readonly unknown[], R>(
   return fn(...args);
 }
 
+export interface ReactDomDispatcher {
+  readonly D: typeof prefetchDNS;
+  readonly C: typeof preconnect;
+  readonly L: typeof preload;
+  readonly m: typeof preloadModule;
+  readonly X: typeof preinit;
+  readonly S: (href: string, precedence?: string, options?: PreinitOptions) => void;
+  readonly M: typeof preinitModule;
+}
+
+export interface ReactDomInternals {
+  readonly d: ReactDomDispatcher;
+}
+
+/** React 19 / Next.js 16 RSC Flight client hint dispatcher bridge. */
+export const __DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: ReactDomInternals = {
+  d: {
+    D: prefetchDNS,
+    C: preconnect,
+    L: preload,
+    m: preloadModule,
+    X: preinit,
+    S: (href, precedence, options) => {
+      if (precedence !== undefined) {
+        preinit(href, { ...options, as: "style", precedence });
+      } else {
+        preinit(href, { ...options, as: "style" });
+      }
+    },
+    M: preinitModule,
+  },
+};
+
 export interface ReactDomDefaultExport {
   readonly version: string;
   readonly createPortal: typeof createPortal;
@@ -83,6 +117,7 @@ export interface ReactDomDefaultExport {
   readonly preloadModule: typeof preloadModule;
   readonly preinit: typeof preinit;
   readonly preinitModule: typeof preinitModule;
+  readonly __DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: ReactDomInternals;
 }
 
 const ReactDomDefault: ReactDomDefaultExport = {
@@ -100,6 +135,7 @@ const ReactDomDefault: ReactDomDefaultExport = {
   preloadModule,
   preinit,
   preinitModule,
+  __DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE,
 };
 
 export default ReactDomDefault;

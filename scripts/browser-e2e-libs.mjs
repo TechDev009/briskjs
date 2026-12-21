@@ -184,55 +184,27 @@ const CASES = [
           }, "Anim"),
         );
       }
-      const origRaf = window.requestAnimationFrame;
-      const origCaf = window.cancelAnimationFrame;
-      let nextId = 1;
-      const pending = new Map();
-      // Under Chromium --virtual-time-budget, native rAF can emit 0 ticks; drive real 16ms frames.
-      window.requestAnimationFrame = (cb) => {
-        const id = nextId++;
-        const t = setTimeout(() => {
-          pending.delete(id);
-          cb(performance.now());
-        }, 16);
-        pending.set(id, t);
-        return id;
+      const m = mount(h(Box, null));
+      await wait(60);
+      const initFrames = await waitFrames(4);
+      const initOpacity = m.host.querySelector("#fm-box")?.style.opacity;
+      m.host.querySelector("#fm-btn").click();
+      flushSync(() => {});
+      await wait(200);
+      const finalFrames = await waitFrames(6);
+      const box = m.host.querySelector("#fm-box");
+      const rawStyle = box ? box.getAttribute("style") : null;
+      const finalOpacity = box ? getComputedStyle(box).opacity : null;
+      const finalTransform = box ? box.style.transform : "";
+      const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? null;
+      const bodyStyle = document.body.getAttribute("style");
+      const now = performance.now();
+      m.cleanup();
+      return {
+        passed: box !== null && Number(finalOpacity) >= 0.99 && finalTransform.includes("40px"),
+        renders, initOpacity, finalOpacity, finalTransform, rawStyle,
+        initFrames, finalFrames, prefersReducedMotion, bodyStyle, now,
       };
-      window.cancelAnimationFrame = (id) => {
-        const t = pending.get(id);
-        if (t !== undefined) {
-          clearTimeout(t);
-          pending.delete(id);
-        }
-      };
-      try {
-        const m = mount(h(Box, null));
-        await wait(60);
-        const initFrames = await waitFrames(4);
-        const initOpacity = m.host.querySelector("#fm-box")?.style.opacity;
-        m.host.querySelector("#fm-btn").click();
-        flushSync(() => {});
-        await wait(200);
-        const finalFrames = await waitFrames(6);
-        const box = m.host.querySelector("#fm-box");
-        const rawStyle = box ? box.getAttribute("style") : null;
-        const finalOpacity = box ? getComputedStyle(box).opacity : null;
-        const finalTransform = box ? box.style.transform : "";
-        const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? null;
-        const bodyStyle = document.body.getAttribute("style");
-        const now = performance.now();
-        m.cleanup();
-        return {
-          passed: box !== null && Number(finalOpacity) >= 0.99 && finalTransform.includes("40px"),
-          renders, initOpacity, finalOpacity, finalTransform, rawStyle,
-          initFrames, finalFrames, prefersReducedMotion, bodyStyle, now,
-        };
-      } finally {
-        for (const t of pending.values()) clearTimeout(t);
-        pending.clear();
-        window.requestAnimationFrame = origRaf;
-        window.cancelAnimationFrame = origCaf;
-      }
     },
   },
   {
@@ -797,10 +769,14 @@ const bundle = await build({
 });
 
 const js = bundle.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
+// Under Chromium --virtual-time-budget, native rAF can emit 0 ticks.
+// motion-dom captures requestAnimationFrame at module evaluation time, so install this before the bundle.
+const rafShim =
+  "<script>(function(){let id=1;const p=new Map();window.requestAnimationFrame=function(cb){const k=id++;p.set(k,setTimeout(function(){p.delete(k);cb(performance.now());},16));return k;};window.cancelAnimationFrame=function(k){const t=p.get(k);if(t!==undefined){clearTimeout(t);p.delete(k);}};})();</script>";
 const htmlFile = join(tmpdir(), `react-new-e2e-libs-${process.pid}.html`);
 writeFileSync(
   htmlFile,
-  `<!doctype html><html><head><meta charset="utf-8"><title>react-new Chromium Libs E2E</title></head><body><script>${js}</script></body></html>`,
+  `<!doctype html><html><head><meta charset="utf-8"><title>react-new Chromium Libs E2E</title>${rafShim}</head><body><script>${js}</script></body></html>`,
   "utf8",
 );
 

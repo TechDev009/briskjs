@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,7 +18,7 @@ const appDir = join(NEXT_DIR, "app");
 const dashDir = join(appDir, "dashboard");
 mkdirSync(dashDir, { recursive: true });
 
-const nextConfig = `import { join } from "node:path";
+const nextConfig = `import { dirname, join } from "node:path";
 
 const ROOT = ${JSON.stringify(ROOT)};
 
@@ -26,22 +26,53 @@ const ROOT = ${JSON.stringify(ROOT)};
 const nextConfig = {
   reactStrictMode: true,
   webpack(config, { isServer }) {
-    // Alias client runtime directly to @reactant/* so Next.js 16 App Router runs on Reactant.
+    // Alias both user imports AND Next.js's internal compiled react/react-dom runtime to @reactant/*.
     if (!isServer) {
+      const reactJsx = join(ROOT, "packages/core/dist/jsx-runtime.js");
+      const reactCompat = join(ROOT, "packages/compat/dist/index.js");
+      const reactDomClient = join(ROOT, "packages/dom/dist/client.js");
+      const reactDomServer = join(ROOT, "packages/dom/dist/server.js");
+      const reactDom = join(ROOT, "packages/dom/dist/index.js");
+
       config.resolve.alias = {
         ...config.resolve.alias,
-        "react/jsx-runtime$": join(ROOT, "packages/core/dist/jsx-runtime.js"),
-        "react/jsx-dev-runtime$": join(ROOT, "packages/core/dist/jsx-runtime.js"),
-        "react$": join(ROOT, "packages/compat/dist/index.js"),
-        "react-dom/client$": join(ROOT, "packages/dom/dist/client.js"),
-        "react-dom/server$": join(ROOT, "packages/dom/dist/server.js"),
-        "react-dom$": join(ROOT, "packages/dom/dist/index.js"),
+        "react/jsx-runtime$": reactJsx,
+        "react/jsx-dev-runtime$": reactJsx,
+        "react$": reactCompat,
+        "react-dom/client$": reactDomClient,
+        "react-dom/server$": reactDomServer,
+        "react-dom$": reactDom,
         "@reactant/shared": join(ROOT, "packages/shared/dist/index.js"),
         "@reactant/security": join(ROOT, "packages/security/dist/index.js"),
         "@reactant/core": join(ROOT, "packages/core/dist/index.js"),
         "@reactant/dom": join(ROOT, "packages/dom/dist/index.js"),
         "@reactant/compat": join(ROOT, "packages/compat/dist/index.js"),
       };
+
+      const replacements = [
+        [/next[\\/]dist[\\/]compiled[\\/]react(?:-experimental)?[\\/]jsx-(?:dev-)?runtime\\.js$/, reactJsx],
+        [/next[\\/]dist[\\/]compiled[\\/]react(?:-experimental)?[\\/]index\\.js$/, reactCompat],
+        [/next[\\/]dist[\\/]compiled[\\/]react-dom(?:-experimental)?[\\/]client\\.js$/, reactDomClient],
+        [/next[\\/]dist[\\/]compiled[\\/]react-dom(?:-experimental)?[\\/]index\\.js$/, reactDom],
+      ];
+
+      config.plugins.push({
+        apply(compiler) {
+          compiler.hooks.normalModuleFactory.tap("ReplaceNextCompiledReact", (nmf) => {
+            nmf.hooks.afterResolve.tap("ReplaceNextCompiledReact", (data) => {
+              const res = data.createData?.resource || "";
+              for (const [re, target] of replacements) {
+                if (re.test(res)) {
+                  data.createData.resource = target;
+                  data.createData.userRequest = target;
+                  data.createData.context = dirname(target);
+                  return;
+                }
+              }
+            });
+          });
+        },
+      });
     }
     return config;
   },
@@ -201,4 +232,46 @@ const buildRes = spawnSync(join(NEXT_DIR, "node_modules/.bin/next"), ["build", "
   env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
 });
 
-process.exit(buildRes.status ?? 1);
+if ((buildRes.status ?? 1) !== 0) {
+  process.exit(buildRes.status ?? 1);
+}
+
+const chunksDir = join(NEXT_DIR, ".next/static/chunks");
+let mainAppHasReactant = false;
+let mainHasReactant = false;
+let foundStockReactDom = false;
+const summary = [];
+for (const file of readdirSync(chunksDir)) {
+  const fullPath = join(chunksDir, file);
+  if (!statSync(fullPath).isFile() || !file.endsWith(".js")) continue;
+  const text = readFileSync(fullPath, "utf8");
+  const stockReactDom = text.includes("react-dom.production");
+  const reactant =
+    text.includes("Invalid hook call:") ||
+    text.includes("@reactant/dom") ||
+    text.includes("setStrictModeDoubleInvoke");
+  if (stockReactDom) foundStockReactDom = true;
+  if (file.startsWith("main-app-") && reactant) mainAppHasReactant = true;
+  if (file.startsWith("main-") && !file.startsWith("main-app-") && reactant) mainHasReactant = true;
+  summary.push({
+    Chunk: file,
+    Size: `${Math.round(text.length / 1024)}K`,
+    StockReactDOM: stockReactDom,
+    Reactant: reactant,
+  });
+}
+
+console.log("\n=== Tier 2.5 Next.js 16.5.3 Client Chunk Audit ===");
+console.table(summary);
+
+if (foundStockReactDom || !mainAppHasReactant || !mainHasReactant) {
+  console.error(
+    `Chunk audit failed: foundStockReactDom=${foundStockReactDom} mainAppHasReactant=${mainAppHasReactant} mainHasReactant=${mainHasReactant}`,
+  );
+  process.exit(1);
+}
+
+console.log(
+  "PASS: Zero stock react-dom runtime chunks; both main-app-*.js and main-*.js run on @reactant.",
+);
+process.exit(0);
