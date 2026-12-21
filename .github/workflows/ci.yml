@@ -6,8 +6,16 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
+    name: Check & Bench
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,4 +25,46 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run check:clones:prod
       - run: npm run bench
+
+  conformance:
+    name: Upstream React Conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Cache upstream React test suite
+        id: cache-react
+        uses: actions/cache@v4
+        with:
+          path: .cache/upstream-react
+          key: upstream-react-tests-v1
+      - name: Sparse-checkout upstream React DOM tests
+        if: steps.cache-react.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .cache/upstream-react
+          git -C .cache/upstream-react init
+          git -C .cache/upstream-react remote add origin https://github.com/facebook/react.git
+          git -C .cache/upstream-react sparse-checkout init --cone
+          git -C .cache/upstream-react sparse-checkout set packages/react-dom/src/__tests__
+          git -C .cache/upstream-react fetch --depth 1 origin main
+          git -C .cache/upstream-react checkout FETCH_HEAD
+      - run: npm run test:conformance
+
+  pack-check:
+    name: Package Pack Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run pack:check
