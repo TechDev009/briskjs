@@ -5,9 +5,9 @@ import {
   isForwardRefType,
   isMemoType,
   isVerifiedVNode,
-} from "@engine/core";
-import { type SecurityPolicy, createSecuritySink, isUrlAttribute } from "@engine/security";
-import { VNodeFlag, isInlineEventAttr } from "@engine/shared";
+} from "@reactant/core";
+import { type SecurityPolicy, createSecuritySink, isUrlAttribute } from "@reactant/security";
+import { VNodeFlag, isInlineEventAttr } from "@reactant/shared";
 
 export interface FlightRenderOptions {
   readonly securityPolicy?: SecurityPolicy;
@@ -172,7 +172,7 @@ function deserializeValue(
 
 /**
  * Serializes a React/engine server tree into a newline-delimited RSC Flight stream.
- * Strips functions/symbols and enforces `@engine/security` prop-key and URL guards.
+ * Strips functions/symbols and enforces `@reactant/security` prop-key and URL guards.
  */
 export function renderToReadableStream(
   tree: unknown,
@@ -205,8 +205,8 @@ export function renderToReadableStream(
 }
 
 /**
- * Reconstructs verified `@engine/core` VNodes from an RSC Flight `ReadableStream`.
- * Validates every prop key and URL attribute through `@engine/security` before creating VNodes.
+ * Reconstructs verified `@reactant/core` VNodes from an RSC Flight `ReadableStream`.
+ * Validates every prop key and URL attribute through `@reactant/security` before creating VNodes.
  */
 export async function createFromReadableStream<T = unknown>(
   stream: ReadableStream<Uint8Array>,
@@ -304,7 +304,7 @@ export function encodeReply(
 }
 
 /**
- * Decodes a React Server Action reply payload while enforcing `@engine/security`
+ * Decodes a React Server Action reply payload while enforcing `@reactant/security`
  * prop-key and URL sanitization guards.
  */
 export function decodeReply<T = unknown>(

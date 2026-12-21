@@ -1,5 +1,5 @@
-import type { HostConfig } from "@engine/core";
-import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@engine/security";
+import type { HostConfig } from "@reactant/core";
+import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@reactant/security";
 import {
   BOOLEAN_ATTRIBUTES,
   DOM_PROPERTY_ATTRIBUTES,
@@ -7,7 +7,7 @@ import {
   isEventPropName,
   isStringBooleanAttr,
   normalizeHtmlAttrName,
-} from "@engine/shared";
+} from "@reactant/shared";
 import type { DomEventBridge, DomEventHandler } from "./events.ts";
 
 export type DomHostConfig = HostConfig<Element, Text>;

@@ -65,11 +65,11 @@ const ALIAS_MAP = new Map([
     "use-sync-external-store/with-selector",
     join(ROOT, "harness/dual-run/src/shims/use-sync-external-store-with-selector.ts"),
   ],
-  ["@engine/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@engine/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@engine/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@engine/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@engine/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const engineAliasPlugin = {
@@ -529,7 +529,7 @@ const CASES = [
       flushSync(() => m.host.querySelector("#rhf-sub").click());
       await wait(25);
       const errMsg = m.host.querySelector("#rhf-err")?.textContent;
-      setInputValue(m.host.querySelector("#rhf-email"), "dev@engine.test");
+      setInputValue(m.host.querySelector("#rhf-email"), "dev@reactant.test");
       flushSync(() => m.host.querySelector("#rhf-sub").click());
       await wait(25);
       const clearedErr = m.host.querySelector("#rhf-err") === null;
@@ -538,7 +538,7 @@ const CASES = [
       const afterReset = m.host.querySelector("#rhf-email")?.value;
       m.cleanup();
       return {
-        passed: errMsg === "Email required" && clearedErr && submitted?.email === "dev@engine.test" && afterReset === "",
+        passed: errMsg === "Email required" && clearedErr && submitted?.email === "dev@reactant.test" && afterReset === "",
         errMsg, clearedErr, submitted, afterReset,
       };
     },
@@ -845,7 +845,7 @@ if (pageErrors.length > 0) {
 }
 
 console.log(
-  "\n=== Real-Chromium Interactive E2E Report: 22 Unpatched npm Libraries on @engine ===",
+  "\n=== Real-Chromium Interactive E2E Report: 22 Unpatched npm Libraries on @reactant ===",
 );
 console.table(rows);
 console.log(

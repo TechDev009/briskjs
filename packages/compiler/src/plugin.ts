@@ -24,19 +24,19 @@ export interface BundlerAliasMap {
 
 export function createEngineBundlerAliases(): BundlerAliasMap {
   return {
-    react: "@engine/compat",
-    "react/jsx-runtime": "@engine/core/jsx-runtime",
-    "react/jsx-dev-runtime": "@engine/core/jsx-dev-runtime",
-    "react-dom": "@engine/dom",
-    "react-dom/client": "@engine/dom/client",
-    "react-dom/server": "@engine/dom/server",
-    "react-dom/server.edge": "@engine/dom/server.edge",
-    "react-dom/server.browser": "@engine/dom/server.browser",
-    "@vitejs/plugin-rsc/rsc/server": "@engine/compat/rsc",
-    "@vitejs/plugin-rsc/ssr": "@engine/compat/rsc",
-    "@vitejs/plugin-rsc/browser": "@engine/compat/rsc",
-    "react-server-dom-webpack/server.edge": "@engine/compat/rsc",
-    "react-server-dom-webpack/client.edge": "@engine/compat/rsc",
+    react: "@reactant/compat",
+    "react/jsx-runtime": "@reactant/core/jsx-runtime",
+    "react/jsx-dev-runtime": "@reactant/core/jsx-dev-runtime",
+    "react-dom": "@reactant/dom",
+    "react-dom/client": "@reactant/dom/client",
+    "react-dom/server": "@reactant/dom/server",
+    "react-dom/server.edge": "@reactant/dom/server.edge",
+    "react-dom/server.browser": "@reactant/dom/server.browser",
+    "@vitejs/plugin-rsc/rsc/server": "@reactant/compat/rsc",
+    "@vitejs/plugin-rsc/ssr": "@reactant/compat/rsc",
+    "@vitejs/plugin-rsc/browser": "@reactant/compat/rsc",
+    "react-server-dom-webpack/server.edge": "@reactant/compat/rsc",
+    "react-server-dom-webpack/client.edge": "@reactant/compat/rsc",
   };
 }
 
@@ -47,7 +47,7 @@ export interface ViteCompatiblePlugin {
 }
 
 /**
- * Drop-in Vite/Rollup/Rspack plugin that aliases React packages to `@engine/*`
+ * Drop-in Vite/Rollup/Rspack plugin that aliases React packages to `@reactant/*`
  * and lowers eligible JSX subtrees to compiled fast-path blocks.
  */
 export function createVitePlugin(options: EnginePluginOptions = {}): ViteCompatiblePlugin {

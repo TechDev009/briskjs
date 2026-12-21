@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { createElement, useState } from "@engine/core";
-import { createRoot, flushSync } from "@engine/dom";
+
 import * as Accordion from "@radix-ui/react-accordion";
 import * as Checkbox from "@radix-ui/react-checkbox";
 import * as Switch from "@radix-ui/react-switch";
 import * as Tabs from "@radix-ui/react-tabs";
+import { createElement, useState } from "@reactant/core";
+import { createRoot, flushSync } from "@reactant/dom";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { afterEach, describe, expect, it } from "vitest";
@@ -245,12 +246,12 @@ describe("Interactive state-transition tests on unpatched ecosystem libraries", 
     expect(submitted).toBeNull();
 
     const input = container.querySelector("#rhf-email") as HTMLInputElement;
-    input.value = "dev@engine.local";
+    input.value = "dev@reactant.local";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await new Promise((r) => setTimeout(r, 20));
     flushSync();
-    expect(submitted).toBe("dev@engine.local");
+    expect(submitted).toBe("dev@reactant.local");
     root.unmount();
   });
 

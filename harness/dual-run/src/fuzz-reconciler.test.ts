@@ -6,10 +6,10 @@ import {
   useMemo,
   useReducer,
   useState,
-} from "@engine/core";
-import { createDomCompiledBlockListFactory } from "@engine/dom";
-import { createRoot, flushSync } from "@engine/dom/client";
-import { renderToString } from "@engine/dom/server";
+} from "@reactant/core";
+import { createDomCompiledBlockListFactory } from "@reactant/dom";
+import { createRoot, flushSync } from "@reactant/dom/client";
+import { renderToString } from "@reactant/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 interface Row {

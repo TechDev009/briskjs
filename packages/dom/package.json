@@ -1,5 +1,5 @@
 {
-  "name": "@engine/dom",
+  "name": "@reactant/dom",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -26,8 +26,8 @@
     }
   },
   "dependencies": {
-    "@engine/core": "*",
-    "@engine/security": "*",
-    "@engine/shared": "*"
+    "@reactant/core": "*",
+    "@reactant/security": "*",
+    "@reactant/shared": "*"
   }
 }

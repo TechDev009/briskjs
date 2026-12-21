@@ -1,4 +1,4 @@
-import { normalizeHtmlAttrName } from "@engine/shared";
+import { normalizeHtmlAttrName } from "@reactant/shared";
 
 export interface CompileOptions {
   readonly filename: string;
@@ -149,7 +149,7 @@ function readBracedExpr(
 /**
  * Recursive-descent parser for pure static lowercase HTML JSX trees (supporting
  * arbitrary nesting, self-closing tags, static attrs, dynamic attrs, events, and text slots).
- * Computes exact DOM `childNodes` path arrays matching `BlockSlotTarget` in `@engine/dom`.
+ * Computes exact DOM `childNodes` path arrays matching `BlockSlotTarget` in `@reactant/dom`.
  */
 function parseElement(
   src: string,

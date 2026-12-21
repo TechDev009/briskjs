@@ -1,4 +1,4 @@
-import type { EventBoundary } from "@engine/core";
+import type { EventBoundary } from "@reactant/core";
 
 export type DomEventHandler = (event: Event) => void;
 

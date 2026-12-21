@@ -63,11 +63,11 @@ const engineBundle = await build({
   define: { "process.env.NODE_ENV": '"production"' },
   write: false,
   alias: {
-    "@engine/shared": join(ROOT, "packages/shared/src/index.ts"),
-    "@engine/security": join(ROOT, "packages/security/src/index.ts"),
-    "@engine/core": join(ROOT, "packages/core/src/index.ts"),
-    "@engine/dom": join(ROOT, "packages/dom/src/index.ts"),
-    "@engine/compat": join(ROOT, "packages/compat/src/index.ts"),
+    "@reactant/shared": join(ROOT, "packages/shared/src/index.ts"),
+    "@reactant/security": join(ROOT, "packages/security/src/index.ts"),
+    "@reactant/core": join(ROOT, "packages/core/src/index.ts"),
+    "@reactant/dom": join(ROOT, "packages/dom/src/index.ts"),
+    "@reactant/compat": join(ROOT, "packages/compat/src/index.ts"),
   },
 });
 
@@ -805,7 +805,7 @@ if (pageErrors.length > 0) {
   console.error("\n[PAGE ERRORS]", pageErrors);
 }
 
-console.log("\n=== Real-Chromium E2E Parity Report: Stock React 19 vs @engine ===");
+console.log("\n=== Real-Chromium E2E Parity Report: Stock React 19 vs @reactant ===");
 console.table(tableRows);
 const total = results.length + 1;
 console.log(

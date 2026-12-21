@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { createElement } from "@engine/core";
-import { createRoot, flushSync } from "@engine/dom";
+
 import { signal } from "@preact/signals-react";
 import { useSignals } from "@preact/signals-react/runtime";
+import { createElement } from "@reactant/core";
+import { createRoot, flushSync } from "@reactant/dom";
 import { parseAsInteger, useQueryState } from "nuqs";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createCallable } from "react-call";

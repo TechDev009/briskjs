@@ -10,20 +10,20 @@ import {
   isThenable,
   isVerifiedVNode,
   runWithHookContext,
-} from "@engine/core";
+} from "@reactant/core";
 import {
   type SecurityPolicy,
   type SecuritySink,
   createSecuritySink,
   isUrlAttribute,
-} from "@engine/security";
+} from "@reactant/security";
 import {
   BOOLEAN_ATTRIBUTES,
   VNodeFlag,
   isInlineEventAttr,
   isStringBooleanAttr,
   normalizeHtmlAttrName,
-} from "@engine/shared";
+} from "@reactant/shared";
 
 export const version: string = "19.0.0";
 

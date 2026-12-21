@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import * as Ariakit from "@ariakit/react";
-import { createElement } from "@engine/core";
-import { createRoot, flushSync } from "@engine/dom";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useCounter, useToggle } from "@mantine/hooks";
 import * as Portal from "@radix-ui/react-portal";
+import { createElement } from "@reactant/core";
+import { createRoot, flushSync } from "@reactant/dom";
 import { Store, useStore } from "@tanstack/react-store";
 import { useMachine } from "@xstate/react";
 import { OTPInput } from "input-otp";

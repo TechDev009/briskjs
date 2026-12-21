@@ -22,11 +22,11 @@ const ENGINE_ALIAS = new Map([
   ["react-dom/server.edge", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom/server.browser", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@engine/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@engine/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@engine/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@engine/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@engine/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const engineAliasPlugin = {
@@ -241,7 +241,7 @@ check("Island (SSR nifra-island marker + JSON props)", () => {
   return { passed: ok, detail: html };
 });
 
-console.log("\\n=== Runtime Smoke Test: Unmodified @nifrajs/web-react on @engine (happy-dom) ===");
+console.log("\\n=== Runtime Smoke Test: Unmodified @nifrajs/web-react on @reactant (happy-dom) ===");
 console.table(results);
 const passed = results.filter((r) => r.Status === "PASS").length;
 console.log(passed + "/" + results.length + " runtime smoke checks passed.");

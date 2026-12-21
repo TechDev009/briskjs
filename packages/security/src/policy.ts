@@ -1,4 +1,4 @@
-import { EngineInvariantError } from "@engine/shared";
+import { EngineInvariantError } from "@reactant/shared";
 import type { SafePropKey, SafeUrl, TrustedHtml } from "./brands.ts";
 
 export type SecurityViolationKind = "dangerous_url" | "forbidden_prop_key" | "untrusted_html";

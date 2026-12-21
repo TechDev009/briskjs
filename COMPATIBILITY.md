@@ -1,6 +1,6 @@
 # Ecosystem Compatibility Report
 
-Public compatibility matrix for `@engine/*` verified against unmodified open-source React 18/19 repositories and unpatched npm packages.
+Public compatibility matrix for `@reactant/*` verified against unmodified open-source React 18/19 repositories and unpatched npm packages.
 
 ## Quality & Bundle Metrics
 
@@ -13,15 +13,15 @@ Verified via `npm run check`:
 | Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `9` clones (`86` lines / `0.65%`, `940` tokens / `0.71%`), **0 production clones** |
 | Unit & Integration Tests (`vitest`) | **32/32** files, **236/236** tests passed |
-| Bundle: Browser client (`@engine/core` + `@engine/dom/client`) | `41,854 B` raw / `15,194 B` gzipped (budget: `15,360 B`) |
-| Bundle: Full DOM barrel (`@engine/core` + `@engine/dom`) | `50,652 B` raw / `18,330 B` gzipped (budget: `18,432 B`) |
-| Bundle: Server SSR (`@engine/dom/server`) | `12,688 B` raw / `5,266 B` gzipped (budget: `12,288 B`) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `41,854 B` raw / `15,194 B` gzipped (budget: `15,360 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `50,652 B` raw / `18,330 B` gzipped (budget: `18,432 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `12,688 B` raw / `5,266 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
 Verified via `npm run bench` (1,000 rows, `happy-dom`, production minified, median of 7 runs):
 
-| Benchmark | React 19 | Preact | @engine VDOM | @engine Block | vs React 19 |
+| Benchmark | React 19 | Preact | @reactant VDOM | @reactant Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
 | Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `17.90 KB` | `17.90 KB` | **3.76x smaller** |
 | Create 1,000 rows | `32.36 ms` | `28.50 ms` | `28.76 ms` | `21.39 ms` | **1.51x (Block) / 1.68x (List)** |

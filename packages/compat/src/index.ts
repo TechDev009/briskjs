@@ -1,4 +1,4 @@
-import * as Core from "@engine/core";
+import * as Core from "@reactant/core";
 import {
   Component,
   Fragment,
@@ -13,10 +13,10 @@ import {
   isThenable,
   isVerifiedVNode,
   memo,
-} from "@engine/core";
-import { EngineInvariantError } from "@engine/shared";
+} from "@reactant/core";
+import { EngineInvariantError } from "@reactant/shared";
 
-export * from "@engine/core";
+export * from "@reactant/core";
 
 export const version: string = "19.0.0";
 

@@ -1,4 +1,4 @@
-import { type SecurityPolicy, createSecuritySink } from "@engine/security";
+import { type SecurityPolicy, createSecuritySink } from "@reactant/security";
 
 export type ResourceAs =
   | "audio"

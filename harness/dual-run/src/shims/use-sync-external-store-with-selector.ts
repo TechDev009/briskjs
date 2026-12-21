@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "@engine/core";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "@reactant/core";
 
 export function useSyncExternalStoreWithSelector<Snapshot, Selection>(
   subscribe: (onStoreChange: () => void) => () => void,

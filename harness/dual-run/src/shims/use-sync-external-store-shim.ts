@@ -1,1 +1,1 @@
-export { useSyncExternalStore } from "@engine/core";
+export { useSyncExternalStore } from "@reactant/core";

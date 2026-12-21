@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { Activity, createElement, createPortal, useState } from "@engine/core";
-import { SecurityViolationError } from "@engine/security";
+import { Activity, createElement, createPortal, useState } from "@reactant/core";
+import { SecurityViolationError } from "@reactant/security";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRoot, flushSync } from "./client.ts";
 
-describe("@engine/dom Phase 1 browser integration", () => {
+describe("@reactant/dom Phase 1 browser integration", () => {
   afterEach(() => {
     document.body.innerHTML = "";
   });
@@ -385,7 +385,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
   });
 
   it("tracks overlapping async useTransition actions and React 19 useDeferredValue initialValue", async () => {
-    const { SuspenseList, useDeferredValue, useTransition } = await import("@engine/core");
+    const { SuspenseList, useDeferredValue, useTransition } = await import("@reactant/core");
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -563,7 +563,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
       root.unmount();
 
       expect(events).toEqual([
-        "inject:@engine/dom",
+        "inject:@reactant/dom",
         "mounted",
         "commit:7",
         "commit:7",
@@ -749,7 +749,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
   });
 
   it("forwards useDebugValue to DevTools hook and skips formatter when detached", async () => {
-    const { useDebugValue } = await import("@engine/core");
+    const { useDebugValue } = await import("@reactant/core");
     const debugLog: Array<{ path: string; value: unknown }> = [];
     let formatCalls = 0;
     const g = globalThis as {
@@ -829,7 +829,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
   });
 
   it("supports StrictMode double-invoke when enabled", async () => {
-    const { setStrictModeDoubleInvoke } = await import("@engine/core");
+    const { setStrictModeDoubleInvoke } = await import("@reactant/core");
     let renderCalls = 0;
 
     function Child(props: { readonly v: number }): unknown {
@@ -856,7 +856,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
   });
 
   it("emits Suspense hydration markers in renderToString when a boundary suspends", async () => {
-    const { Suspense } = await import("@engine/core");
+    const { Suspense } = await import("@reactant/core");
     const { renderToString } = await import("./server.ts");
     const never = new Promise<never>(() => {});
     function SuspendNow(): unknown {
@@ -874,7 +874,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
 
   it("handles spread and security-gated html slots in createDomCompiledBlockFactory", async () => {
     const { createDomCompiledBlockFactory } = await import("./block.ts");
-    const { createSecuritySink, DEFAULT_SECURITY_POLICY } = await import("@engine/security");
+    const { createSecuritySink, DEFAULT_SECURITY_POLICY } = await import("@reactant/security");
 
     // Spread slot: mounts, updates, removes stale attrs, blocks __proto__
     const spreadFactory = createDomCompiledBlockFactory("<div></div>", [
@@ -904,7 +904,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
 
     const trustedSink = createSecuritySink({
       ...DEFAULT_SECURITY_POLICY,
-      trustedHtmlSanitizer: (raw) => raw as import("@engine/security").TrustedHtml,
+      trustedHtmlSanitizer: (raw) => raw as import("@reactant/security").TrustedHtml,
     });
     const safeFactory = createDomCompiledBlockFactory(
       "<div></div>",
@@ -931,7 +931,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
   });
 
   it("streams out-of-order Suspense SSR chunks with $RC replacement script and CSP nonce", async () => {
-    const { Suspense } = await import("@engine/core");
+    const { Suspense } = await import("@reactant/core");
     const { renderToReadableStream } = await import("./server.ts");
     let ready = false;
     let resolveAsync!: () => void;
@@ -973,7 +973,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
   });
 
   it("emits <!-- --> across nested array/fragment/component text boundaries and hydrates cleanly", async () => {
-    const { Fragment } = await import("@engine/core");
+    const { Fragment } = await import("@reactant/core");
     const { renderToString } = await import("./server.ts");
     const { hydrateRoot } = await import("./client.ts");
 
@@ -1048,7 +1048,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
   });
 
   it("uses getServerSnapshot in useSyncExternalStore during SSR and initial hydration, then switches to client snapshot", async () => {
-    const { useSyncExternalStore } = await import("@engine/core");
+    const { useSyncExternalStore } = await import("@reactant/core");
     const { renderToString } = await import("./server.ts");
     const { hydrateRoot } = await import("./client.ts");
 
@@ -1080,7 +1080,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
   });
 
   it("cancels queued passive useEffect callbacks when a component unmounts before flush", async () => {
-    const { useEffect } = await import("@engine/core");
+    const { useEffect } = await import("@reactant/core");
     let ran = false;
 
     function Child(): unknown {
@@ -1103,7 +1103,7 @@ describe("@engine/dom Phase 1 browser integration", () => {
   });
 
   it("flushes passive useEffect before follow-up re-renders scheduled by ref callbacks in the same commit", async () => {
-    const { useEffect, useState } = await import("@engine/core");
+    const { useEffect, useState } = await import("@reactant/core");
     const order: string[] = [];
     let registered = false;
 

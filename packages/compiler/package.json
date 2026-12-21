@@ -1,5 +1,5 @@
 {
-  "name": "@engine/compiler",
+  "name": "@reactant/compiler",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     }
   },
   "dependencies": {
-    "@engine/core": "*",
-    "@engine/shared": "*"
+    "@reactant/core": "*",
+    "@reactant/shared": "*"
   }
 }

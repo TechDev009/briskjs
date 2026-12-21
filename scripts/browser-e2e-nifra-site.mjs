@@ -52,11 +52,11 @@ const ENGINE_ALIAS = new Map([
   ["react-dom/server.edge", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom/server.browser", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@engine/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@engine/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@engine/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@engine/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@engine/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const engineAliasPlugin = {
@@ -323,7 +323,7 @@ const decoded = match[1]
 
 const { results, pageErrors } = JSON.parse(decoded);
 
-console.log("\n=== Live Chromium hydrateRoot E2E: Unmodified nifra/site on @engine ===");
+console.log("\n=== Live Chromium hydrateRoot E2E: Unmodified nifra/site on @reactant ===");
 console.table(results);
 const passed = results.filter((r) => r.Status === "PASS").length;
 console.log(

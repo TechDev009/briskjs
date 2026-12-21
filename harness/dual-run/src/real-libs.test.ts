@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { createElement, useState } from "@engine/core";
-import { createRoot, flushSync } from "@engine/dom";
+
 import * as Dialog from "@radix-ui/react-dialog";
+import { createElement, useState } from "@reactant/core";
+import { createRoot, flushSync } from "@reactant/dom";
 import { configureStore, createSlice } from "@reduxjs/toolkit";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
@@ -11,7 +12,7 @@ import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-route
 import { afterEach, describe, expect, it } from "vitest";
 import { create } from "zustand";
 
-describe("Real unpatched npm library compatibility (aliased to @engine/*)", () => {
+describe("Real unpatched npm library compatibility (aliased to @reactant/*)", () => {
   afterEach(() => {
     document.body.innerHTML = "";
   });
@@ -88,7 +89,7 @@ describe("Real unpatched npm library compatibility (aliased to @engine/*)", () =
             createElement(
               Dialog.Description as unknown as (props: never) => unknown,
               null,
-              "Powered by @engine",
+              "Powered by @reactant",
             ),
             createElement(
               Dialog.Close as unknown as (props: never) => unknown,
@@ -176,12 +177,12 @@ describe("Real unpatched npm library compatibility (aliased to @engine/*)", () =
     expect(submitted).toHaveLength(0);
 
     // Fill input and submit -> valid submission fires
-    input.value = "dev@engine.dev";
+    input.value = "dev@reactant.dev";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await new Promise((r) => setTimeout(r, 20));
     flushSync();
-    expect(submitted).toEqual([{ email: "dev@engine.dev" }]);
+    expect(submitted).toEqual([{ email: "dev@reactant.dev" }]);
 
     root.unmount();
   });

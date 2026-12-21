@@ -4,8 +4,8 @@ import {
   type Scheduler,
   createMicrotaskScheduler,
   createReconciler,
-} from "@engine/core";
-import { type SecurityPolicy, createSecuritySink } from "@engine/security";
+} from "@reactant/core";
+import { type SecurityPolicy, createSecuritySink } from "@reactant/security";
 import { registerDevToolsRoot } from "./devtools.ts";
 import { createDomHostConfig } from "./dom-host.ts";
 import { createDomEventBridge } from "./events.ts";
@@ -101,7 +101,7 @@ export function createRoot(container: Element, options: CreateRootOptions = {}):
 }
 
 /**
- * Hydrates an SSR-rendered container into a live interactive `@engine/dom` root.
+ * Hydrates an SSR-rendered container into a live interactive `@reactant/dom` root.
  * Adopts existing SSR DOM nodes in place when markup matches, enforces security policies,
  * attaches delegated event listeners, and recovers cleanly on DOM mismatches.
  */

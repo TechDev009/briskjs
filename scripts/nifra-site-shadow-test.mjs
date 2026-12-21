@@ -27,11 +27,11 @@ const ENGINE_ALIAS = new Map([
   ["react-dom/server.edge", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom/server.browser", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@engine/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@engine/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@engine/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@engine/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@engine/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const REACT_ALIAS = new Map([
@@ -236,9 +236,9 @@ for (const r of ROUTES) {
     rows.push({
       Route: r.name,
       "React bytes": rr?.bytes ?? "ERR",
-      "@engine bytes": er?.bytes ?? "ERR",
+      "@reactant bytes": er?.bytes ?? "ERR",
       "React ms": rr?.ms?.toFixed(3) ?? "ERR",
-      "@engine ms": er?.ms?.toFixed(3) ?? "ERR",
+      "@reactant ms": er?.ms?.toFixed(3) ?? "ERR",
       Parity: "ERROR",
     });
     if (!rr?.ok) console.error(`\n[REACT ERROR] ${r.name}:`, rr?.error);
@@ -250,19 +250,19 @@ for (const r of ROUTES) {
     diffs += 1;
     console.error(`\n[HTML DIFF] ${r.name} at char ${diff.index}:`);
     console.error("  react19:", JSON.stringify(diff.react));
-    console.error("  @engine:", JSON.stringify(diff.engine));
+    console.error("  @reactant:", JSON.stringify(diff.engine));
   }
   rows.push({
     Route: r.name,
     "React bytes": rr.bytes,
-    "@engine bytes": er.bytes,
+    "@reactant bytes": er.bytes,
     "React ms": rr.ms.toFixed(3),
-    "@engine ms": er.ms.toFixed(3),
+    "@reactant ms": er.ms.toFixed(3),
     Parity: diff === null ? "EXACT" : `DIFF@${diff.index}`,
   });
 }
 
-console.log("\n=== Nifra Website SSR Parity & Speed: Stock React 19 vs @engine ===");
+console.log("\n=== Nifra Website SSR Parity & Speed: Stock React 19 vs @reactant ===");
 console.table(rows);
 console.log(
   `${ROUTES.length - diffs - errors}/${ROUTES.length} routes rendered byte-for-byte identical (${diffs} diffs, ${errors} errors).`,

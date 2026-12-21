@@ -1,6 +1,6 @@
-import type { CompiledBlockFactory, RenderNode } from "@engine/core";
-import { type SecuritySink, createSecuritySink, isUrlAttribute } from "@engine/security";
-import { normalizeHtmlAttrName } from "@engine/shared";
+import type { CompiledBlockFactory, RenderNode } from "@reactant/core";
+import { type SecuritySink, createSecuritySink, isUrlAttribute } from "@reactant/security";
+import { normalizeHtmlAttrName } from "@reactant/shared";
 
 export type BlockSlotTarget =
   | { readonly kind: "text"; readonly path: readonly number[] }

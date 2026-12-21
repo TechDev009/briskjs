@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { ThemeProvider as EmotionThemeProvider, useTheme as useEmotionTheme } from "@emotion/react";
-import { createElement } from "@engine/core";
-import { createRoot, flushSync } from "@engine/dom";
+import { createElement } from "@reactant/core";
+import { createRoot, flushSync } from "@reactant/dom";
 import { useCombobox } from "downshift";
 import i18next from "i18next";
 import { I18nextProvider, useTranslation } from "react-i18next";

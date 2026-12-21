@@ -7,7 +7,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const BUDGETS = [
   {
-    label: "Browser client (@engine/core + @engine/dom/client)",
+    label: "Browser client (@reactant/core + @reactant/dom/client)",
     code: `
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
@@ -15,7 +15,7 @@ const BUDGETS = [
     maxGzipBytes: 15 * 1024, // 15 KB hard budget (incl. Activity, SuspenseList, StrictMode, scheduleChunked, memo ctx piercing, version export)
   },
   {
-    label: "Full DOM barrel (@engine/core + @engine/dom)",
+    label: "Full DOM barrel (@reactant/core + @reactant/dom)",
     code: `
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
@@ -23,17 +23,17 @@ const BUDGETS = [
     maxGzipBytes: 18 * 1024, // 18 KB incl. block, list, resources, IME, DevTools, memo ctx piercing, positional slots & portal guard
   },
   {
-    label: "Server SSR (@engine/dom/server)",
+    label: "Server SSR (@reactant/dom/server)",
     code: `export * from "./packages/dom/src/server.ts";`,
     maxGzipBytes: 12 * 1024, // 12 KB hard budget
   },
 ];
 
 const alias = {
-  "@engine/shared": join(ROOT, "packages/shared/src/index.ts"),
-  "@engine/security": join(ROOT, "packages/security/src/index.ts"),
-  "@engine/core": join(ROOT, "packages/core/src/index.ts"),
-  "@engine/dom": join(ROOT, "packages/dom/src/index.ts"),
+  "@reactant/shared": join(ROOT, "packages/shared/src/index.ts"),
+  "@reactant/security": join(ROOT, "packages/security/src/index.ts"),
+  "@reactant/core": join(ROOT, "packages/core/src/index.ts"),
+  "@reactant/dom": join(ROOT, "packages/dom/src/index.ts"),
 };
 
 let failed = false;

@@ -1,4 +1,4 @@
-import { setDebugValueSink } from "@engine/core";
+import { setDebugValueSink } from "@reactant/core";
 
 export interface DevToolsFiberSnapshot {
   readonly id: number;
@@ -18,7 +18,7 @@ export interface DevToolsRootEntry {
 }
 
 export interface EngineDevToolsRenderer {
-  readonly rendererPackageName: "@engine/dom";
+  readonly rendererPackageName: "@reactant/dom";
   readonly version: string;
 }
 
@@ -83,7 +83,7 @@ export function registerDevToolsRoot(container: Element): DevToolsRootHandle {
   if (!hook) return NOOP_HANDLE;
 
   if (rendererId === null && hook.inject) {
-    rendererId = hook.inject({ rendererPackageName: "@engine/dom", version: "19.0.0-engine" });
+    rendererId = hook.inject({ rendererPackageName: "@reactant/dom", version: "19.0.0-engine" });
   }
   activeRoots += 1;
   if (hook.onDebugValue) {

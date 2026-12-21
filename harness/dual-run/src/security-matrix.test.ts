@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { decodeReply, encodeReply } from "@engine/compat/rsc";
-import { createElement } from "@engine/core";
-import { createDomCompiledBlockFactory } from "@engine/dom";
-import { createRoot } from "@engine/dom/client";
-import { renderToString } from "@engine/dom/server";
-import { SecurityViolationError } from "@engine/security";
+import { decodeReply, encodeReply } from "@reactant/compat/rsc";
+import { createElement } from "@reactant/core";
+import { createDomCompiledBlockFactory } from "@reactant/dom";
+import { createRoot } from "@reactant/dom/client";
+import { renderToString } from "@reactant/dom/server";
+import { SecurityViolationError } from "@reactant/security";
 import { afterEach, describe, expect, it } from "vitest";
 
 const DANGEROUS_URLS: readonly string[] = [

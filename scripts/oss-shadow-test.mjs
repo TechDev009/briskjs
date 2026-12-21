@@ -34,11 +34,11 @@ const ENGINE_ALIAS = new Map([
   ["react-dom/server.edge", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom/server.browser", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@engine/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@engine/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@engine/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@engine/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@engine/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const RADIX_UMBRELLA = `
@@ -532,7 +532,7 @@ for (let i = 0; i < reactSsr.length; i += 1) {
   });
 }
 
-console.log("\n=== Public OSS Shadow Test (Excalidraw + Cal + shadcn/ui v4) on @engine ===");
+console.log("\n=== Public OSS Shadow Test (Excalidraw + Cal + shadcn/ui v4) on @reactant ===");
 console.table(rows);
 console.log(`${rows.length - failures}/${rows.length} SSR/hydration suites passed.`);
 
@@ -540,7 +540,7 @@ const interactive = await engineMod.interactiveAll(win.document);
 const iFail = interactive.filter((r) => r.Status !== "PASS").length;
 console.log("\n=== Interactive OSS Flows (Cal + shadcn/ui v4) on React 19.3.1 ===");
 console.table(await reactMod.interactiveAll(win.document));
-console.log("\n=== Interactive OSS Flows (Cal + shadcn/ui v4) on @engine ===");
+console.log("\n=== Interactive OSS Flows (Cal + shadcn/ui v4) on @reactant ===");
 console.table(interactive);
 console.log(`${interactive.length - iFail}/${interactive.length} interactive flows passed.`);
 process.exit(failures > 0 || iFail > 0 ? 1 : 0);

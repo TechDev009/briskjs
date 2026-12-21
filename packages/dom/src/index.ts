@@ -1,4 +1,4 @@
-import { type FormStatus, createPortal, useFormStatus } from "@engine/core";
+import { type FormStatus, createPortal, useFormStatus } from "@reactant/core";
 import { createRoot, flushSync } from "./client.ts";
 import { hydrateRoot } from "./hydrate.ts";
 import {
@@ -60,7 +60,7 @@ export function requestFormReset(form: HTMLFormElement): void {
   }
 }
 
-/** Compat helper: `@engine` already batches updates automatically. */
+/** Compat helper: `@reactant` already batches updates automatically. */
 export function unstable_batchedUpdates<A extends readonly unknown[], R>(
   fn: (...args: A) => R,
   ...args: A

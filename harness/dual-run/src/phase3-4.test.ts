@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { createCompiledBlockVNode, createElement, useState } from "@engine/core";
-import { createDomCompiledBlockFactory, createRoot, flushSync, hydrateRoot } from "@engine/dom";
-import { renderToReadableStream, renderToString } from "@engine/dom/server";
-import { SecurityViolationError } from "@engine/security";
+import { createCompiledBlockVNode, createElement, useState } from "@reactant/core";
+import { createDomCompiledBlockFactory, createRoot, flushSync, hydrateRoot } from "@reactant/dom";
+import { renderToReadableStream, renderToString } from "@reactant/dom/server";
+import { SecurityViolationError } from "@reactant/security";
 import { afterEach, describe, expect, it } from "vitest";
 
 describe("Phase 3 compiled fast-path & Phase 4 SSR/hydration", () => {

@@ -1,4 +1,4 @@
-import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@engine/security";
+import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@reactant/security";
 
 export type PriorityLane = "sync" | "default" | "transition";
 

@@ -1,4 +1,4 @@
-import { EngineInvariantError } from "@engine/shared";
+import { EngineInvariantError } from "@reactant/shared";
 import { castCtor } from "./unsafe.ts";
 
 export interface ClassComponentStatic {

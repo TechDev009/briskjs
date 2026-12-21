@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { createElement } from "@engine/core";
-import { createRoot, flushSync } from "@engine/dom";
 import { useStore } from "@nanostores/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as HoverCard from "@radix-ui/react-hover-card";
 import * as NavigationMenu from "@radix-ui/react-navigation-menu";
 import { Slot } from "@radix-ui/react-slot";
 import * as Toolbar from "@radix-ui/react-toolbar";
+import { createElement } from "@reactant/core";
+import { createRoot, flushSync } from "@reactant/dom";
 import useEmblaCarousel from "embla-carousel-react";
 import { atom } from "nanostores";
 import Skeleton, { SkeletonTheme } from "react-loading-skeleton";

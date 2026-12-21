@@ -1,5 +1,5 @@
-import { type SafePropKey, isUrlAttribute } from "@engine/security";
-import { EngineInvariantError, VNodeFlag } from "@engine/shared";
+import { type SafePropKey, isUrlAttribute } from "@reactant/security";
+import { EngineInvariantError, VNodeFlag } from "@reactant/shared";
 import type { ClassComponentCtor, Component } from "./class-component.ts";
 import { type Context, isContextConsumer, isContextProvider } from "./context.ts";
 import type {

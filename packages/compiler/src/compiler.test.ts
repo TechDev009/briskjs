@@ -6,7 +6,7 @@ import {
   createVitePlugin,
 } from "./index.ts";
 
-describe("@engine/compiler fast-path transform & bundler plugin", () => {
+describe("@reactant/compiler fast-path transform & bundler plugin", () => {
   it("hoists pure static JSX templates and extracts dynamic attr/text slots", () => {
     const src = `const view = <div className="card" title={label}>Hello {name}</div>;`;
     const res = compileJsxFastPath(src, {
@@ -99,15 +99,15 @@ describe("@engine/compiler fast-path transform & bundler plugin", () => {
 
   it("provides drop-in Vite plugin with React package and RSC aliases", () => {
     const aliases = createEngineBundlerAliases();
-    expect(aliases.react).toBe("@engine/compat");
-    expect(aliases["react-dom/client"]).toBe("@engine/dom/client");
-    expect(aliases["react-dom/server.edge"]).toBe("@engine/dom/server.edge");
-    expect(aliases["react-dom/server.browser"]).toBe("@engine/dom/server.browser");
-    expect(aliases["@vitejs/plugin-rsc/rsc/server"]).toBe("@engine/compat/rsc");
-    expect(aliases["@vitejs/plugin-rsc/ssr"]).toBe("@engine/compat/rsc");
-    expect(aliases["@vitejs/plugin-rsc/browser"]).toBe("@engine/compat/rsc");
-    expect(aliases["react-server-dom-webpack/server.edge"]).toBe("@engine/compat/rsc");
-    expect(aliases["react-server-dom-webpack/client.edge"]).toBe("@engine/compat/rsc");
+    expect(aliases.react).toBe("@reactant/compat");
+    expect(aliases["react-dom/client"]).toBe("@reactant/dom/client");
+    expect(aliases["react-dom/server.edge"]).toBe("@reactant/dom/server.edge");
+    expect(aliases["react-dom/server.browser"]).toBe("@reactant/dom/server.browser");
+    expect(aliases["@vitejs/plugin-rsc/rsc/server"]).toBe("@reactant/compat/rsc");
+    expect(aliases["@vitejs/plugin-rsc/ssr"]).toBe("@reactant/compat/rsc");
+    expect(aliases["@vitejs/plugin-rsc/browser"]).toBe("@reactant/compat/rsc");
+    expect(aliases["react-server-dom-webpack/server.edge"]).toBe("@reactant/compat/rsc");
+    expect(aliases["react-server-dom-webpack/client.edge"]).toBe("@reactant/compat/rsc");
 
     const plugin = createVitePlugin();
     expect(plugin.config()?.resolve.alias).toEqual(aliases);

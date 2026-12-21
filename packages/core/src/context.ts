@@ -1,4 +1,4 @@
-import { VNodeFlag } from "@engine/shared";
+import { VNodeFlag } from "@reactant/shared";
 import { type ComponentFn, type VNode, createVNode } from "./vnode.ts";
 
 export const CONTEXT_SYMBOL: symbol = Symbol.for("engine.context");

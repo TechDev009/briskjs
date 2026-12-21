@@ -1,4 +1,4 @@
-import { REACT_SUSPENSE_SYMBOL, VNodeFlag } from "@engine/shared";
+import { REACT_SUSPENSE_SYMBOL, VNodeFlag } from "@reactant/shared";
 import { type Context, createContext } from "./context.ts";
 import { useContext } from "./hooks.ts";
 import { createElement } from "./jsx-runtime.ts";

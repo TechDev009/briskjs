@@ -16,7 +16,7 @@ if (!existsSync(join(REACT_BASELINE_DIR, "node_modules/react"))) {
   process.exit(1);
 }
 
-// 1. Bundle @engine runtime (compat + dom/client + dom/server)
+// 1. Bundle @reactant runtime (compat + dom/client + dom/server)
 const engineBuild = await build({
   stdin: {
     contents: `
@@ -34,11 +34,11 @@ const engineBuild = await build({
   target: "es2023",
   write: false,
   alias: {
-    "@engine/shared": join(ROOT, "packages/shared/src/index.ts"),
-    "@engine/security": join(ROOT, "packages/security/src/index.ts"),
-    "@engine/core": join(ROOT, "packages/core/src/index.ts"),
-    "@engine/dom": join(ROOT, "packages/dom/src/index.ts"),
-    "@engine/compat": join(ROOT, "packages/compat/src/index.ts"),
+    "@reactant/shared": join(ROOT, "packages/shared/src/index.ts"),
+    "@reactant/security": join(ROOT, "packages/security/src/index.ts"),
+    "@reactant/core": join(ROOT, "packages/core/src/index.ts"),
+    "@reactant/dom": join(ROOT, "packages/dom/src/index.ts"),
+    "@reactant/compat": join(ROOT, "packages/compat/src/index.ts"),
   },
 });
 const engineFile = join(tmpdir(), `react-new-dual-engine-${process.pid}.mjs`);
@@ -978,7 +978,7 @@ for (const c of CASES) {
   });
 }
 
-console.log("\n=== Dual-Run Parity Report: Stock React 19 vs @engine ===");
+console.log("\n=== Dual-Run Parity Report: Stock React 19 vs @reactant ===");
 console.table(rows);
 console.log(`${CASES.length - failed}/${CASES.length} cases matched stock React 19 identically.`);
 if (failed > 0) process.exit(1);
