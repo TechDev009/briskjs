@@ -903,4 +903,70 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
       renderToString(createElement("div", null, createElement(SuspendNow, null)));
     }).toThrow("A component suspended while responding to synchronous input.");
   });
+
+  it("does not re-assign properties on adopted custom elements during hydration and omits object props on SSR", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+
+    const jsx = createElement("my-custom-element", {
+      str: "string",
+      obj: { foo: "bar" },
+    });
+    container.innerHTML = renderToString(jsx);
+    const customElement = container.querySelector("my-custom-element") as HTMLElement & {
+      str?: unknown;
+      obj?: unknown;
+      _str?: unknown;
+      _obj?: unknown;
+    };
+    Object.defineProperty(customElement, "str", {
+      set(x: unknown) {
+        this._str = x;
+      },
+      get() {
+        return this._str;
+      },
+    });
+    Object.defineProperty(customElement, "obj", {
+      set(x: unknown) {
+        this._obj = x;
+      },
+      get() {
+        return this._obj;
+      },
+    });
+
+    const root = hydrateRoot(container, jsx);
+    expect(customElement.getAttribute("str")).toBe("string");
+    expect(customElement.getAttribute("obj")).toBeNull();
+    expect(customElement.str).toBeUndefined();
+    expect(customElement.obj).toBeUndefined();
+    root.unmount();
+  });
+
+  it("skips unnamed hidden inputs inside SSR forms during hydration", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const errors: unknown[] = [];
+
+    const tree = createElement(
+      "form",
+      null,
+      createElement("input", { type: "text", defaultValue: "A" }),
+      createElement("input", { type: "text", defaultValue: "B" }),
+      createElement("input", { type: "text", defaultValue: "C" }),
+    );
+    container.innerHTML =
+      '<form><input type="hidden"><input type="text" value="A"><input type="hidden"><input type="text" value="B"><input type="text" value="C"></form>';
+
+    const root = hydrateRoot(container, tree, {
+      onRecoverableError: (e) => errors.push(e),
+    });
+    expect(errors).toEqual([]);
+    const textInputs = Array.from(container.querySelectorAll('input[type="text"]')).map(
+      (el) => (el as HTMLInputElement).value,
+    );
+    expect(textInputs).toEqual(["A", "B", "C"]);
+    root.unmount();
+  });
 });

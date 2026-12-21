@@ -1,5 +1,5 @@
 import { type SafePropKey, isUrlAttribute } from "@reactant/security";
-import { EngineInvariantError, VNodeFlag } from "@reactant/shared";
+import { EngineInvariantError, VNodeFlag, isEventPropName } from "@reactant/shared";
 import type { ClassComponentCtor, Component } from "./class-component.ts";
 import { type Context, isContextConsumer, isContextProvider } from "./context.ts";
 import type {
@@ -296,6 +296,7 @@ export function createReconciler<THostNode, TTextNode>(
     prevProps: Readonly<Record<string, unknown>>,
     nextProps: Readonly<Record<string, unknown>>,
     tag?: string,
+    hydrating = false,
   ): void {
     if (prevProps === nextProps) return;
     if (prevProps !== EMPTY_RECORD) {
@@ -318,12 +319,11 @@ export function createReconciler<THostNode, TTextNode>(
 
     for (const rawKey in nextProps) {
       if (isReservedProp(rawKey)) continue;
-
       const prevValue = prevProps[rawKey];
       const nextValue = nextProps[rawKey];
       if (prevValue === nextValue || Object.is(prevValue, nextValue)) continue;
       if (rawKey === "className") {
-        host.setProp(hostNode, "className" as SafePropKey, prevValue, nextValue);
+        if (!hydrating) host.setProp(hostNode, "className" as SafePropKey, prevValue, nextValue);
         continue;
       }
       if (!Object.hasOwn(nextProps, rawKey)) continue;
@@ -348,6 +348,10 @@ export function createReconciler<THostNode, TTextNode>(
       if (isUrlAttribute(rawKey) && typeof nextValue === "string") {
         const safeUrl = host.security.sanitizeUrl(nextValue, rawKey);
         host.setUrlProp(hostNode, safeKey, safeUrl);
+        continue;
+      }
+
+      if (hydrating && rawKey !== "action" && rawKey !== "formAction" && !isEventPropName(rawKey)) {
         continue;
       }
 
@@ -1007,7 +1011,7 @@ export function createReconciler<THostNode, TTextNode>(
         );
 
         if (boundary !== null) hostHooks.attachEventBoundary?.(el, boundary);
-        applyElementProps(el, EMPTY_RECORD, appliedProps, tag);
+        applyElementProps(el, EMPTY_RECORD, appliedProps, tag, adopted);
 
         const rawChildren = vnode.props["children"];
         let mountedChildren: MountedNode<THostNode, TTextNode>[];

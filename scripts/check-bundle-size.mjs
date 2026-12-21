@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 16.5 * 1024, // 16.5 KB budget (incl. Flight RSC react.lazy, root thenable retry, Document hydration, Activity, ViewTransition, addTransitionType, useOptimistic revert, SuspenseList, StrictMode, error boundaries)
+    maxGzipBytes: 17 * 1024, // 17 KB budget (incl. hydration prop skip, unnamed hidden input skip, Flight RSC react.lazy, root thenable retry, Document hydration, Activity, ViewTransition, addTransitionType, useOptimistic revert, SuspenseList, StrictMode, error boundaries)
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",

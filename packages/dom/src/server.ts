@@ -346,6 +346,14 @@ function renderVNodeToString(
       }
 
       if (val === null || val === undefined) continue;
+      const valType = typeof val;
+      if (
+        valType === "function" ||
+        valType === "symbol" ||
+        (valType === "object" && tag.includes("-"))
+      ) {
+        continue;
+      }
 
       if (safeKey === "defaultChecked") {
         if (val) out += ' checked=""';

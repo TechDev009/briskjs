@@ -158,6 +158,9 @@ export function createDomHostConfig(
       const t = el.tagName;
       const p = el.parentNode;
       if (t === "HEAD" && p === doc.documentElement) continue;
+      if (t === "INPUT" && el.getAttribute("type") === "hidden" && !el.hasAttribute("name")) {
+        continue;
+      }
       if (
         p === doc.body &&
         (t === "SCRIPT" ||
