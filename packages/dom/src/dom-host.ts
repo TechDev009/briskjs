@@ -50,12 +50,12 @@ function applyStyleObject(
  * Updates controlled <input> / <textarea> value while preserving cursor selection
  * when the element currently has focus (prevents cursor jumping to the end).
  */
+function isInvalidValue(v: unknown): boolean {
+  return v === null || v === undefined || typeof v === "symbol" || typeof v === "function";
+}
+
 function setControlledValue(el: Element, nextValue: unknown): void {
-  const isInvalid =
-    nextValue === null ||
-    nextValue === undefined ||
-    typeof nextValue === "symbol" ||
-    typeof nextValue === "function";
+  const isInvalid = isInvalidValue(nextValue);
   const str = isInvalid ? "" : String(nextValue);
   if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
     const input = el as HTMLInputElement | HTMLTextAreaElement;
@@ -77,11 +77,7 @@ function setControlledValue(el: Element, nextValue: unknown): void {
     const select = el as HTMLSelectElement;
     if (select.multiple) {
       const targetValues = Array.isArray(nextValue)
-        ? nextValue.map((v) =>
-            v === null || v === undefined || typeof v === "symbol" || typeof v === "function"
-              ? ""
-              : String(v),
-          )
+        ? nextValue.map((v) => (isInvalidValue(v) ? "" : String(v)))
         : [str];
       for (const opt of select.options) {
         opt.selected = targetValues.includes(opt.value);
@@ -288,6 +284,7 @@ export function createDomHostConfig(
       }
 
       if (key === "value") {
+        if (node.tagName === "SELECT" && nextValue === undefined) return;
         if (prevValue === undefined || !eventBridge.isComposing(node)) {
           setControlledValue(node, nextValue);
         }

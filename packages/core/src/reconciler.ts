@@ -1067,7 +1067,7 @@ export function createReconciler<THostNode, TTextNode>(
           hydrationCursors.set(parentHost, hydrationCursors.get(el) ?? null);
           hydrationCursors.delete(el);
         }
-        if (tag.charCodeAt(0) === 115 && tag === "select") {
+        if (tag === "select") {
           const selVal = appliedProps["value"] ?? appliedProps["defaultValue"];
           if (selVal !== undefined) {
             host.setProp(el, "value" as SafePropKey, undefined, selVal);
@@ -1336,6 +1336,8 @@ export function createReconciler<THostNode, TTextNode>(
             prev.formChannel,
           );
           if (formChannel !== undefined) prev.formChannel = formChannel;
+          const isSelect = prev.tag === "select";
+          const prevMultiple = isSelect && Boolean(prev.props["multiple"]);
           applyElementProps(prev.hostNode, prev.props, nextPropsToApply, prev.tag);
           prev.props = nextPropsToApply;
           const rawChildren = vnode.props["children"];
@@ -1421,8 +1423,13 @@ export function createReconciler<THostNode, TTextNode>(
           } finally {
             currentNamespace = prevNs;
           }
-          if (prev.tag.charCodeAt(0) === 115 && prev.tag === "select") {
-            const selVal = nextPropsToApply["value"];
+          if (isSelect) {
+            const selVal =
+              nextPropsToApply["value"] !== undefined
+                ? nextPropsToApply["value"]
+                : prevMultiple !== Boolean(nextPropsToApply["multiple"])
+                  ? nextPropsToApply["defaultValue"]
+                  : undefined;
             if (selVal !== undefined) {
               host.setProp(prev.hostNode, "value" as SafePropKey, undefined, selVal);
             }
