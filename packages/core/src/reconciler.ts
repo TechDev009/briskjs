@@ -388,6 +388,7 @@ export function createReconciler<THostNode, TTextNode>(
     let flushScheduled = false;
     let currentNamespace: string | undefined;
     let hydrationCursors: Map<THostNode, THostNode | TTextNode | null> | null = null;
+    let adoptIntoWrapper = false;
     let hydrationErrorHandler: ((error: unknown) => void) | undefined;
     type ErrorBoundaryNode =
       | MountedComponent<THostNode, TTextNode>
@@ -1014,6 +1015,9 @@ export function createReconciler<THostNode, TTextNode>(
         } else {
           const savedHydration = wrapperMode === 2 ? hydrationCursors : undefined;
           if (savedHydration !== undefined) hydrationCursors = null;
+          const prevAdopt = adoptIntoWrapper;
+          if (wrapperMode === 1) adoptIntoWrapper = true;
+          else if (wrapperMode === 2) adoptIntoWrapper = false;
           currentNamespace = childNs;
           try {
             if (
@@ -1054,6 +1058,7 @@ export function createReconciler<THostNode, TTextNode>(
             }
           } finally {
             currentNamespace = prevNs;
+            adoptIntoWrapper = prevAdopt;
             if (savedHydration !== undefined) hydrationCursors = savedHydration;
           }
         }
@@ -1070,6 +1075,9 @@ export function createReconciler<THostNode, TTextNode>(
             trimHydrationSiblings(el);
           } else {
             hydrationCursors?.delete(el);
+          }
+          if (adoptIntoWrapper) {
+            host.insertBefore(parentHost, el, anchor as THostNode | null);
           }
         } else if (
           elementNs === undefined &&
