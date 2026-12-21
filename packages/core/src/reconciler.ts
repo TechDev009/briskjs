@@ -949,6 +949,8 @@ export function createReconciler<THostNode, TTextNode>(
             adopted = true;
             hydrationCursors.set(parentHost, host.nextSibling?.(cur) ?? null);
             hydrationCursors.set(el, host.firstChild?.(el) ?? null);
+          } else if (elementNs === undefined && isHeadHoistTag(tag)) {
+            el = host.createElement(tag, elementNs);
           } else {
             reportHydrationMismatch(`Expected <${tag}>.`);
             const savedCursors = hydrationCursors;
