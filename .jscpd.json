@@ -1,0 +1,8 @@
+{
+  "threshold": 2,
+  "minLines": 8,
+  "minTokens": 50,
+  "reporters": ["console"],
+  "ignore": ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/*.d.ts"],
+  "format": ["typescript", "tsx"]
+}

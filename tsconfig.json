@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/shared" },
+    { "path": "./packages/security" },
+    { "path": "./packages/core" },
+    { "path": "./packages/dom" },
+    { "path": "./packages/compat" },
+    { "path": "./packages/compiler" },
+    { "path": "./harness/dual-run" }
+  ]
+}
