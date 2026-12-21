@@ -151,7 +151,12 @@ export function createDomHostConfig(
       if (t === "HEAD" && p === doc.documentElement) continue;
       if (
         p === doc.body &&
-        (t === "SCRIPT" || (t === "DIV" && el.hasAttribute("hidden") && !el.childElementCount))
+        (t === "SCRIPT" ||
+          (t === "DIV" &&
+            el.attributes.length === 1 &&
+            el.hasAttribute("hidden") &&
+            !el.childElementCount &&
+            !el.textContent))
       ) {
         continue;
       }

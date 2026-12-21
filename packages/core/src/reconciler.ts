@@ -962,7 +962,11 @@ export function createReconciler<THostNode, TTextNode>(
             hydrationCursors.set(el, host.firstChild?.(el) ?? null);
           } else if (
             elementNs === undefined &&
-            (isHeadHoistTag(tag) || (tag === "div" && vnode.props["hidden"] === true))
+            (isHeadHoistTag(tag) ||
+              (tag === "div" &&
+                vnode.props["hidden"] === true &&
+                cur !== null &&
+                host.isMatchingElement(cur, "html")))
           ) {
             el = host.createElement(tag, elementNs);
           } else {
