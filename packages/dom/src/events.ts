@@ -18,7 +18,7 @@ const handlerKey = (eventName: string, capture: boolean): string =>
   capture ? `${eventName}:capture` : eventName;
 
 const isCaptureOnly = (n: string): boolean =>
-  n === "scroll" || n === "load" || n === "error" || n === "mouseenter" || n === "mouseleave";
+  n === "load" || n === "error" || n === "mouseenter" || n === "mouseleave";
 
 function normalizeEventName(el: Element, name: string): string {
   if (name === "doubleclick") return "dblclick";
@@ -129,7 +129,11 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       const path = buildDispatchPath(targetEl);
       const key = handlerKey(eventName, capture);
       const start = capture ? path.length - 1 : 0;
-      const end = capture ? -1 : path.length;
+      const end = capture
+        ? -1
+        : eventName === "scroll" || eventName === "scrollend"
+          ? 1
+          : path.length;
       const step = capture ? -1 : 1;
       let queued: Array<{ readonly node: Element; readonly fn: DomEventHandler }> | null = null;
       for (let i = start; i !== end; i += step) {

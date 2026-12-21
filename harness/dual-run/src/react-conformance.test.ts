@@ -1120,4 +1120,47 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     innerRoot.unmount();
     outerRoot.unmount();
   });
+
+  it("does not emulate bubbling for scroll or scrollend events", () => {
+    const log: string[] = [];
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    const makeHandlers = (label: string) => ({
+      onScrollCapture: () => log.push(`onScroll:capture:${label}`),
+      onScroll: () => log.push(`onScroll:bubble:${label}`),
+      onScrollEndCapture: () => log.push(`onScrollEnd:capture:${label}`),
+      onScrollEnd: () => log.push(`onScrollEnd:bubble:${label}`),
+    });
+
+    root.render(
+      createElement(
+        "div",
+        makeHandlers("grand"),
+        createElement(
+          "div",
+          makeHandlers("parent"),
+          createElement("div", { id: "scroll-child", ...makeHandlers("child") }),
+        ),
+      ),
+    );
+
+    const child = host.querySelector("#scroll-child") as HTMLDivElement;
+    child.dispatchEvent(new Event("scroll", { bubbles: false }));
+    child.dispatchEvent(new Event("scrollend", { bubbles: false }));
+
+    expect(log).toEqual([
+      "onScroll:capture:grand",
+      "onScroll:capture:parent",
+      "onScroll:capture:child",
+      "onScroll:bubble:child",
+      "onScrollEnd:capture:grand",
+      "onScrollEnd:capture:parent",
+      "onScrollEnd:capture:child",
+      "onScrollEnd:bubble:child",
+    ]);
+
+    root.unmount();
+  });
 });
