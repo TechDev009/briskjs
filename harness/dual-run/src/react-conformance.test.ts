@@ -807,4 +807,100 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     innerRoot.unmount();
     outerRoot.unmount();
   });
+
+  it("snapshots event handlers, honors isPropagationStopped override, and continues bubbling after handler error", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    // 1. Continue bubbling if a handler throws (and rethrow the first error)
+    const callOrder: string[] = [];
+    const renderErrorCase = () =>
+      root.render(
+        createElement(
+          "div",
+          { id: "gp", onClick: () => callOrder.push("gp") },
+          createElement(
+            "div",
+            {
+              id: "p",
+              onClick: () => {
+                callOrder.push("p");
+                throw new Error("Handler interrupted");
+              },
+            },
+            createElement("button", { id: "c", onClick: () => callOrder.push("c") }, "go"),
+          ),
+        ),
+      );
+    renderErrorCase();
+    expect(() => {
+      (host.querySelector("#c") as HTMLButtonElement).click();
+    }).toThrow("Handler interrupted");
+    expect(callOrder).toEqual(["c", "p", "gp"]);
+
+    // 2. Honor overridden isPropagationStopped()
+    const overrideLog: string[] = [];
+    root.render(
+      createElement(
+        "div",
+        { onClick: () => overrideLog.push("gp") },
+        createElement(
+          "div",
+          {
+            onClick: (e: Event & { isPropagationStopped?: () => boolean }) => {
+              overrideLog.push("p");
+              e.isPropagationStopped = () => true;
+            },
+          },
+          createElement("button", { id: "o", onClick: () => overrideLog.push("c") }, "go"),
+        ),
+      ),
+    );
+    (host.querySelector("#o") as HTMLButtonElement).click();
+    expect(overrideLog).toEqual(["c", "p"]);
+
+    // 3. Snapshot handlers: invoke removed handler & skip newly inserted handler during same bubble
+    const snapLog: string[] = [];
+    const parentHandler = (): void => {
+      snapLog.push("parent");
+    };
+    const renderSnap = (attachParent: boolean, attachGp: boolean) =>
+      root.render(
+        createElement(
+          "div",
+          attachGp ? { onClick: () => snapLog.push("gp") } : null,
+          createElement(
+            "div",
+            attachParent ? { onClick: parentHandler } : null,
+            createElement(
+              "button",
+              {
+                id: "s",
+                onClick: () => {
+                  snapLog.push("child");
+                  renderSnap(false, true);
+                  flushSync();
+                },
+              },
+              "go",
+            ),
+          ),
+        ),
+      );
+    renderSnap(true, false);
+    (host.querySelector("#s") as HTMLButtonElement).click();
+    expect(snapLog).toEqual(["child", "parent"]);
+
+    root.unmount();
+  });
+
+  it("throws standard React error message when suspending outside a Suspense boundary during SSR", () => {
+    function SuspendNow(): unknown {
+      throw new Promise<never>(() => {});
+    }
+    expect(() => {
+      renderToString(createElement("div", null, createElement(SuspendNow, null)));
+    }).toThrow("A component suspended while responding to synchronous input.");
+  });
 });
