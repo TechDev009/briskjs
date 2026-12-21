@@ -1352,4 +1352,33 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     }
     expect(renderToString(createElement(ClassEB, null))).toBe("<em>cls-fallback</em>");
   });
+
+  it("invokes UNSAFE_componentWillMount, UNSAFE_componentWillReceiveProps, and UNSAFE_componentWillUpdate when getDerivedStateFromProps is absent", async () => {
+    const { Component } = await import("@reactant/core");
+    const calls: string[] = [];
+
+    class Legacy extends Component<Record<string, unknown>, Record<string, unknown>> {
+      override UNSAFE_componentWillMount() {
+        calls.push("mount");
+      }
+      override UNSAFE_componentWillReceiveProps(nextProps: Readonly<Record<string, unknown>>) {
+        calls.push(`recv:${String(nextProps["v"])}`);
+      }
+      override UNSAFE_componentWillUpdate(nextProps: Readonly<Record<string, unknown>>) {
+        calls.push(`upd:${String(nextProps["v"])}`);
+      }
+      override render() {
+        return createElement("span", null, String(this.props["v"]));
+      }
+    }
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(createElement(Legacy, { v: 1 }));
+    root.render(createElement(Legacy, { v: 2 }));
+    flushSync();
+    expect(calls).toEqual(["mount", "recv:2", "upd:2"]);
+    root.unmount();
+  });
 });

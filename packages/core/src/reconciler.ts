@@ -1119,6 +1119,8 @@ export function createReconciler<THostNode, TTextNode>(
         if (typeof gdsfpMount === "function") {
           const derived = gdsfpMount(resolvedProps, instance.state);
           if (derived !== null) instance.state = Object.assign({}, instance.state, derived);
+        } else {
+          instance.UNSAFE_componentWillMount?.();
         }
         const classNode: MountedClassComponent<THostNode, TTextNode> = {
           kind: K_CLASS,
@@ -1404,6 +1406,8 @@ export function createReconciler<THostNode, TTextNode>(
           if (typeof gdsfp === "function") {
             const derived = gdsfp(resolvedProps, prevState);
             if (derived !== null) inst.state = Object.assign({}, prevState, derived);
+          } else {
+            inst.UNSAFE_componentWillReceiveProps?.(resolvedProps);
           }
           const shouldUpdate = inst.shouldComponentUpdate?.(resolvedProps, inst.state) ?? true;
           prev.props = resolvedProps;
@@ -1415,6 +1419,8 @@ export function createReconciler<THostNode, TTextNode>(
           if (prev.ref !== vnode.ref) scheduleRef(prev, vnode.ref, inst);
           if (shouldUpdate) {
             prev.dirty = false;
+            if (typeof gdsfp !== "function")
+              inst.UNSAFE_componentWillUpdate?.(resolvedProps, inst.state);
             const snap =
               typeof inst.getSnapshotBeforeUpdate === "function"
                 ? inst.getSnapshotBeforeUpdate(prevProps, prevState)

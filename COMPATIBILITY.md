@@ -12,10 +12,10 @@ Verified via `npm run check`:
 | Lint & Format (`biome check .`) | Pass (`104` files, `0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `9` clones (`86` lines / `0.64%`, `940` tokens / `0.7%`), **0 production clones** |
-| Unit & Integration Tests (`vitest`) | **32/32** files, **244/244** tests passed |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `43,174 B` raw / `15,616 B` gzipped (budget: `15,872 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `52,016 B` raw / `18,749 B` gzipped (budget: `18,944 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `13,210 B` raw / `5,439 B` gzipped (budget: `12,288 B`) |
+| Unit & Integration Tests (`vitest`) | **32/32** files, **245/245** tests passed |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `43,320 B` raw / `15,660 B` gzipped (budget: `15,872 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `52,162 B` raw / `18,801 B` gzipped (budget: `18,944 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `13,210 B` raw / `5,438 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -90,6 +90,7 @@ Script: `scripts/browser-e2e-libs.mjs`
 16. **Multi-root `flushSync`** (`packages/dom/src/client.ts`): replaced the single `activeRootForFlush` slot with a `Set<ReconcilerRoot>` so `flushSync` flushes all mounted roots.
 17. **SSR error boundaries** (`packages/dom/src/server.ts`): catches `ERROR_BOUNDARY_SYMBOL` and class `getDerivedStateFromError` throws during SSR while re-throwing thenables for streaming Suspense.
 18. **`React.Children` parity** (`packages/compat/src/index.ts`): `Children.map` flattens nested arrays returned by callbacks, and `Children.toArray` assigns deterministic `.${index}` keys to unkeyed verified VNodes.
+19. **Legacy `UNSAFE_componentWill*` lifecycles** (`packages/core/src/class-component.ts`, `packages/core/src/reconciler.ts`): invoked `UNSAFE_componentWillMount`, `UNSAFE_componentWillReceiveProps`, and `UNSAFE_componentWillUpdate` when `getDerivedStateFromProps` is absent, with zero allocation when unused.
 
 ## Known Trade-offs & Remaining Gaps
 
@@ -100,7 +101,6 @@ Tracked intentionally to avoid hot-path allocations or extra bundle weight in pr
 - **`useOptimistic` (`packages/core/src/hooks.ts`):** Resets when `Object.is(prev, passthrough)` changes; does not track async-transition revert boundaries when `passthrough` stays identical.
 - **Dev / RSC stubs (`packages/compat/src/index.ts`):** `addTransitionType`, `cacheSignal`, and `captureOwnerStack` are no-op / `null` stubs.
 - **`<ViewTransition>` (React 19.2):** Not implemented.
-- **Legacy `UNSAFE_componentWill*` lifecycles:** Not implemented.
 
 ## Reproducing the Results
 

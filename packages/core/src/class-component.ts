@@ -47,6 +47,9 @@ export interface Component<
   ): void;
   forceUpdate(callback?: () => void): void;
   shouldComponentUpdate?(nextProps: Readonly<TProps>, nextState: Readonly<TState>): boolean;
+  UNSAFE_componentWillMount?(): void;
+  UNSAFE_componentWillReceiveProps?(nextProps: Readonly<TProps>): void;
+  UNSAFE_componentWillUpdate?(nextProps: Readonly<TProps>, nextState: Readonly<TState>): void;
   getSnapshotBeforeUpdate?(prevProps: Readonly<TProps>, prevState: Readonly<TState>): unknown;
   componentDidMount?(): void;
   componentDidUpdate?(
