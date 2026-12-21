@@ -29,6 +29,7 @@ import {
   SUSPENSE_LIST_CONTEXT,
   type SuspenseProps,
   isThenable,
+  use,
 } from "./suspense.ts";
 import {
   type CompiledBlockFactory,
@@ -221,6 +222,10 @@ export function createReconciler<THostNode, TTextNode>(
     }
     if (isLazyType(input)) {
       flattenChildren(input._init(input._payload), out);
+      return;
+    }
+    if (isThenable(input)) {
+      flattenChildren(use(input), out);
       return;
     }
     if (isVerifiedVNode(input)) {
