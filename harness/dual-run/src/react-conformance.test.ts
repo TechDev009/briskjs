@@ -1322,4 +1322,62 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
 
     root.unmount();
   });
+
+  it("synthesizes mouseenter/mouseleave and pointerenter/pointerleave from over/out and keeps beforetoggle target-only", () => {
+    const enterLeaveLog: string[] = [];
+    const toggleLog: string[] = [];
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    root.render(
+      createElement(
+        "div",
+        {
+          id: "outer",
+          onMouseEnter: () => enterLeaveLog.push("outer:mouseenter"),
+          onMouseLeave: () => enterLeaveLog.push("outer:mouseleave"),
+          onPointerEnter: () => enterLeaveLog.push("outer:pointerenter"),
+          onPointerLeave: () => enterLeaveLog.push("outer:pointerleave"),
+          onBeforeToggle: () => toggleLog.push("outer:beforetoggle"),
+        },
+        createElement("div", {
+          id: "inner",
+          onMouseEnter: () => enterLeaveLog.push("inner:mouseenter"),
+          onMouseLeave: () => enterLeaveLog.push("inner:mouseleave"),
+          onPointerEnter: () => enterLeaveLog.push("inner:pointerenter"),
+          onPointerLeave: () => enterLeaveLog.push("inner:pointerleave"),
+          onBeforeToggle: () => toggleLog.push("inner:beforetoggle"),
+        }),
+      ),
+    );
+    flushSync();
+
+    const outer = host.querySelector("#outer") as HTMLDivElement;
+    const inner = host.querySelector("#inner") as HTMLDivElement;
+
+    // Entering inner from outside fires outer then inner top-down
+    inner.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null }));
+    // Leaving inner to outer fires only inner (relatedTarget is inside outer)
+    inner.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: outer }));
+    // Entering inner from outer fires only inner
+    inner.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: outer }));
+    // Leaving inner to outside fires inner then outer bottom-up
+    inner.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null }));
+
+    expect(enterLeaveLog).toEqual([
+      "outer:mouseenter",
+      "inner:mouseenter",
+      "inner:mouseleave",
+      "inner:pointerenter",
+      "inner:pointerleave",
+      "outer:pointerleave",
+    ]);
+
+    // beforetoggle stays target-only
+    inner.dispatchEvent(new Event("beforetoggle", { bubbles: false }));
+    expect(toggleLog).toEqual(["inner:beforetoggle"]);
+
+    root.unmount();
+  });
 });

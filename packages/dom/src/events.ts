@@ -19,7 +19,22 @@ const handlerKey = (eventName: string, capture: boolean): string =>
 
 const isCaptureOnly = (n: string): boolean =>
   n === "load" || n === "error" || n === "mouseenter" || n === "mouseleave";
-const isTargetOnly = (n: string): boolean => n === "scroll" || n === "scrollend" || n === "toggle";
+const isTargetOnly = (n: string): boolean =>
+  n === "scroll" || n === "scrollend" || n === "toggle" || n === "beforetoggle";
+
+const ENTER_LEAVE_SOURCE: Readonly<Record<string, string>> = {
+  mouseenter: "mouseover",
+  mouseleave: "mouseout",
+  pointerenter: "pointerover",
+  pointerleave: "pointerout",
+};
+
+const SYNTHETIC_FROM_NATIVE: Readonly<Record<string, readonly [name: string, topDown: boolean]>> = {
+  mouseover: ["mouseenter", true],
+  mouseout: ["mouseleave", false],
+  pointerover: ["pointerenter", true],
+  pointerout: ["pointerleave", false],
+};
 
 function normalizeEventName(el: Element, name: string): string {
   if (name === "doubleclick") return "dblclick";
@@ -170,6 +185,38 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         }
         if (hasError) throw firstError;
       }
+      const synth = !capture ? SYNTHETIC_FROM_NATIVE[eventName] : undefined;
+      if (synth !== undefined) {
+        const [sName, topDown] = synth;
+        const related = (nativeEvent as MouseEvent).relatedTarget;
+        const sStart = topDown ? path.length - 1 : 0;
+        const sEnd = topDown ? -1 : path.length;
+        const sStep = topDown ? -1 : 1;
+        let sQueued: Array<{ readonly node: Element; readonly fn: DomEventHandler }> | null = null;
+        for (let i = sStart; i !== sEnd; i += sStep) {
+          const node = path[i];
+          if (node === undefined) continue;
+          const fn = handlersByElement.get(node)?.get(sName);
+          if (fn === undefined) continue;
+          if (related instanceof Node && node.contains(related)) continue;
+          if (sQueued === null) sQueued = [];
+          sQueued.push({ node, fn });
+        }
+        if (sQueued !== null) {
+          Object.defineProperty(nativeEvent, "type", { value: sName, configurable: true });
+          try {
+            for (const entry of sQueued) {
+              Object.defineProperty(nativeEvent, "currentTarget", {
+                value: entry.node,
+                configurable: true,
+              });
+              entry.fn(nativeEvent);
+            }
+          } finally {
+            Reflect.deleteProperty(nativeEvent, "type");
+          }
+        }
+      }
     } finally {
       patchedEvent.stopPropagation = origStopPropagation;
       Reflect.deleteProperty(nativeEvent, "currentTarget");
@@ -302,6 +349,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         }
       }
       ensureDelegated(nativeName);
+      const source = ENTER_LEAVE_SOURCE[nativeName];
+      if (source !== undefined) ensureDelegated(source);
     },
 
     registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary {
