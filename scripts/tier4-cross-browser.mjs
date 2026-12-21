@@ -320,7 +320,9 @@ try {
       browser = await engine.launch({ headless: true });
       const page = await browser.newPage();
       await page.goto(pathToFileURL(htmlFile).href, { waitUntil: "domcontentloaded" });
-      await page.waitForFunction(() => Boolean(window.__TIER4_RESULT__), { timeout: 15000 });
+      await page.waitForFunction(() => Boolean(window.__TIER4_RESULT__), undefined, {
+        timeout: 15000,
+      });
       const data = await page.evaluate(() => window.__TIER4_RESULT__);
       const passedCount = data.results.filter((r) => r.passed).length;
       const totalCount = data.results.length;

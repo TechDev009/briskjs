@@ -116,6 +116,7 @@ try {
   await page.locator("#inc-btn").click();
   await page.waitForFunction(
     () => (document.querySelector("#counts")?.textContent ?? "").includes("count=1 opt=1"),
+    undefined,
     { timeout: 5000 },
   );
   const afterInc = (await page.locator("#counts").textContent()) ?? "";
@@ -129,6 +130,7 @@ try {
   await page.locator("#act-btn").click();
   await page.waitForFunction(
     () => (document.querySelector("#counts")?.textContent ?? "").includes("action=1"),
+    undefined,
     { timeout: 5000 },
   );
   const afterAct = (await page.locator("#counts").textContent()) ?? "";
@@ -154,6 +156,7 @@ try {
         (panelA === null || panelA.offsetParent === null)
       );
     },
+    undefined,
     { timeout: 5000 },
   );
   const afterTab = (await page.locator("#counts").textContent()) ?? "";
@@ -181,6 +184,12 @@ try {
     Check: "App Router client nav back to /",
     Pass: backHeading.includes("Reactant + Next.js App Router"),
     Detail: backHeading,
+  });
+} catch (err) {
+  checks.push({
+    Check: "Runner exception",
+    Pass: false,
+    Detail: String(err instanceof Error ? err.message : err),
   });
 } finally {
   if (browser) await browser.close();
