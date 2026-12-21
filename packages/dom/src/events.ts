@@ -87,7 +87,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     return path;
   }
 
-  function dispatchDelegated(eventName: string, nativeEvent: Event): void {
+  function dispatchDelegated(eventName: string, nativeEvent: Event, capture: boolean): void {
     const rawTarget = nativeEvent.target;
     if (rawTarget === null || typeof rawTarget !== "object" || (rawTarget as Node).nodeType !== 1) {
       return;
@@ -114,31 +114,26 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
 
     try {
       const path = buildDispatchPath(targetEl);
-
-      const runPhase = (capture: boolean): void => {
-        const key = handlerKey(eventName, capture);
-        const start = capture ? path.length - 1 : 0;
-        const end = capture ? -1 : path.length;
-        const step = capture ? -1 : 1;
-        for (let i = start; i !== end; i += step) {
-          if (propagationStopped) return;
-          const node = path[i];
-          const fn = node !== undefined ? handlersByElement.get(node)?.get(key) : undefined;
-          if (fn !== undefined && node !== undefined) {
-            if (eventName === "mouseenter" || eventName === "mouseleave") {
-              const related = (nativeEvent as MouseEvent).relatedTarget;
-              if (related instanceof Node && node.contains(related)) continue;
-            }
-            Object.defineProperty(nativeEvent, "currentTarget", {
-              value: node,
-              configurable: true,
-            });
-            fn(nativeEvent);
+      const key = handlerKey(eventName, capture);
+      const start = capture ? path.length - 1 : 0;
+      const end = capture ? -1 : path.length;
+      const step = capture ? -1 : 1;
+      for (let i = start; i !== end; i += step) {
+        if (propagationStopped) return;
+        const node = path[i];
+        const fn = node !== undefined ? handlersByElement.get(node)?.get(key) : undefined;
+        if (fn !== undefined && node !== undefined) {
+          if (eventName === "mouseenter" || eventName === "mouseleave") {
+            const related = (nativeEvent as MouseEvent).relatedTarget;
+            if (related instanceof Node && node.contains(related)) continue;
           }
+          Object.defineProperty(nativeEvent, "currentTarget", {
+            value: node,
+            configurable: true,
+          });
+          fn(nativeEvent);
         }
-      };
-      runPhase(true);
-      if (!propagationStopped) runPhase(false);
+      }
     } finally {
       patchedEvent.stopPropagation = origStopPropagation;
       Reflect.deleteProperty(nativeEvent, "currentTarget");
@@ -151,18 +146,28 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       map = new Map<string, EventListener>();
       containerListeners.set(container, map);
     }
-    if (map.has(eventName)) return;
-
-    const listener: EventListener = (evt: Event): void => {
-      // Prevent duplicate dispatch when a Portal container is a DOM descendant of rootContainer.
-      if (container !== rootContainer) {
-        evt.stopPropagation();
-      }
-      dispatchDelegated(eventName, evt);
-    };
-
-    container.addEventListener(eventName, listener, isCaptureOnly(eventName));
-    map.set(eventName, listener);
+    const capKey = `${eventName}:cap`;
+    if (!map.has(capKey)) {
+      const capListener: EventListener = (evt: Event): void => {
+        dispatchDelegated(eventName, evt, true);
+        if (isCaptureOnly(eventName) && eventName !== "focus" && eventName !== "blur") {
+          dispatchDelegated(eventName, evt, false);
+        }
+      };
+      container.addEventListener(eventName, capListener, true);
+      map.set(capKey, capListener);
+    }
+    if (!isCaptureOnly(eventName) && !map.has(eventName)) {
+      const bubbleListener: EventListener = (evt: Event): void => {
+        // Prevent duplicate dispatch when a Portal container is a DOM descendant of rootContainer.
+        if (container !== rootContainer) {
+          evt.stopPropagation();
+        }
+        dispatchDelegated(eventName, evt, false);
+      };
+      container.addEventListener(eventName, bubbleListener, false);
+      map.set(eventName, bubbleListener);
+    }
   }
 
   function ensureDelegated(eventName: string): void {
@@ -219,7 +224,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         parentBoundary: null,
         dispatchSynthetic(eventType: string, nativeEvent: unknown): void {
           if (nativeEvent instanceof Event) {
-            dispatchDelegated(eventType, nativeEvent);
+            dispatchDelegated(eventType, nativeEvent, true);
+            dispatchDelegated(eventType, nativeEvent, false);
           }
         },
       };
@@ -237,8 +243,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       }
       composingTarget = null;
       for (const [container, listeners] of containerListeners) {
-        for (const [eventName, listener] of listeners) {
-          container.removeEventListener(eventName, listener, isCaptureOnly(eventName));
+        for (const [key, listener] of listeners) {
+          const isCap = key.endsWith(":cap");
+          container.removeEventListener(isCap ? key.slice(0, -4) : key, listener, isCap);
         }
       }
       containerListeners.clear();
