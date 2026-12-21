@@ -114,6 +114,8 @@ interface MountedSuspense<THostNode, TTextNode> {
   boundary: EventBoundary | null;
   parentHost: THostNode;
   child: MountedNode<THostNode, TTextNode> | null;
+  fallbackNode: MountedNode<THostNode, TTextNode> | null;
+  hiddenDisplays: Map<THostNode, unknown> | null;
   suspended: boolean;
   mounted: boolean;
   attachedPromises: WeakSet<PromiseLike<unknown>>;
@@ -736,6 +738,50 @@ export function createReconciler<THostNode, TTextNode>(
       }
     }
 
+    function hideSuspendedElements(
+      mounted: MountedNode<THostNode, TTextNode>,
+      saved: Map<THostNode, unknown>,
+    ): void {
+      if (mounted.kind === K_ELEMENT) {
+        if (!saved.has(mounted.hostNode)) {
+          const prevStyle = mounted.props["style"] as Readonly<Record<string, unknown>> | undefined;
+          saved.set(mounted.hostNode, prevStyle?.["display"]);
+          host.setProp(mounted.hostNode, "style" as SafePropKey, undefined, { display: "none" });
+        }
+        return;
+      }
+      if (mounted.kind === K_FRAGMENT) {
+        for (const child of mounted.children) {
+          if (child !== undefined) hideSuspendedElements(child, saved);
+        }
+      } else if (
+        mounted.kind !== K_TEXT &&
+        mounted.kind !== K_COMPILED &&
+        mounted.kind !== K_PORTAL &&
+        mounted.child !== null
+      ) {
+        hideSuspendedElements(mounted.child, saved);
+      }
+    }
+
+    function restoreSuspendedElements(node: MountedSuspense<THostNode, TTextNode>): void {
+      if (node.hiddenDisplays !== null) {
+        for (const [hostNode, prevDisplay] of node.hiddenDisplays) {
+          host.setProp(
+            hostNode,
+            "style" as SafePropKey,
+            { display: "none" },
+            prevDisplay !== undefined ? { display: prevDisplay } : undefined,
+          );
+        }
+        node.hiddenDisplays = null;
+      }
+      if (node.fallbackNode !== null) {
+        unmountNode(node.fallbackNode);
+        node.fallbackNode = null;
+      }
+    }
+
     function renderSuspenseChild(
       node: MountedSuspense<THostNode, TTextNode>,
       anchor: THostNode | TTextNode | null,
@@ -752,17 +798,18 @@ export function createReconciler<THostNode, TTextNode>(
         node.suspended = false;
         listCoord?.setSuspended(node.id, false);
         if (listCoord !== undefined && !listCoord.canReveal(node.id)) {
-          return patchSingleChild(
+          node.fallbackNode = patchSingleChild(
             node.parentHost,
-            node.child,
+            node.fallbackNode,
             node.props.fallback,
             anchor,
             node.contextMap,
             node.boundary,
             `${node.treePath}.sf`,
           );
+          return node.child;
         }
-        return patchSingleChild(
+        const nextChild = patchSingleChild(
           node.parentHost,
           node.child,
           node.props.children,
@@ -771,6 +818,8 @@ export function createReconciler<THostNode, TTextNode>(
           node.boundary,
           `${node.treePath}.s`,
         );
+        restoreSuspendedElements(node);
+        return nextChild;
       } catch (thrown) {
         if (!isThenable(thrown)) throw thrown;
         node.suspended = true;
@@ -778,15 +827,20 @@ export function createReconciler<THostNode, TTextNode>(
         attachWakeable(node.attachedPromises, thrown, () => {
           if (node.mounted) scheduleDirtyNode(node, "default");
         });
-        return patchSingleChild(
+        if (node.child !== null) {
+          if (node.hiddenDisplays === null) node.hiddenDisplays = new Map();
+          hideSuspendedElements(node.child, node.hiddenDisplays);
+        }
+        node.fallbackNode = patchSingleChild(
           node.parentHost,
-          node.child,
+          node.fallbackNode,
           node.props.fallback,
           anchor,
           node.contextMap,
           node.boundary,
           `${node.treePath}.sf`,
         );
+        return node.child;
       }
     }
 
@@ -935,18 +989,26 @@ export function createReconciler<THostNode, TTextNode>(
     ): MountedNode<THostNode, TTextNode>[] {
       const len = items.length;
       const out: MountedNode<THostNode, TTextNode>[] = new Array(len);
-      for (let i = 0; i < len; i += 1) {
-        const child = items[i];
-        if (child !== undefined && child !== null) {
-          out[i] = mountNormalizedChild(
-            parentHost,
-            child,
-            anchor,
-            contextMap,
-            boundary,
-            `${treePath}${sep}${i}`,
-          );
+      try {
+        for (let i = 0; i < len; i += 1) {
+          const child = items[i];
+          if (child !== undefined && child !== null) {
+            out[i] = mountNormalizedChild(
+              parentHost,
+              child,
+              anchor,
+              contextMap,
+              boundary,
+              `${treePath}${sep}${i}`,
+            );
+          }
         }
+      } catch (err) {
+        for (let j = 0; j < len; j += 1) {
+          const prevMounted = out[j];
+          if (prevMounted !== undefined) unmountNode(prevMounted);
+        }
+        throw err;
       }
       return out;
     }
@@ -1212,6 +1274,8 @@ export function createReconciler<THostNode, TTextNode>(
           boundary,
           parentHost,
           child: null,
+          fallbackNode: null,
+          hiddenDisplays: null,
           suspended: false,
           mounted: true,
           attachedPromises: new WeakSet(),
@@ -2031,6 +2095,11 @@ export function createReconciler<THostNode, TTextNode>(
           detachRef(node.ref, node.refCleanup);
         }
         if (node.kind === K_COMPONENT) cleanupHooks(node.hooks);
+        if (node.kind === K_SUSPENSE && node.fallbackNode !== null) {
+          unmountNode(node.fallbackNode, removeHost);
+          node.fallbackNode = null;
+          node.hiddenDisplays = null;
+        }
         if (node.child !== null) {
           unmountNode(node.child, removeHost);
           node.child = null;

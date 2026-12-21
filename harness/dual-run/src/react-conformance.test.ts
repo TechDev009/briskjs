@@ -1380,4 +1380,129 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
 
     root.unmount();
   });
+
+  it("orders emulated img load/error capture before bubble and bubbles input onChange to parent div", () => {
+    const mediaLog: string[] = [];
+    const changeLog: string[] = [];
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    root.render(
+      createElement(
+        "div",
+        {
+          onLoadCapture: () => mediaLog.push("outer:load:cap"),
+          onLoad: () => mediaLog.push("outer:load:bub"),
+          onErrorCapture: () => mediaLog.push("outer:error:cap"),
+          onError: () => mediaLog.push("outer:error:bub"),
+          onChangeCapture: () => changeLog.push("outer:change:cap"),
+          onChange: () => changeLog.push("outer:change:bub"),
+        },
+        createElement("img", {
+          id: "im",
+          onLoadCapture: () => mediaLog.push("img:load:cap"),
+          onLoad: () => mediaLog.push("img:load:bub"),
+          onErrorCapture: () => mediaLog.push("img:error:cap"),
+          onError: () => mediaLog.push("img:error:bub"),
+        }),
+        createElement("input", {
+          id: "ch",
+          type: "text",
+          onChangeCapture: () => changeLog.push("input:change:cap"),
+          onChange: () => changeLog.push("input:change:bub"),
+        }),
+      ),
+    );
+    flushSync();
+
+    const img = host.querySelector("#im") as HTMLImageElement;
+    img.dispatchEvent(new Event("load", { bubbles: false }));
+    img.dispatchEvent(new Event("error", { bubbles: false }));
+    expect(mediaLog).toEqual([
+      "outer:load:cap",
+      "img:load:cap",
+      "img:load:bub",
+      "outer:load:bub",
+      "outer:error:cap",
+      "img:error:cap",
+      "img:error:bub",
+      "outer:error:bub",
+    ]);
+
+    const input = host.querySelector("#ch") as HTMLInputElement;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(changeLog).toEqual([
+      "outer:change:cap",
+      "input:change:cap",
+      "input:change:bub",
+      "outer:change:bub",
+    ]);
+
+    root.unmount();
+  });
+
+  it("hides re-suspended Suspense DOM nodes with display:none, restores inline display on resolve, and rolls back leaked mount siblings", async () => {
+    let resolved = false;
+    let resolveFn!: () => void;
+    const gate = new Promise<void>((res) => {
+      resolveFn = () => {
+        resolved = true;
+        res();
+      };
+    });
+
+    function AsyncText(props: { readonly text: string }): unknown {
+      if (props.text === "B2" && !resolved) throw gate;
+      return props.text;
+    }
+
+    function App(props: { readonly text: string }): unknown {
+      return createElement(
+        Suspense,
+        { fallback: "Loading..." },
+        createElement("div", null, "A"),
+        createElement("div", null, createElement(AsyncText, { text: props.text })),
+        createElement("div", { style: { display: "inline" } }, "C"),
+      );
+    }
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(createElement(App, { text: "B" }));
+    const divs = Array.from(host.querySelectorAll("div"));
+    expect(divs.length).toBe(3);
+
+    root.render(createElement(App, { text: "B2" }));
+    const sameDivs = Array.from(host.querySelectorAll("div"));
+    expect(sameDivs).toEqual(divs);
+    expect(divs[0]?.style.display).toBe("none");
+    expect(divs[1]?.style.display).toBe("none");
+    expect(divs[2]?.style.display).toBe("none");
+    expect(host.textContent).toBe("ABCLoading...");
+
+    resolveFn();
+    await gate;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(Array.from(host.querySelectorAll("div"))).toEqual(divs);
+    expect(divs[0]?.style.display).toBe("");
+    expect(divs[1]?.style.display).toBe("");
+    expect(divs[2]?.style.display).toBe("inline");
+    expect(host.textContent).toBe("AB2C");
+    root.unmount();
+
+    // Initial mount rollback: sibling "A" must not leak alongside fallback
+    const host2 = document.createElement("div");
+    const root2 = createRoot(host2);
+    const never = new Promise<never>(() => {});
+    function Hang(): unknown {
+      throw never;
+    }
+    root2.render(
+      createElement(Suspense, { fallback: "Loading..." }, "A", createElement(Hang, null), "C"),
+    );
+    expect(host2.textContent).toBe("Loading...");
+    root2.unmount();
+  });
 });

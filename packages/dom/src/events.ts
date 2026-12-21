@@ -17,8 +17,7 @@ export interface DomEventBridge {
 const handlerKey = (eventName: string, capture: boolean): string =>
   capture ? `${eventName}:capture` : eventName;
 
-const isCaptureOnly = (n: string): boolean =>
-  n === "load" || n === "error" || n === "mouseenter" || n === "mouseleave";
+const isCaptureOnly = (n: string): boolean => n === "mouseenter" || n === "mouseleave";
 const isTargetOnly = (n: string): boolean =>
   n === "scroll" || n === "scrollend" || n === "toggle" || n === "beforetoggle";
 
@@ -155,7 +154,10 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       let queued: Array<{ readonly node: Element; readonly fn: DomEventHandler }> | null = null;
       for (let i = start; i !== end; i += step) {
         const node = path[i];
-        const fn = node !== undefined ? handlersByElement.get(node)?.get(key) : undefined;
+        const elHandlers = node !== undefined ? handlersByElement.get(node) : undefined;
+        const fn =
+          elHandlers?.get(key) ??
+          (eventName === "input" ? elHandlers?.get(handlerKey("change", capture)) : undefined);
         if (fn !== undefined && node !== undefined) {
           if (eventName === "mouseenter" || eventName === "mouseleave") {
             const related = (nativeEvent as MouseEvent).relatedTarget;
@@ -328,6 +330,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         (el.tagName === "VIDEO" ||
           el.tagName === "AUDIO" ||
           el.tagName === "DIALOG" ||
+          el.tagName === "IMG" ||
           nativeName === "invalid")
       ) {
         let attached = directListeners.get(el);
