@@ -19,6 +19,7 @@ const handlerKey = (eventName: string, capture: boolean): string =>
 
 const isCaptureOnly = (n: string): boolean =>
   n === "load" || n === "error" || n === "mouseenter" || n === "mouseleave";
+const isTargetOnly = (n: string): boolean => n === "scroll" || n === "scrollend" || n === "toggle";
 
 function normalizeEventName(el: Element, name: string): string {
   if (name === "doubleclick") return "dblclick";
@@ -100,6 +101,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       return;
     }
     const targetEl = rawTarget as Element;
+    if (eventName === "loadstart" && targetEl.tagName !== "VIDEO" && targetEl.tagName !== "AUDIO") {
+      return;
+    }
 
     let propagationStopped = false;
     const origStopPropagation = nativeEvent.stopPropagation.bind(nativeEvent);
@@ -129,11 +133,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       const path = buildDispatchPath(targetEl);
       const key = handlerKey(eventName, capture);
       const start = capture ? path.length - 1 : 0;
-      const end = capture
-        ? -1
-        : eventName === "scroll" || eventName === "scrollend"
-          ? 1
-          : path.length;
+      const end = capture ? -1 : isTargetOnly(eventName) ? 1 : path.length;
       const step = capture ? -1 : 1;
       let queued: Array<{ readonly node: Element; readonly fn: DomEventHandler }> | null = null;
       for (let i = start; i !== end; i += step) {

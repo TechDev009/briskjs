@@ -1163,4 +1163,37 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
 
     root.unmount();
   });
+
+  it("dispatches loadstart only for media elements and does not emulate bubbling for toggle", () => {
+    const loadstartLog: string[] = [];
+    const toggleLog: string[] = [];
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    root.render(
+      createElement(
+        "div",
+        { onToggle: () => toggleLog.push("parent") },
+        createElement("img", { id: "ls-img", onLoadStart: () => loadstartLog.push("img") }),
+        createElement("video", { id: "ls-vid", onLoadStart: () => loadstartLog.push("video") }),
+        createElement("details", { id: "tg", onToggle: () => toggleLog.push("details") }),
+      ),
+    );
+
+    (host.querySelector("#ls-img") as HTMLImageElement).dispatchEvent(
+      new Event("loadstart", { bubbles: false }),
+    );
+    (host.querySelector("#ls-vid") as HTMLVideoElement).dispatchEvent(
+      new Event("loadstart", { bubbles: false }),
+    );
+    (host.querySelector("#tg") as HTMLElement).dispatchEvent(
+      new Event("toggle", { bubbles: false }),
+    );
+
+    expect(loadstartLog).toEqual(["video"]);
+    expect(toggleLog).toEqual(["details"]);
+
+    root.unmount();
+  });
 });
