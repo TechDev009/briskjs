@@ -142,12 +142,20 @@ export function createDomHostConfig(
   }
 
   function findNextHydratable(node: Node | null): Element | Text | null {
-    let cur = node;
-    while (cur !== null) {
-      if (cur.nodeType === 1 || cur.nodeType === 3) {
-        return cur as Element | Text;
+    for (let cur = node; cur !== null; cur = cur.nextSibling) {
+      if (cur.nodeType === 3) return cur as Text;
+      if (cur.nodeType !== 1) continue;
+      const el = cur as Element;
+      const t = el.tagName;
+      const p = el.parentNode;
+      if (t === "HEAD" && p === doc.documentElement) continue;
+      if (
+        p === doc.body &&
+        (t === "SCRIPT" || (t === "DIV" && el.hasAttribute("hidden") && !el.childElementCount))
+      ) {
+        continue;
       }
-      cur = cur.nextSibling;
+      return el;
     }
     return null;
   }

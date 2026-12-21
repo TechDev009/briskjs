@@ -954,16 +954,16 @@ export function createReconciler<THostNode, TTextNode>(
         let el: THostNode;
         let adopted = false;
         if (hydrationCursors !== null && host.isMatchingElement !== undefined) {
-          let cur = hydrationCursors.get(parentHost) ?? null;
-          if (tag === "body" && cur !== null && host.isMatchingElement(cur, "head")) {
-            cur = host.nextSibling?.(cur) ?? null;
-          }
+          const cur = hydrationCursors.get(parentHost) ?? null;
           if (cur !== null && host.isMatchingElement(cur, tag)) {
             el = cur;
             adopted = true;
             hydrationCursors.set(parentHost, host.nextSibling?.(cur) ?? null);
             hydrationCursors.set(el, host.firstChild?.(el) ?? null);
-          } else if (elementNs === undefined && isHeadHoistTag(tag)) {
+          } else if (
+            elementNs === undefined &&
+            (isHeadHoistTag(tag) || (tag === "div" && vnode.props["hidden"] === true))
+          ) {
             el = host.createElement(tag, elementNs);
           } else {
             reportHydrationMismatch(`Expected <${tag}>.`);
