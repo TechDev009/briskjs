@@ -170,15 +170,18 @@ export function createDomHostConfig(
     },
 
     insertBefore(parent: Element, child: Element | Text, anchor: Element | null): void {
-      if (parent.nodeType === 9 && child.nodeType === 1 && (child as Element).tagName !== "HTML") {
-        const tag = (child as Element).tagName;
-        const target =
-          tag === "META" || tag === "LINK" || tag === "TITLE" || tag === "STYLE"
-            ? doc.head
-            : doc.body;
-        if (target !== null) {
-          target.appendChild(child);
-          return;
+      if (parent.nodeType === 9) {
+        if (child.nodeType === 3) return;
+        if (child.nodeType === 1 && (child as Element).tagName !== "HTML") {
+          const tag = (child as Element).tagName;
+          const target =
+            tag === "META" || tag === "LINK" || tag === "TITLE" || tag === "STYLE"
+              ? doc.head
+              : doc.body;
+          if (target !== null) {
+            target.appendChild(child);
+            return;
+          }
         }
       }
       if (anchor === null) {
