@@ -1,0 +1,1997 @@
+import { type SafePropKey, isUrlAttribute } from "@engine/security";
+import { EngineInvariantError, VNodeFlag } from "@engine/shared";
+import type { ClassComponentCtor, Component } from "./class-component.ts";
+import { type Context, isContextConsumer, isContextProvider } from "./context.ts";
+import type {
+  EventBoundary,
+  HostConfig,
+  PriorityLane,
+  RefCleanup,
+  RefTarget,
+  RenderNode,
+  Scheduler,
+} from "./contracts.ts";
+import {
+  type ActiveComponentContext,
+  type EffectRecord,
+  FORM_STATUS_CONTEXT,
+  type FormStatusChannel,
+  type HookSlot,
+  IDLE_FORM_STATUS,
+  cleanupHooks,
+  createFormStatusChannel,
+  runWithHookContext,
+} from "./hooks.ts";
+import { ERROR_BOUNDARY_SYMBOL, type ErrorBoundaryProps, type PortalVNode } from "./jsx-runtime.ts";
+import { SUSPENSE_LIST_CONTEXT, type SuspenseProps, isThenable } from "./suspense.ts";
+import {
+  type CompiledBlockFactory,
+  type CompiledBlockVNode,
+  type ComponentFn,
+  type VNode,
+  type VNodeKey,
+  type VNodeType,
+  isForwardRefType,
+  isMemoType,
+  isVerifiedVNode,
+} from "./vnode.ts";
+
+const K_TEXT = 0;
+const K_ELEMENT = 1;
+const K_FRAGMENT = 2;
+const K_PORTAL = 3;
+const K_COMPILED = 4;
+const K_SUSPENSE = 5;
+const K_CLASS = 6;
+const K_COMPONENT = 7;
+
+export interface ReconcilerRoot {
+  render(element: unknown): void;
+  hydrate(element: unknown, onRecoverableError?: (error: unknown) => void): void;
+  unmount(): void;
+  flushSync(): void;
+}
+
+interface MountedText<TTextNode> {
+  readonly kind: typeof K_TEXT;
+  key: VNodeKey;
+  text: string;
+  hostNode: TTextNode;
+}
+
+interface MountedElement<THostNode, TTextNode> {
+  readonly kind: typeof K_ELEMENT;
+  key: VNodeKey;
+  tag: string;
+  props: Readonly<Record<string, unknown>>;
+  ref: RefTarget<unknown> | null;
+  refCleanup: RefCleanup | undefined;
+  hostNode: THostNode;
+  children: MountedNode<THostNode, TTextNode>[];
+  formChannel?: FormStatusChannel;
+  hoisted?: boolean;
+}
+
+interface MountedFragment<THostNode, TTextNode> {
+  readonly kind: typeof K_FRAGMENT;
+  key: VNodeKey;
+  children: MountedNode<THostNode, TTextNode>[];
+}
+
+interface MountedPortal<THostNode, TTextNode> {
+  readonly kind: typeof K_PORTAL;
+  key: VNodeKey;
+  container: THostNode;
+  boundary: EventBoundary;
+  children: MountedNode<THostNode, TTextNode>[];
+}
+
+interface MountedCompiledBlock<THostNode> {
+  readonly kind: typeof K_COMPILED;
+  key: VNodeKey;
+  factory: CompiledBlockFactory<THostNode>;
+  block: RenderNode<THostNode, readonly unknown[]>;
+}
+
+interface MountedSuspense<THostNode, TTextNode> {
+  readonly kind: typeof K_SUSPENSE;
+  readonly id: number;
+  readonly treePath: string;
+  key: VNodeKey;
+  props: SuspenseProps;
+  contextMap: ReadonlyMap<symbol, unknown>;
+  boundary: EventBoundary | null;
+  parentHost: THostNode;
+  child: MountedNode<THostNode, TTextNode> | null;
+  suspended: boolean;
+  mounted: boolean;
+  attachedPromises: WeakSet<PromiseLike<unknown>>;
+}
+
+interface MountedClassComponent<THostNode, TTextNode> {
+  readonly kind: typeof K_CLASS;
+  readonly id: number;
+  readonly treePath: string;
+  key: VNodeKey;
+  ctor: ClassComponentCtor;
+  instance: Component<Record<string, unknown>, Record<string, unknown>>;
+  props: Readonly<Record<string, unknown>>;
+  ref: RefTarget<unknown> | null;
+  refCleanup: RefCleanup | undefined;
+  contextMap: ReadonlyMap<symbol, unknown>;
+  boundary: EventBoundary | null;
+  parentHost: THostNode;
+  child: MountedNode<THostNode, TTextNode> | null;
+  dirty: boolean;
+  mounted: boolean;
+}
+
+interface MountedComponent<THostNode, TTextNode> {
+  readonly kind: typeof K_COMPONENT;
+  readonly id: number;
+  readonly treePath: string;
+  key: VNodeKey;
+  type: VNodeType;
+  props: Readonly<Record<string, unknown>>;
+  ref: RefTarget<unknown> | null;
+  hooks: HookSlot[];
+  contextMap: ReadonlyMap<symbol, unknown>;
+  boundary: EventBoundary | null;
+  parentHost: THostNode;
+  child: MountedNode<THostNode, TTextNode> | null;
+  dirty: boolean;
+  mounted: boolean;
+  errorCaught: boolean;
+  caughtError: unknown;
+  readsContext?: boolean;
+}
+
+type MountedNode<THostNode, TTextNode> =
+  | MountedText<TTextNode>
+  | MountedElement<THostNode, TTextNode>
+  | MountedFragment<THostNode, TTextNode>
+  | MountedPortal<THostNode, TTextNode>
+  | MountedCompiledBlock<THostNode>
+  | MountedSuspense<THostNode, TTextNode>
+  | MountedClassComponent<THostNode, TTextNode>
+  | MountedComponent<THostNode, TTextNode>;
+
+type NormalizedChild = string | VNode | null;
+
+export interface ReconcilerHostHooks<THostNode> {
+  readonly attachEventBoundary?: (hostNode: THostNode, boundary: EventBoundary | null) => void;
+  readonly createPortalBoundary?: (
+    container: THostNode,
+    reactParentHost: THostNode,
+    parentBoundary: EventBoundary | null,
+  ) => EventBoundary;
+  readonly mountHeadNode?: (
+    tag: string,
+    hostNode: THostNode,
+    props: Readonly<Record<string, unknown>>,
+  ) => boolean;
+}
+
+const MAX_RENDER_PASSES = 25;
+let strictModeDoubleInvoke = false;
+
+/**
+ * Opt-in dev-mode StrictMode double-invoke for detecting impure component renders.
+ * Default `false` (single boolean branch, zero allocation in production).
+ */
+export function setStrictModeDoubleInvoke(enabled: boolean): void {
+  strictModeDoubleInvoke = enabled;
+}
+
+export function createReconciler<THostNode, TTextNode>(
+  host: HostConfig<THostNode, TTextNode>,
+  scheduler: Scheduler,
+  hostHooks: ReconcilerHostHooks<THostNode> = {},
+): { createRoot(container: THostNode): ReconcilerRoot } {
+  let nextComponentId = 1;
+
+  function flattenChildren(input: unknown, out: NormalizedChild[]): void {
+    if (input === null || input === undefined || typeof input === "boolean") {
+      out.push(null);
+      return;
+    }
+    if (typeof input === "string") {
+      out.push(input);
+      return;
+    }
+    if (typeof input === "number") {
+      out.push(String(input));
+      return;
+    }
+    if (Array.isArray(input)) {
+      for (let i = 0; i < input.length; i += 1) {
+        flattenChildren(input[i], out);
+      }
+      return;
+    }
+    if (isVerifiedVNode(input)) {
+      out.push(input);
+      return;
+    }
+    throw new EngineInvariantError("Unverified child.");
+  }
+
+  function normalizeChildren(input: unknown): NormalizedChild[] {
+    if (input === null || input === undefined || typeof input === "boolean") {
+      return EMPTY_CHILDREN;
+    }
+    if (typeof input === "string" || isVerifiedVNode(input)) return [input];
+    if (typeof input === "number") return [String(input)];
+    const out: NormalizedChild[] = [];
+    flattenChildren(input, out);
+    return out;
+  }
+
+  function firstHostNode(
+    node: MountedNode<THostNode, TTextNode> | null | undefined,
+  ): THostNode | TTextNode | null {
+    if (node === null || node === undefined) return null;
+    if (node.kind === K_TEXT || node.kind === K_ELEMENT) return node.hostNode;
+    if (node.kind === K_COMPILED) return node.block.firstHostNode();
+    if (node.kind === K_PORTAL) return null;
+    if (node.kind === K_COMPONENT || node.kind === K_CLASS || node.kind === K_SUSPENSE) {
+      return firstHostNode(node.child);
+    }
+    for (const child of node.children) {
+      const found = firstHostNode(child);
+      if (found !== null) return found;
+    }
+    return null;
+  }
+
+  function applyRef(
+    prevRef: RefTarget<unknown> | null,
+    prevCleanup: RefCleanup | undefined,
+    nextRef: RefTarget<unknown> | null,
+    instance: unknown,
+  ): RefCleanup | undefined {
+    if (prevRef !== nextRef && prevRef !== null) {
+      if (prevCleanup !== undefined) prevCleanup();
+      else if (typeof prevRef === "function") prevRef(null);
+      else prevRef.current = null;
+    }
+
+    if (nextRef === null) return undefined;
+    if (prevRef === nextRef && instance !== null) return prevCleanup;
+
+    if (typeof nextRef === "function") {
+      const cleanup = nextRef(instance);
+      return typeof cleanup === "function" ? cleanup : undefined;
+    }
+    nextRef.current = instance;
+    return undefined;
+  }
+
+  function detachRef(ref: RefTarget<unknown> | null, cleanup: RefCleanup | undefined): void {
+    applyRef(ref, cleanup, null, null);
+  }
+
+  function applyElementProps(
+    hostNode: THostNode,
+    prevProps: Readonly<Record<string, unknown>>,
+    nextProps: Readonly<Record<string, unknown>>,
+  ): void {
+    if (prevProps === nextProps) return;
+    if (prevProps !== EMPTY_RECORD) {
+      for (const rawKey in prevProps) {
+        if (isReservedProp(rawKey)) continue;
+        const nextVal = nextProps[rawKey];
+        if (
+          nextVal === undefined &&
+          prevProps[rawKey] !== undefined &&
+          Object.hasOwn(prevProps, rawKey) &&
+          !Object.hasOwn(nextProps, rawKey)
+        ) {
+          const safeKey = host.security.validatePropKey(rawKey);
+          if (safeKey !== null) {
+            host.setProp(hostNode, safeKey, prevProps[rawKey], undefined);
+          }
+        }
+      }
+    }
+
+    for (const rawKey in nextProps) {
+      if (isReservedProp(rawKey)) continue;
+
+      const prevValue = prevProps[rawKey];
+      const nextValue = nextProps[rawKey];
+      if (prevValue === nextValue || Object.is(prevValue, nextValue)) continue;
+      if (rawKey === "className") {
+        host.setProp(hostNode, "className" as SafePropKey, prevValue, nextValue);
+        continue;
+      }
+      if (!Object.hasOwn(nextProps, rawKey)) continue;
+
+      const safeKey = host.security.validatePropKey(rawKey);
+      if (safeKey === null) continue;
+
+      if (rawKey === "dangerouslySetInnerHTML") {
+        const htmlObj = nextValue as { readonly __html?: unknown } | undefined;
+        const rawHtml = typeof htmlObj?.__html === "string" ? htmlObj.__html : "";
+        const trusted = host.security.sanitizeHtml(rawHtml);
+        host.setTrustedHtml(hostNode, trusted);
+        continue;
+      }
+
+      if (isUrlAttribute(rawKey) && typeof nextValue === "string") {
+        const safeUrl = host.security.sanitizeUrl(nextValue, rawKey);
+        host.setUrlProp(hostNode, safeKey, safeUrl);
+        continue;
+      }
+
+      host.setProp(hostNode, safeKey, prevValue, nextValue);
+    }
+  }
+
+  function createEffectBuckets(): {
+    insertion: EffectRecord[];
+    layout: EffectRecord[];
+    passive: EffectRecord[];
+  } {
+    return { insertion: [], layout: [], passive: [] };
+  }
+
+  function flushEffectList(records: EffectRecord[]): void {
+    for (const record of records) {
+      if (!record.pending) continue;
+      record.pending = false;
+      if (record.cleanup !== undefined) {
+        const prevCleanup = record.cleanup;
+        record.cleanup = undefined;
+        prevCleanup();
+      }
+      const nextCleanup = record.create();
+      record.cleanup = typeof nextCleanup === "function" ? nextCleanup : undefined;
+    }
+  }
+
+  function createRoot(container: THostNode): ReconcilerRoot {
+    let rootNode: MountedNode<THostNode, TTextNode> | null = null;
+    const dirtyComponents = new Set<
+      | MountedComponent<THostNode, TTextNode>
+      | MountedClassComponent<THostNode, TTextNode>
+      | MountedSuspense<THostNode, TTextNode>
+    >();
+    let pendingEffects = createEffectBuckets();
+    let pendingRefs: (() => void)[] | null = null;
+    let flushScheduled = false;
+    let currentNamespace: string | undefined;
+    let hydrationCursors: Map<THostNode, THostNode | TTextNode | null> | null = null;
+    let hydrationErrorHandler: ((error: unknown) => void) | undefined;
+
+    function scheduleRef(
+      node: {
+        ref: RefTarget<unknown> | null;
+        refCleanup: RefCleanup | undefined;
+        mounted?: boolean;
+      },
+      nextRef: RefTarget<unknown> | null,
+      instance: unknown,
+    ): void {
+      const prevRef = node.ref;
+      const prevCleanup = node.refCleanup;
+      node.ref = nextRef;
+      node.refCleanup = undefined;
+      if (pendingRefs === null) pendingRefs = [];
+      pendingRefs.push(() => {
+        if (node.mounted !== false && node.ref === nextRef) {
+          node.refCleanup = applyRef(prevRef, prevCleanup, nextRef, instance);
+        }
+      });
+    }
+
+    function reportHydrationMismatch(message: string): void {
+      hydrationErrorHandler?.(new Error(message));
+    }
+
+    function trimHydrationSiblings(parent: THostNode): void {
+      if (hydrationCursors === null) return;
+      let leftover: THostNode | TTextNode | null = hydrationCursors.get(parent) ?? null;
+      hydrationCursors.delete(parent);
+      if (leftover === null) return;
+      reportHydrationMismatch("Extra nodes.");
+      while (leftover !== null) {
+        const next: THostNode | TTextNode | null = host.nextSibling?.(leftover) ?? null;
+        host.removeNode(leftover);
+        leftover = next;
+      }
+    }
+
+    function queueEffect(record: EffectRecord): void {
+      pendingEffects[record.timing].push(record);
+    }
+
+    function commitEffects(): void {
+      const buckets = pendingEffects;
+      pendingEffects = createEffectBuckets();
+      flushEffectList(buckets.insertion);
+      if (buckets.passive.length > 0) {
+        const passiveBatch = buckets.passive;
+        scheduler.schedule("default", () => {
+          flushEffectList(passiveBatch);
+        });
+      }
+      const refs = pendingRefs;
+      if (refs !== null) {
+        pendingRefs = null;
+        for (const run of refs) run();
+      }
+      flushEffectList(buckets.layout);
+    }
+
+    function scheduleDirtyNode(
+      node:
+        | MountedComponent<THostNode, TTextNode>
+        | MountedClassComponent<THostNode, TTextNode>
+        | MountedSuspense<THostNode, TTextNode>,
+      lane: PriorityLane,
+    ): void {
+      if (!node.mounted) return;
+      if (node.kind !== K_SUSPENSE) node.dirty = true;
+      dirtyComponents.add(node);
+
+      if (lane === "sync") {
+        flushDirtyComponents();
+        return;
+      }
+
+      if (!flushScheduled) {
+        flushScheduled = true;
+        scheduler.schedule(lane, () => {
+          flushScheduled = false;
+          flushDirtyComponents();
+        });
+      }
+    }
+
+    function flushDirtyComponents(): void {
+      let passes = 0;
+      while (dirtyComponents.size > 0) {
+        passes += 1;
+        if (passes > MAX_RENDER_PASSES) {
+          throw new EngineInvariantError("Too many re-renders.");
+        }
+        const batch = Array.from(dirtyComponents);
+        dirtyComponents.clear();
+        for (const node of batch) {
+          if (!node.mounted) continue;
+          if (node.kind === K_SUSPENSE) {
+            node.child = renderSuspenseChild(node, null);
+          } else if (node.kind === K_CLASS) {
+            if (!node.dirty) continue;
+            node.dirty = false;
+            node.child = renderClassChild(node, null);
+          } else {
+            if (!node.dirty) continue;
+            node.dirty = false;
+            node.child = renderComponentChild(node, null);
+          }
+        }
+        commitEffects();
+      }
+    }
+
+    function invokeFunctionType(
+      type: VNodeType,
+      props: Readonly<Record<string, unknown>>,
+      ref: RefTarget<unknown> | null,
+    ): unknown {
+      if (isForwardRefType(type)) {
+        return type.render(props, ref);
+      }
+      if (isMemoType(type)) {
+        return invokeFunctionType(type.type, props, ref);
+      }
+      if (typeof type === "function") {
+        // React 19 passes `ref` inside props when present so function components can accept ref directly.
+        const callProps = ref !== null ? Object.assign({}, props, { ref }) : props;
+        return (type as ComponentFn)(callProps);
+      }
+      throw new EngineInvariantError("Not callable.");
+    }
+
+    let lastOwnEffects: EffectRecord[] | undefined;
+
+    function renderComponentOutput(comp: MountedComponent<THostNode, TTextNode>): unknown {
+      let ownEffects: EffectRecord[] | undefined;
+      lastOwnEffects = undefined;
+      const activeCtx: ActiveComponentContext = {
+        owner: {
+          id: comp.id,
+          scheduleUpdate(lane: PriorityLane): void {
+            scheduleDirtyNode(comp, lane);
+          },
+        },
+        treePath: comp.treePath,
+        hooks: comp.hooks,
+        hookIndex: 0,
+        idCounter: 0,
+        isServer: hydrationCursors !== null,
+        readContext<T>(ctx: Context<T>): T {
+          comp.readsContext = true;
+          if (comp.contextMap.has(ctx._id)) {
+            return comp.contextMap.get(ctx._id) as T;
+          }
+          return ctx._defaultValue;
+        },
+        queueEffect(record: EffectRecord): void {
+          if (ownEffects === undefined) ownEffects = [record];
+          else ownEffects.push(record);
+        },
+      };
+      const rendered = runWithHookContext(activeCtx, () => {
+        if (strictModeDoubleInvoke) {
+          invokeFunctionType(comp.type, comp.props, comp.ref);
+          activeCtx.hookIndex = 0;
+          activeCtx.idCounter = 0;
+        }
+        return invokeFunctionType(comp.type, comp.props, comp.ref);
+      });
+      lastOwnEffects = ownEffects;
+      return rendered;
+    }
+
+    function renderErrorBoundary(
+      comp: MountedComponent<THostNode, TTextNode>,
+      ebProps: ErrorBoundaryProps,
+      anchor: THostNode | TTextNode | null,
+    ): MountedNode<THostNode, TTextNode> | null {
+      const renderFallback = (err: unknown): MountedNode<THostNode, TTextNode> | null => {
+        const fallbackOutput =
+          typeof ebProps.fallback === "function"
+            ? (ebProps.fallback as (e: unknown) => unknown)(err)
+            : ebProps.fallback;
+        return patchSingleChild(
+          comp.parentHost,
+          comp.child,
+          fallbackOutput,
+          anchor,
+          comp.contextMap,
+          comp.boundary,
+          `${comp.treePath}.fb`,
+        );
+      };
+
+      if (comp.errorCaught) {
+        return renderFallback(comp.caughtError);
+      }
+      try {
+        return patchSingleChild(
+          comp.parentHost,
+          comp.child,
+          ebProps.children,
+          anchor,
+          comp.contextMap,
+          comp.boundary,
+          `${comp.treePath}.eb`,
+        );
+      } catch (err) {
+        if (isThenable(err)) throw err;
+        comp.errorCaught = true;
+        comp.caughtError = err;
+        ebProps.onError?.(err);
+        return renderFallback(err);
+      }
+    }
+
+    function renderSuspenseChild(
+      node: MountedSuspense<THostNode, TTextNode>,
+      anchor: THostNode | TTextNode | null,
+    ): MountedNode<THostNode, TTextNode> | null {
+      const listCoord = node.contextMap.get(SUSPENSE_LIST_CONTEXT._id) as
+        | {
+            register(id: number): void;
+            setSuspended(id: number, suspended: boolean): void;
+            canReveal(id: number): boolean;
+          }
+        | undefined;
+      listCoord?.register(node.id);
+      try {
+        node.suspended = false;
+        listCoord?.setSuspended(node.id, false);
+        if (listCoord !== undefined && !listCoord.canReveal(node.id)) {
+          return patchSingleChild(
+            node.parentHost,
+            node.child,
+            node.props.fallback,
+            anchor,
+            node.contextMap,
+            node.boundary,
+            `${node.treePath}.sf`,
+          );
+        }
+        return patchSingleChild(
+          node.parentHost,
+          node.child,
+          node.props.children,
+          anchor,
+          node.contextMap,
+          node.boundary,
+          `${node.treePath}.s`,
+        );
+      } catch (thrown) {
+        if (!isThenable(thrown)) throw thrown;
+        node.suspended = true;
+        listCoord?.setSuspended(node.id, true);
+        if (!node.attachedPromises.has(thrown)) {
+          node.attachedPromises.add(thrown);
+          const wake = (): void => {
+            if (node.mounted) {
+              scheduleDirtyNode(node, "default");
+            }
+          };
+          thrown.then(wake, wake);
+        }
+        return patchSingleChild(
+          node.parentHost,
+          node.child,
+          node.props.fallback,
+          anchor,
+          node.contextMap,
+          node.boundary,
+          `${node.treePath}.sf`,
+        );
+      }
+    }
+
+    function renderClassChild(
+      node: MountedClassComponent<THostNode, TTextNode>,
+      anchor: THostNode | TTextNode | null,
+    ): MountedNode<THostNode, TTextNode> | null {
+      const getDerived = node.ctor.getDerivedStateFromError;
+      const didCatch = node.instance.componentDidCatch;
+      const patch = (out: unknown, suffix: string) =>
+        patchSingleChild(
+          node.parentHost,
+          node.child,
+          out,
+          anchor,
+          node.contextMap,
+          node.boundary,
+          `${node.treePath}${suffix}`,
+        );
+      try {
+        return patch(node.instance.render(), ".c");
+      } catch (err) {
+        if (
+          isThenable(err) ||
+          (typeof getDerived !== "function" && typeof didCatch !== "function")
+        ) {
+          throw err;
+        }
+        if (typeof getDerived === "function") {
+          const derived = getDerived(err);
+          if (derived !== null)
+            node.instance.state = Object.assign({}, node.instance.state, derived);
+        }
+        didCatch?.call(node.instance, err, { componentStack: node.treePath });
+        return patch(node.instance.render(), ".cfb");
+      }
+    }
+
+    function renderComponentChild(
+      comp: MountedComponent<THostNode, TTextNode>,
+      anchor: THostNode | TTextNode | null,
+    ): MountedNode<THostNode, TTextNode> | null {
+      if (isContextProvider(comp.type)) {
+        const ctx = comp.type._context;
+        const nextMap = new Map(comp.contextMap);
+        nextMap.set(ctx._id, comp.props["value"]);
+        return patchSingleChild(
+          comp.parentHost,
+          comp.child,
+          comp.props["children"],
+          anchor,
+          nextMap,
+          comp.boundary,
+          `${comp.treePath}.p`,
+        );
+      }
+
+      if (isContextConsumer(comp.type)) {
+        const ctx = comp.type._consumerContext;
+        const value = comp.contextMap.has(ctx._id)
+          ? comp.contextMap.get(ctx._id)
+          : ctx._defaultValue;
+        const renderChild = comp.props["children"] as (val: unknown) => unknown;
+        const out = typeof renderChild === "function" ? renderChild(value) : null;
+        return patchSingleChild(
+          comp.parentHost,
+          comp.child,
+          out,
+          anchor,
+          comp.contextMap,
+          comp.boundary,
+          `${comp.treePath}.cn`,
+        );
+      }
+
+      const rendered = renderComponentOutput(comp);
+      const ownEffects = lastOwnEffects;
+      lastOwnEffects = undefined;
+      const mountedChild =
+        isVerifiedVNode(rendered) && rendered.type === ERROR_BOUNDARY_SYMBOL
+          ? renderErrorBoundary(comp, rendered.props as ErrorBoundaryProps, anchor)
+          : patchSingleChild(
+              comp.parentHost,
+              comp.child,
+              rendered,
+              anchor,
+              comp.contextMap,
+              comp.boundary,
+              `${comp.treePath}.0`,
+            );
+      if (ownEffects !== undefined) {
+        for (let i = 0; i < ownEffects.length; i += 1) {
+          const rec = ownEffects[i];
+          if (rec !== undefined) queueEffect(rec);
+        }
+      }
+      return mountedChild;
+    }
+
+    function patchSingleChild(
+      parentHost: THostNode,
+      prev: MountedNode<THostNode, TTextNode> | null,
+      nextRaw: unknown,
+      anchor: THostNode | TTextNode | null,
+      contextMap: ReadonlyMap<symbol, unknown>,
+      boundary: EventBoundary | null,
+      treePath: string,
+    ): MountedNode<THostNode, TTextNode> | null {
+      const normalized = normalizeChildren(nextRaw);
+      if (normalized.length === 0) {
+        if (prev !== null) unmountNode(prev);
+        return null;
+      }
+      if (normalized.length === 1) {
+        const only = normalized[0];
+        if (only === undefined || only === null) {
+          if (prev !== null) unmountNode(prev);
+          return null;
+        }
+        return patchNormalizedChild(parentHost, prev, only, anchor, contextMap, boundary, treePath);
+      }
+
+      if (prev !== null && prev.kind === K_FRAGMENT) {
+        prev.children = patchChildrenList(
+          parentHost,
+          prev.children,
+          normalized,
+          anchor,
+          contextMap,
+          boundary,
+          treePath,
+        );
+        return prev;
+      }
+      if (prev !== null) unmountNode(prev);
+      return {
+        kind: K_FRAGMENT,
+        key: null,
+        children: mountChildren(parentHost, normalized, anchor, contextMap, boundary, treePath),
+      };
+    }
+
+    function mountChildren(
+      parentHost: THostNode,
+      items: readonly NormalizedChild[],
+      anchor: THostNode | TTextNode | null,
+      contextMap: ReadonlyMap<symbol, unknown>,
+      boundary: EventBoundary | null,
+      treePath: string,
+      sep = ".",
+    ): MountedNode<THostNode, TTextNode>[] {
+      const len = items.length;
+      const out: MountedNode<THostNode, TTextNode>[] = new Array(len);
+      for (let i = 0; i < len; i += 1) {
+        const child = items[i];
+        if (child !== undefined && child !== null) {
+          out[i] = mountNormalizedChild(
+            parentHost,
+            child,
+            anchor,
+            contextMap,
+            boundary,
+            `${treePath}${sep}${i}`,
+          );
+        }
+      }
+      return out;
+    }
+
+    function insertMountedBefore(
+      parentHost: THostNode,
+      node: MountedNode<THostNode, TTextNode>,
+      anchor: THostNode | TTextNode | null,
+    ): void {
+      if (node.kind === K_TEXT || node.kind === K_ELEMENT) {
+        host.insertBefore(parentHost, node.hostNode, anchor as THostNode | null);
+      } else if (node.kind === K_COMPILED) {
+        const hostEl = node.block.firstHostNode();
+        if (hostEl !== null) {
+          host.insertBefore(parentHost, hostEl, anchor as THostNode | null);
+        }
+      } else if (node.kind === K_FRAGMENT) {
+        for (const child of node.children) {
+          if (child !== undefined) insertMountedBefore(parentHost, child, anchor);
+        }
+      } else if (node.kind !== K_PORTAL && node.child !== null) {
+        insertMountedBefore(parentHost, node.child, anchor);
+      }
+    }
+
+    function mountNormalizedChild(
+      parentHost: THostNode,
+      item: string | VNode,
+      anchor: THostNode | TTextNode | null,
+      contextMap: ReadonlyMap<symbol, unknown>,
+      boundary: EventBoundary | null,
+      treePath: string,
+    ): MountedNode<THostNode, TTextNode> {
+      if (typeof item === "string") {
+        if (hydrationCursors !== null && host.isTextNode !== undefined) {
+          const cur = hydrationCursors.get(parentHost) ?? null;
+          if (cur !== null && host.isTextNode(cur)) {
+            hydrationCursors.set(parentHost, host.nextSibling?.(cur) ?? null);
+            host.setText(cur, item);
+            return { kind: K_TEXT, key: null, text: item, hostNode: cur };
+          }
+          if (item.length > 0) reportHydrationMismatch("Expected text.");
+          const textNode = host.createText(item);
+          host.insertBefore(parentHost, textNode, (cur ?? anchor) as THostNode | null);
+          return { kind: K_TEXT, key: null, text: item, hostNode: textNode };
+        }
+        const textNode = host.createText(item);
+        host.insertBefore(parentHost, textNode, anchor as THostNode | null);
+        return { kind: K_TEXT, key: null, text: item, hostNode: textNode };
+      }
+
+      const vnode = item;
+
+      if ((vnode.flags & VNodeFlag.CompiledBlock) !== 0) {
+        const compiledVNode = vnode as CompiledBlockVNode<THostNode>;
+        const block = compiledVNode.factory(compiledVNode.slots);
+        block.mount(parentHost, anchor as THostNode | null);
+        return {
+          kind: K_COMPILED,
+          key: vnode.key,
+          factory: compiledVNode.factory,
+          block,
+        };
+      }
+
+      if ((vnode.flags & VNodeFlag.Element) !== 0) {
+        const tag = vnode.type as string;
+        const prevNs = currentNamespace;
+        const elementNs = resolveElementNs(tag, prevNs);
+        const childNs = resolveChildNs(tag, elementNs);
+
+        let el: THostNode;
+        let adopted = false;
+        if (hydrationCursors !== null && host.isMatchingElement !== undefined) {
+          const cur = hydrationCursors.get(parentHost) ?? null;
+          if (cur !== null && host.isMatchingElement(cur, tag)) {
+            el = cur;
+            adopted = true;
+            hydrationCursors.set(parentHost, host.nextSibling?.(cur) ?? null);
+            hydrationCursors.set(el, host.firstChild?.(el) ?? null);
+          } else {
+            reportHydrationMismatch(`Expected <${tag}>.`);
+            const savedCursors = hydrationCursors;
+            hydrationCursors = null;
+            try {
+              return mountNormalizedChild(
+                parentHost,
+                item,
+                cur ?? anchor,
+                contextMap,
+                boundary,
+                treePath,
+              );
+            } finally {
+              hydrationCursors = savedCursors;
+            }
+          }
+        } else {
+          el = host.createElement(tag, elementNs);
+        }
+
+        const [appliedProps, childContextMap, formChannel] = bindFormAction(
+          tag,
+          vnode.props,
+          contextMap,
+        );
+
+        if (boundary !== null) hostHooks.attachEventBoundary?.(el, boundary);
+        applyElementProps(el, EMPTY_RECORD, appliedProps);
+
+        const rawChildren = vnode.props["children"];
+        let mountedChildren: MountedNode<THostNode, TTextNode>[];
+        if (adopted && tag === "noscript") {
+          mountedChildren = [];
+        } else {
+          currentNamespace = childNs;
+          try {
+            if (
+              rawChildren === null ||
+              rawChildren === undefined ||
+              typeof rawChildren === "boolean"
+            ) {
+              mountedChildren = [];
+            } else if (
+              !adopted &&
+              (typeof rawChildren === "string" || typeof rawChildren === "number")
+            ) {
+              const text = typeof rawChildren === "string" ? rawChildren : String(rawChildren);
+              const textNode = host.createText(text);
+              host.insertBefore(el, textNode, null);
+              mountedChildren = [{ kind: K_TEXT, key: null, text, hostNode: textNode }];
+            } else if (isVerifiedVNode(rawChildren)) {
+              mountedChildren = [
+                mountNormalizedChild(
+                  el,
+                  rawChildren,
+                  null,
+                  childContextMap,
+                  boundary,
+                  `${treePath}.0`,
+                ),
+              ];
+            } else {
+              mountedChildren = mountChildren(
+                el,
+                normalizeChildren(rawChildren),
+                null,
+                childContextMap,
+                boundary,
+                treePath,
+              );
+            }
+          } finally {
+            currentNamespace = prevNs;
+          }
+        }
+        if (tag.charCodeAt(0) === 115 && tag === "select" && appliedProps["value"] !== undefined) {
+          host.setProp(el, "value" as SafePropKey, undefined, appliedProps["value"]);
+        }
+        let hoisted = false;
+        if (adopted) {
+          if (vnode.props["dangerouslySetInnerHTML"] === undefined && tag !== "noscript") {
+            trimHydrationSiblings(el);
+          } else {
+            hydrationCursors?.delete(el);
+          }
+        } else if (
+          elementNs === undefined &&
+          isHeadHoistTag(tag) &&
+          hostHooks.mountHeadNode?.(tag, el, appliedProps)
+        ) {
+          hoisted = true;
+        } else {
+          host.insertBefore(parentHost, el, anchor as THostNode | null);
+        }
+        const mounted: MountedElement<THostNode, TTextNode> = {
+          kind: K_ELEMENT,
+          key: vnode.key,
+          tag,
+          props: appliedProps,
+          ref: null,
+          refCleanup: undefined,
+          hostNode: el,
+          children: mountedChildren,
+        };
+        if (vnode.ref !== null) scheduleRef(mounted, vnode.ref, el);
+        if (formChannel !== undefined) mounted.formChannel = formChannel;
+        if (hoisted) mounted.hoisted = true;
+        return mounted;
+      }
+
+      if ((vnode.flags & VNodeFlag.Portal) !== 0) {
+        const portalVNode = vnode as PortalVNode;
+        const targetContainer = portalVNode.container as THostNode;
+        const portalBoundary: EventBoundary = hostHooks.createPortalBoundary?.(
+          targetContainer,
+          parentHost,
+          boundary,
+        ) ?? {
+          parentBoundary: boundary,
+          dispatchSynthetic(): void {},
+        };
+        return {
+          kind: K_PORTAL,
+          key: vnode.key,
+          container: targetContainer,
+          boundary: portalBoundary,
+          children: mountChildren(
+            targetContainer,
+            normalizeChildren(portalVNode.props["children"]),
+            null,
+            contextMap,
+            portalBoundary,
+            treePath,
+            ".P",
+          ),
+        };
+      }
+
+      if ((vnode.flags & VNodeFlag.Suspense) !== 0) {
+        const suspenseNode: MountedSuspense<THostNode, TTextNode> = {
+          kind: K_SUSPENSE,
+          id: nextComponentId++,
+          treePath,
+          key: vnode.key,
+          props: vnode.props as SuspenseProps,
+          contextMap,
+          boundary,
+          parentHost,
+          child: null,
+          suspended: false,
+          mounted: true,
+          attachedPromises: new WeakSet(),
+        };
+        suspenseNode.child = renderSuspenseChild(suspenseNode, anchor);
+        return suspenseNode;
+      }
+
+      if ((vnode.flags & VNodeFlag.Fragment) !== 0) {
+        return {
+          kind: K_FRAGMENT,
+          key: vnode.key,
+          children: mountChildren(
+            parentHost,
+            normalizeChildren(vnode.props["children"]),
+            anchor,
+            contextMap,
+            boundary,
+            treePath,
+          ),
+        };
+      }
+
+      if ((vnode.flags & VNodeFlag.ClassComponent) !== 0) {
+        const Ctor = vnode.type as ClassComponentCtor;
+        const resolvedProps = resolveDefaultProps(Ctor, vnode.props);
+        const resolvedContext = resolveClassContext(Ctor, contextMap);
+        const instance = new Ctor(resolvedProps, resolvedContext);
+        if (resolvedContext !== undefined && instance.context === undefined) {
+          instance.context = resolvedContext;
+        }
+        const classNode: MountedClassComponent<THostNode, TTextNode> = {
+          kind: K_CLASS,
+          id: nextComponentId++,
+          treePath,
+          key: vnode.key,
+          ctor: Ctor,
+          instance,
+          props: resolvedProps,
+          ref: null,
+          refCleanup: undefined,
+          contextMap,
+          boundary,
+          parentHost,
+          child: null,
+          dirty: false,
+          mounted: true,
+        };
+        instance._updater = {
+          enqueueSetState(inst, partial): void {
+            if (!classNode.mounted) return;
+            const nextPartial =
+              typeof partial === "function" ? partial(inst.state, inst.props) : partial;
+            if (nextPartial === null) return;
+            inst.state = Object.assign({}, inst.state, nextPartial);
+            scheduleDirtyNode(classNode, "default");
+          },
+          enqueueForceUpdate(_inst, callback): void {
+            if (!classNode.mounted) return;
+            scheduleDirtyNode(classNode, "default");
+            callback?.();
+          },
+        };
+        classNode.child = renderClassChild(classNode, anchor);
+        if (vnode.ref !== null) scheduleRef(classNode, vnode.ref, instance);
+        if (typeof instance.componentDidMount === "function") {
+          queueEffect({
+            timing: "layout",
+            create: () => {
+              instance.componentDidMount?.();
+              return undefined;
+            },
+            cleanup: undefined,
+            deps: [],
+            pending: true,
+          });
+        }
+        return classNode;
+      }
+
+      if ((vnode.flags & VNodeFlag.FunctionComponent) !== 0) {
+        const comp: MountedComponent<THostNode, TTextNode> = {
+          kind: K_COMPONENT,
+          id: nextComponentId++,
+          treePath,
+          key: vnode.key,
+          type: vnode.type,
+          props: vnode.props,
+          ref: vnode.ref,
+          hooks: [],
+          contextMap,
+          boundary,
+          parentHost,
+          child: null,
+          dirty: false,
+          mounted: true,
+          errorCaught: false,
+          caughtError: undefined,
+        };
+        comp.child = renderComponentChild(comp, anchor);
+        return comp;
+      }
+
+      throw new EngineInvariantError(`Bad flags: ${vnode.flags}`);
+    }
+
+    function canReuseNode(prev: MountedNode<THostNode, TTextNode>, next: NormalizedChild): boolean {
+      if (next === null) return false;
+      if (typeof next === "string") {
+        return prev.key === null && prev.kind === K_TEXT;
+      }
+      if (prev.key !== next.key) return false;
+      const vnode = next;
+      if ((vnode.flags & VNodeFlag.CompiledBlock) !== 0) {
+        return (
+          prev.kind === K_COMPILED &&
+          prev.factory === (vnode as CompiledBlockVNode<THostNode>).factory
+        );
+      }
+      if ((vnode.flags & VNodeFlag.Element) !== 0) {
+        return prev.kind === K_ELEMENT && prev.tag === vnode.type;
+      }
+      if ((vnode.flags & VNodeFlag.FunctionComponent) !== 0) {
+        return prev.kind === K_COMPONENT && prev.type === vnode.type;
+      }
+      if ((vnode.flags & VNodeFlag.ClassComponent) !== 0) {
+        return prev.kind === K_CLASS && prev.ctor === vnode.type;
+      }
+      if ((vnode.flags & VNodeFlag.Suspense) !== 0) {
+        return prev.kind === K_SUSPENSE;
+      }
+      if ((vnode.flags & VNodeFlag.Fragment) !== 0) {
+        return prev.kind === K_FRAGMENT;
+      }
+      if ((vnode.flags & VNodeFlag.Portal) !== 0) {
+        return prev.kind === K_PORTAL && prev.container === (vnode as PortalVNode).container;
+      }
+      return false;
+    }
+
+    function patchNormalizedChild(
+      parentHost: THostNode,
+      prev: MountedNode<THostNode, TTextNode> | null,
+      next: string | VNode,
+      anchor: THostNode | TTextNode | null,
+      contextMap: ReadonlyMap<symbol, unknown>,
+      boundary: EventBoundary | null,
+      treePath: string,
+    ): MountedNode<THostNode, TTextNode> {
+      if (prev === null || !canReuseNode(prev, next)) {
+        if (prev !== null) unmountNode(prev);
+        return mountNormalizedChild(parentHost, next, anchor, contextMap, boundary, treePath);
+      }
+
+      if (prev.kind === K_TEXT && typeof next === "string") {
+        if (prev.text !== next) {
+          prev.text = next;
+          host.setText(prev.hostNode, next);
+        }
+        return prev;
+      }
+
+      if (typeof next !== "string") {
+        const vnode = next;
+        if (prev.kind === K_COMPILED) {
+          const compiledVNode = vnode as CompiledBlockVNode<THostNode>;
+          prev.block.patch(compiledVNode.slots);
+          return prev;
+        }
+
+        if (prev.kind === K_ELEMENT) {
+          const [nextPropsToApply, childContextMap, formChannel] = bindFormAction(
+            prev.tag,
+            vnode.props,
+            contextMap,
+            prev.formChannel,
+          );
+          if (formChannel !== undefined) prev.formChannel = formChannel;
+          applyElementProps(prev.hostNode, prev.props, nextPropsToApply);
+          prev.props = nextPropsToApply;
+          const rawChildren = vnode.props["children"];
+          const prevNs = currentNamespace;
+          currentNamespace = resolveChildNs(prev.tag, resolveElementNs(prev.tag, prevNs));
+          try {
+            const prevOnly = prev.children.length === 1 ? prev.children[0] : undefined;
+            if (
+              (typeof rawChildren === "string" || typeof rawChildren === "number") &&
+              prevOnly !== undefined &&
+              prevOnly.kind === K_TEXT &&
+              prevOnly.key === null
+            ) {
+              const text = typeof rawChildren === "string" ? rawChildren : String(rawChildren);
+              if (prevOnly.text !== text) {
+                prevOnly.text = text;
+                host.setText(prevOnly.hostNode, text);
+              }
+            } else if (isVerifiedVNode(rawChildren) && prevOnly !== undefined) {
+              prev.children[0] = patchNormalizedChild(
+                prev.hostNode,
+                prevOnly,
+                rawChildren,
+                null,
+                childContextMap,
+                boundary,
+                `${treePath}.0`,
+              );
+            } else if (Array.isArray(rawChildren) && rawChildren.length === prev.children.length) {
+              let sameShape = true;
+              const prevList = prev.children;
+              for (let i = 0; i < prevList.length; i += 1) {
+                const item = rawChildren[i];
+                const oldChild = prevList[i];
+                if (
+                  oldChild === undefined ||
+                  !isVerifiedVNode(item) ||
+                  !canReuseNode(oldChild, item)
+                ) {
+                  sameShape = false;
+                  break;
+                }
+              }
+              if (sameShape) {
+                for (let i = 0; i < prevList.length; i += 1) {
+                  const oldChild = prevList[i];
+                  if (oldChild !== undefined) {
+                    prevList[i] = patchNormalizedChild(
+                      prev.hostNode,
+                      oldChild,
+                      rawChildren[i] as VNode,
+                      null,
+                      childContextMap,
+                      boundary,
+                      `${treePath}.${i}`,
+                    );
+                  }
+                }
+              } else {
+                prev.children = patchChildrenList(
+                  prev.hostNode,
+                  prevList,
+                  normalizeChildren(rawChildren),
+                  null,
+                  childContextMap,
+                  boundary,
+                  treePath,
+                  true,
+                );
+              }
+            } else {
+              prev.children = patchChildrenList(
+                prev.hostNode,
+                prev.children,
+                normalizeChildren(rawChildren),
+                null,
+                childContextMap,
+                boundary,
+                treePath,
+                true,
+              );
+            }
+          } finally {
+            currentNamespace = prevNs;
+          }
+          if (prev.ref !== vnode.ref) scheduleRef(prev, vnode.ref, prev.hostNode);
+          return prev;
+        }
+
+        if (prev.kind === K_FRAGMENT) {
+          const nextChildren = normalizeChildren(vnode.props["children"]);
+          prev.children = patchChildrenList(
+            parentHost,
+            prev.children,
+            nextChildren,
+            anchor,
+            contextMap,
+            boundary,
+            treePath,
+          );
+          return prev;
+        }
+
+        if (prev.kind === K_PORTAL) {
+          const nextChildren = normalizeChildren(vnode.props["children"]);
+          prev.children = patchChildrenList(
+            prev.container,
+            prev.children,
+            nextChildren,
+            null,
+            contextMap,
+            prev.boundary,
+            treePath,
+          );
+          return prev;
+        }
+
+        if (prev.kind === K_SUSPENSE) {
+          prev.props = vnode.props as SuspenseProps;
+          prev.contextMap = contextMap;
+          prev.boundary = boundary;
+          prev.parentHost = parentHost;
+          prev.child = renderSuspenseChild(prev, anchor);
+          return prev;
+        }
+
+        if (prev.kind === K_CLASS) {
+          const prevProps = prev.props;
+          const prevState = prev.instance.state;
+          const resolvedProps = resolveDefaultProps(prev.ctor, vnode.props);
+          const shouldUpdate =
+            prev.instance.shouldComponentUpdate?.(resolvedProps, prev.instance.state) ?? true;
+          prev.props = resolvedProps;
+          prev.instance.props = resolvedProps;
+          prev.instance.context = resolveClassContext(prev.ctor, contextMap);
+          prev.contextMap = contextMap;
+          prev.boundary = boundary;
+          prev.parentHost = parentHost;
+          if (prev.ref !== vnode.ref) scheduleRef(prev, vnode.ref, prev.instance);
+          if (shouldUpdate) {
+            prev.dirty = false;
+            prev.child = renderClassChild(prev, anchor);
+            if (typeof prev.instance.componentDidUpdate === "function") {
+              const inst = prev.instance;
+              queueEffect({
+                timing: "layout",
+                create: () => {
+                  inst.componentDidUpdate?.(prevProps, prevState);
+                  return undefined;
+                },
+                cleanup: undefined,
+                deps: undefined,
+                pending: true,
+              });
+            }
+          }
+          return prev;
+        }
+
+        if (prev.kind === K_COMPONENT) {
+          if (
+            isMemoType(prev.type) &&
+            prev.ref === vnode.ref &&
+            prev.type.compare(prev.props, vnode.props)
+          ) {
+            if (prev.contextMap !== contextMap) {
+              prev.contextMap = contextMap;
+              if (prev.readsContext) {
+                prev.dirty = false;
+                prev.child = renderComponentChild(prev, anchor);
+              } else if (prev.child !== null) {
+                propagateContext(prev.child, contextMap, anchor);
+              }
+            }
+            return prev;
+          }
+          prev.props = vnode.props;
+          prev.ref = vnode.ref;
+          prev.contextMap = contextMap;
+          prev.boundary = boundary;
+          prev.parentHost = parentHost;
+          prev.dirty = false;
+          prev.child = renderComponentChild(prev, anchor);
+          return prev;
+        }
+      }
+
+      unmountNode(prev);
+      return mountNormalizedChild(parentHost, next, anchor, contextMap, boundary, treePath);
+    }
+
+    function computeLisIndices(seq: Int32Array): Uint8Array {
+      const n = seq.length;
+      const inLis = new Uint8Array(n);
+      const tails: number[] = [];
+      const tailIndices: number[] = [];
+      const prevIdx = new Int32Array(n).fill(-1);
+
+      for (let i = 0; i < n; i += 1) {
+        const val = seq[i];
+        if (val === undefined || val < 0) continue;
+        let lo = 0;
+        let hi = tails.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if ((tails[mid] as number) < val) {
+            lo = mid + 1;
+          } else {
+            hi = mid;
+          }
+        }
+        tails[lo] = val;
+        tailIndices[lo] = i;
+        if (lo > 0) {
+          prevIdx[i] = tailIndices[lo - 1] ?? -1;
+        }
+      }
+
+      let cur = tailIndices.length > 0 ? (tailIndices[tailIndices.length - 1] ?? -1) : -1;
+      while (cur >= 0) {
+        inLis[cur] = 1;
+        cur = prevIdx[cur] ?? -1;
+      }
+      return inLis;
+    }
+
+    function patchChildrenList(
+      parentHost: THostNode,
+      prevChildren: MountedNode<THostNode, TTextNode>[],
+      nextChildren: NormalizedChild[],
+      endAnchor: THostNode | TTextNode | null,
+      contextMap: ReadonlyMap<symbol, unknown>,
+      boundary: EventBoundary | null,
+      treePath: string,
+      allowBulkClear = false,
+    ): MountedNode<THostNode, TTextNode>[] {
+      const prevLen = prevChildren.length;
+      const nextLen = nextChildren.length;
+      if (nextLen === 0) {
+        if (prevLen === 0) return prevChildren;
+        const clearFn = allowBulkClear && endAnchor === null ? host.clearChildren : undefined;
+        for (let k = 0; k < prevLen; k += 1) {
+          const oldNode = prevChildren[k];
+          if (oldNode !== undefined) unmountNode(oldNode, clearFn === undefined);
+        }
+        clearFn?.(parentHost);
+        return [];
+      }
+
+      const nextMounted: MountedNode<THostNode, TTextNode>[] = new Array(nextLen);
+      let start = 0;
+      let prevEnd = prevLen - 1;
+      let nextEnd = nextLen - 1;
+
+      // 1. Common prefix scan (zero Map allocations, zero DOM moves)
+      while (start <= prevEnd && start <= nextEnd) {
+        const oldNode = prevChildren[start];
+        const nextItem = nextChildren[start];
+        if (isNil(oldNode) || isNil(nextItem) || !canReuseNode(oldNode, nextItem)) {
+          break;
+        }
+        nextMounted[start] = patchNormalizedChild(
+          parentHost,
+          oldNode,
+          nextItem,
+          endAnchor,
+          contextMap,
+          boundary,
+          `${treePath}.${start}`,
+        );
+        start += 1;
+      }
+
+      // 2. Common suffix scan (zero Map allocations, zero DOM moves)
+      while (prevEnd >= start && nextEnd >= start) {
+        const oldNode = prevChildren[prevEnd];
+        const nextItem = nextChildren[nextEnd];
+        if (isNil(oldNode) || isNil(nextItem) || !canReuseNode(oldNode, nextItem)) {
+          break;
+        }
+        nextMounted[nextEnd] = patchNormalizedChild(
+          parentHost,
+          oldNode,
+          nextItem,
+          endAnchor,
+          contextMap,
+          boundary,
+          `${treePath}.${nextEnd}`,
+        );
+        prevEnd -= 1;
+        nextEnd -= 1;
+      }
+
+      // Fast path: everything matched via prefix + suffix
+      if (start > prevEnd && start > nextEnd) {
+        return nextMounted;
+      }
+
+      // Resolve anchor immediately following nextEnd
+      let suffixAnchor = endAnchor;
+      for (let k = nextEnd + 1; k < nextLen; k += 1) {
+        const suffixNode = nextMounted[k];
+        if (suffixNode !== undefined) {
+          const first = firstHostNode(suffixNode);
+          if (first !== null) {
+            suffixAnchor = first;
+            break;
+          }
+        }
+      }
+
+      // 3. Pure append/insert in the middle
+      if (start > prevEnd) {
+        for (let k = start; k <= nextEnd; k += 1) {
+          const nextItem = nextChildren[k];
+          if (isNil(nextItem)) continue;
+          nextMounted[k] = mountNormalizedChild(
+            parentHost,
+            nextItem,
+            suffixAnchor,
+            contextMap,
+            boundary,
+            `${treePath}.${k}`,
+          );
+        }
+        return nextMounted;
+      }
+
+      // 4. Pure removal in the middle
+      if (start > nextEnd) {
+        for (let k = start; k <= prevEnd; k += 1) {
+          const oldNode = prevChildren[k];
+          if (oldNode !== undefined) unmountNode(oldNode);
+        }
+        return nextMounted;
+      }
+
+      // 4.5. Fast end-swap path (zero Map/Int32Array/LIS allocations when only two ends swapped)
+      const midCount = nextEnd - start + 1;
+      if (prevEnd - start === nextEnd - start && midCount >= 2) {
+        const oldStart = prevChildren[start];
+        const oldEnd = prevChildren[prevEnd];
+        const newStart = nextChildren[start];
+        const newEnd = nextChildren[nextEnd];
+        if (
+          !isNil(oldStart) &&
+          !isNil(oldEnd) &&
+          !isNil(newStart) &&
+          !isNil(newEnd) &&
+          canReuseNode(oldStart, newEnd) &&
+          canReuseNode(oldEnd, newStart)
+        ) {
+          let interiorMatch = true;
+          for (let k = start + 1; k < prevEnd; k += 1) {
+            const oldMid = prevChildren[k];
+            const newMid = nextChildren[k];
+            if (isNil(oldMid) || isNil(newMid) || !canReuseNode(oldMid, newMid)) {
+              interiorMatch = false;
+              break;
+            }
+          }
+          if (interiorMatch) {
+            const patchedEnd = patchNormalizedChild(
+              parentHost,
+              oldEnd,
+              newStart,
+              suffixAnchor,
+              contextMap,
+              boundary,
+              `${treePath}.${start}`,
+            );
+            const patchedStart = patchNormalizedChild(
+              parentHost,
+              oldStart,
+              newEnd,
+              suffixAnchor,
+              contextMap,
+              boundary,
+              `${treePath}.${nextEnd}`,
+            );
+            nextMounted[start] = patchedEnd;
+            nextMounted[nextEnd] = patchedStart;
+
+            let interiorFirstHost: THostNode | TTextNode | null = null;
+            for (let k = start + 1; k < prevEnd; k += 1) {
+              const oldMid = prevChildren[k];
+              const newMid = nextChildren[k];
+              if (isNil(oldMid) || isNil(newMid)) continue;
+              const patchedMid = patchNormalizedChild(
+                parentHost,
+                oldMid,
+                newMid,
+                suffixAnchor,
+                contextMap,
+                boundary,
+                `${treePath}.${k}`,
+              );
+              nextMounted[k] = patchedMid;
+              if (interiorFirstHost === null) {
+                interiorFirstHost = firstHostNode(patchedMid);
+              }
+            }
+
+            // Exactly 2 DOM moves
+            insertMountedBefore(parentHost, patchedStart, suffixAnchor);
+            const beforeEndAnchor =
+              interiorFirstHost !== null ? interiorFirstHost : firstHostNode(patchedStart);
+            insertMountedBefore(parentHost, patchedEnd, beforeEndAnchor);
+            return nextMounted;
+          }
+        }
+      }
+
+      // 5. Middle diff with Longest Increasing Subsequence (integer-only Map, minimal DOM moves)
+      const keyedOld = new Map<string | number, number>();
+      const unkeyedOld: number[] = [];
+
+      for (let k = start; k <= prevEnd; k += 1) {
+        const oldChild = prevChildren[k];
+        if (oldChild === undefined) continue;
+        if (oldChild.key !== null) {
+          keyedOld.set(oldChild.key, k);
+        } else {
+          const nextSame = nextChildren[k];
+          if (isNil(nextSame) || !canReuseNode(oldChild, nextSame)) {
+            unkeyedOld.push(k);
+          }
+        }
+      }
+
+      const sourceIndices = new Int32Array(midCount).fill(-1);
+      let unkeyedCursor = 0;
+      let maxOldIndex = -1;
+      let moved = false;
+
+      for (let k = start; k <= nextEnd; k += 1) {
+        const nextItem = nextChildren[k];
+        if (isNil(nextItem)) continue;
+
+        let matchedOld: MountedNode<THostNode, TTextNode> | null = null;
+        let matchedIdx = -1;
+
+        const itemKey = typeof nextItem === "string" ? null : nextItem.key;
+        if (itemKey !== null) {
+          const foundIdx = keyedOld.get(itemKey);
+          if (foundIdx !== undefined) {
+            matchedIdx = foundIdx;
+            matchedOld = prevChildren[foundIdx] ?? null;
+            keyedOld.delete(itemKey);
+          }
+        } else {
+          const sameOld = prevChildren[k];
+          if (sameOld !== undefined && sameOld.key === null && canReuseNode(sameOld, nextItem)) {
+            matchedIdx = k;
+            matchedOld = sameOld;
+          } else if (unkeyedCursor < unkeyedOld.length) {
+            const foundIdx = unkeyedOld[unkeyedCursor];
+            if (foundIdx !== undefined) {
+              matchedIdx = foundIdx;
+              matchedOld = prevChildren[foundIdx] ?? null;
+              unkeyedOld[unkeyedCursor] = -1;
+              unkeyedCursor += 1;
+            }
+          }
+        }
+
+        const reused = matchedOld !== null && canReuseNode(matchedOld, nextItem);
+        if (reused) {
+          sourceIndices[k - start] = matchedIdx;
+          if (matchedIdx < maxOldIndex) {
+            moved = true;
+          } else {
+            maxOldIndex = matchedIdx;
+          }
+          nextMounted[k] = patchNormalizedChild(
+            parentHost,
+            matchedOld,
+            nextItem,
+            suffixAnchor,
+            contextMap,
+            boundary,
+            `${treePath}.${k}`,
+          );
+        } else {
+          if (matchedOld !== null) unmountNode(matchedOld);
+          nextMounted[k] = mountNormalizedChild(
+            parentHost,
+            nextItem,
+            suffixAnchor,
+            contextMap,
+            boundary,
+            `${treePath}.${k}`,
+          );
+        }
+      }
+
+      for (const leftoverIdx of keyedOld.values()) {
+        const leftover = prevChildren[leftoverIdx];
+        if (leftover !== undefined) unmountNode(leftover);
+      }
+      for (let i = unkeyedCursor; i < unkeyedOld.length; i += 1) {
+        const leftoverIdx = unkeyedOld[i];
+        if (leftoverIdx !== undefined && leftoverIdx >= 0) {
+          const leftover = prevChildren[leftoverIdx];
+          if (leftover !== undefined) unmountNode(leftover);
+        }
+      }
+
+      const inLis = moved ? computeLisIndices(sourceIndices) : null;
+      let currentAnchor = suffixAnchor;
+      for (let k = nextEnd; k >= start; k -= 1) {
+        const node = nextMounted[k];
+        if (node === undefined) continue;
+        const rel = k - start;
+        const isNew = sourceIndices[rel] === -1;
+        const needsMove = isNew || (inLis !== null && inLis[rel] === 0);
+        if (needsMove) {
+          insertMountedBefore(parentHost, node, currentAnchor);
+        }
+        const first = firstHostNode(node);
+        if (first !== null) {
+          currentAnchor = first;
+        }
+      }
+
+      return nextMounted;
+    }
+
+    function propagateContext(
+      node: MountedNode<THostNode, TTextNode>,
+      contextMap: ReadonlyMap<symbol, unknown>,
+      anchor: THostNode | TTextNode | null,
+    ): void {
+      if (node.kind === K_TEXT || node.kind === K_COMPILED) return;
+      if (node.kind === K_ELEMENT || node.kind === K_FRAGMENT || node.kind === K_PORTAL) {
+        const list = node.children;
+        for (let i = 0; i < list.length; i += 1) {
+          const child = list[i];
+          if (child !== undefined) propagateContext(child, contextMap, anchor);
+        }
+        return;
+      }
+      if (node.kind === K_SUSPENSE) {
+        node.contextMap = contextMap;
+        if (node.child !== null) propagateContext(node.child, contextMap, anchor);
+        return;
+      }
+      if (node.kind === K_CLASS) {
+        node.contextMap = contextMap;
+        const nextCtx = resolveClassContext(node.ctor, contextMap);
+        if (node.ctor.contextType !== undefined && node.instance.context !== nextCtx) {
+          node.instance.context = nextCtx;
+          node.dirty = false;
+          node.child = renderClassChild(node, anchor);
+        } else if (node.child !== null) {
+          propagateContext(node.child, contextMap, anchor);
+        }
+        return;
+      }
+      node.contextMap = contextMap;
+      if (isContextProvider(node.type)) {
+        const nextMap = new Map(contextMap);
+        nextMap.set(node.type._context._id, node.props["value"]);
+        if (node.child !== null) propagateContext(node.child, nextMap, anchor);
+        return;
+      }
+      if (isContextConsumer(node.type) || node.readsContext) {
+        node.dirty = false;
+        node.child = renderComponentChild(node, anchor);
+        return;
+      }
+      if (node.child !== null) propagateContext(node.child, contextMap, anchor);
+    }
+
+    function unmountNode(node: MountedNode<THostNode, TTextNode>, removeHost = true): void {
+      if (node.kind === K_TEXT) {
+        if (removeHost) host.removeNode(node.hostNode);
+      } else if (node.kind === K_COMPILED) {
+        if (removeHost) node.block.unmount();
+      } else if (node.kind === K_ELEMENT || node.kind === K_FRAGMENT || node.kind === K_PORTAL) {
+        if (node.kind === K_ELEMENT && (node.ref !== null || node.refCleanup !== undefined)) {
+          detachRef(node.ref, node.refCleanup);
+        }
+        const rmChild =
+          node.kind === K_PORTAL ? true : node.kind === K_ELEMENT ? false : removeHost;
+        for (let i = 0; i < node.children.length; i += 1) {
+          const child = node.children[i];
+          if (child !== undefined) unmountNode(child, rmChild);
+        }
+        if (node.kind === K_ELEMENT && (removeHost || node.hoisted)) host.removeNode(node.hostNode);
+      } else {
+        node.mounted = false;
+        dirtyComponents.delete(node);
+        if (node.kind === K_CLASS) {
+          node.instance.componentWillUnmount?.();
+          node.instance._updater = null;
+          detachRef(node.ref, node.refCleanup);
+        }
+        if (node.kind === K_COMPONENT) cleanupHooks(node.hooks);
+        if (node.child !== null) {
+          unmountNode(node.child, removeHost);
+          node.child = null;
+        }
+      }
+    }
+
+    return {
+      render(element: unknown): void {
+        rootNode = patchSingleChild(
+          container,
+          rootNode,
+          element,
+          null,
+          EMPTY_CONTEXT_MAP,
+          null,
+          "0",
+        );
+        commitEffects();
+      },
+
+      hydrate(element: unknown, onRecoverableError?: (error: unknown) => void): void {
+        if (!host.firstChild || !host.nextSibling || !host.isMatchingElement || !host.isTextNode) {
+          this.render(element);
+          return;
+        }
+        hydrationCursors = new Map();
+        hydrationCursors.set(container, host.firstChild(container));
+        hydrationErrorHandler = onRecoverableError;
+        try {
+          rootNode = patchSingleChild(
+            container,
+            rootNode,
+            element,
+            null,
+            EMPTY_CONTEXT_MAP,
+            null,
+            "0",
+          );
+          trimHydrationSiblings(container);
+        } finally {
+          hydrationCursors = null;
+          hydrationErrorHandler = undefined;
+        }
+        commitEffects();
+      },
+
+      unmount(): void {
+        if (rootNode !== null) {
+          unmountNode(rootNode);
+          rootNode = null;
+        }
+        dirtyComponents.clear();
+        pendingEffects = createEffectBuckets();
+        pendingRefs = null;
+      },
+
+      flushSync(): void {
+        scheduler.flushSync();
+        flushDirtyComponents();
+        scheduler.flushSync();
+      },
+    };
+  }
+
+  return { createRoot };
+}
+
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML";
+const EMPTY_RECORD: Readonly<Record<string, unknown>> = Object.freeze({});
+const EMPTY_CHILDREN: NormalizedChild[] = [];
+const EMPTY_CONTEXT_MAP: ReadonlyMap<symbol, unknown> = new Map();
+
+function isNil<T>(v: T | null | undefined): v is null | undefined {
+  return v === null || v === undefined;
+}
+
+function isHeadHoistTag(tag: string): boolean {
+  return tag === "title" || tag === "meta" || tag === "link";
+}
+
+function isReservedProp(k: string): boolean {
+  return k === "children" || k === "key" || k === "ref";
+}
+
+function resolveElementNs(tag: string, prevNs: string | undefined): string | undefined {
+  return tag === "svg" ? SVG_NAMESPACE : tag === "math" ? MATHML_NAMESPACE : prevNs;
+}
+
+function resolveChildNs(tag: string, elNs: string | undefined): string | undefined {
+  return elNs === SVG_NAMESPACE && tag === "foreignObject" ? undefined : elNs;
+}
+
+function wrapActionFn(
+  origAction: (formData: FormData) => unknown,
+  method: string,
+  channel: FormStatusChannel,
+): (formData: FormData) => unknown {
+  return (formData: FormData): unknown => {
+    channel.publish({ pending: true, data: formData, method, action: origAction });
+    const reset = (): void => {
+      channel.publish(IDLE_FORM_STATUS);
+    };
+    try {
+      const result = origAction(formData);
+      if (isThenable(result)) {
+        return result.then(
+          (val) => {
+            reset();
+            return val;
+          },
+          (err) => {
+            reset();
+            throw err;
+          },
+        );
+      }
+      reset();
+      return result;
+    } catch (err) {
+      reset();
+      throw err;
+    }
+  };
+}
+
+function bindFormAction(
+  tag: string,
+  props: Readonly<Record<string, unknown>>,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  existing?: FormStatusChannel,
+): readonly [
+  Readonly<Record<string, unknown>>,
+  ReadonlyMap<symbol, unknown>,
+  FormStatusChannel | undefined,
+] {
+  if (tag === "form" && typeof props["action"] === "function") {
+    const channel = existing ?? createFormStatusChannel();
+    const nextMap = new Map(contextMap);
+    nextMap.set(FORM_STATUS_CONTEXT._id, channel);
+    const method = typeof props["method"] === "string" ? props["method"] : "get";
+    const wrapped = wrapActionFn(
+      props["action"] as (formData: FormData) => unknown,
+      method,
+      channel,
+    );
+    return [Object.assign({}, props, { action: wrapped }), nextMap, channel];
+  }
+  if ((tag === "button" || tag === "input") && typeof props["formAction"] === "function") {
+    const ctxChannel = contextMap.get(FORM_STATUS_CONTEXT._id) as FormStatusChannel | undefined;
+    const channel = existing ?? ctxChannel ?? createFormStatusChannel();
+    const method = typeof props["formMethod"] === "string" ? props["formMethod"] : "post";
+    const wrapped = wrapActionFn(
+      props["formAction"] as (formData: FormData) => unknown,
+      method,
+      channel,
+    );
+    return [Object.assign({}, props, { formAction: wrapped }), contextMap, channel];
+  }
+  return [props, contextMap, undefined];
+}
+
+function resolveClassContext(
+  ctor: ClassComponentCtor,
+  contextMap: ReadonlyMap<symbol, unknown>,
+): unknown {
+  const ctxType = ctor.contextType;
+  if (ctxType === undefined) return undefined;
+  return contextMap.has(ctxType._id) ? contextMap.get(ctxType._id) : ctxType._defaultValue;
+}
+
+function resolveDefaultProps(
+  ctor: ClassComponentCtor,
+  props: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const defaults = (ctor as { readonly defaultProps?: Readonly<Record<string, unknown>> })
+    .defaultProps;
+  if (defaults === undefined) return props;
+  const merged: Record<string, unknown> = { ...props };
+  for (const key in defaults) {
+    if (Object.hasOwn(defaults, key) && merged[key] === undefined) {
+      merged[key] = defaults[key];
+    }
+  }
+  return merged;
+}

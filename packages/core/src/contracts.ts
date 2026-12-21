@@ -1,0 +1,72 @@
+import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@engine/security";
+
+export type PriorityLane = "sync" | "default" | "transition";
+
+export interface Mountable<THostNode> {
+  mount(parent: THostNode, anchor: THostNode | null): void;
+  unmount(): void;
+  firstHostNode(): THostNode | null;
+}
+
+export interface Patchable<TNext> {
+  patch(next: TNext): void;
+}
+
+/**
+ * LSP contract shared identically by compiled fast-path blocks and VDOM fallback nodes.
+ * Portals, Context, Suspense, and Error Boundaries depend only on this interface.
+ */
+export interface RenderNode<THostNode, TNext = unknown>
+  extends Mountable<THostNode>,
+    Patchable<TNext> {}
+
+export interface RefObject<T> {
+  current: T | null;
+}
+
+export type RefCleanup = () => void;
+export type RefCallback<T> = ((instance: T | null) => RefCleanup) | ((instance: T | null) => void);
+export type RefTarget<T> = RefObject<T> | RefCallback<T>;
+
+export interface EventBoundary {
+  readonly parentBoundary: EventBoundary | null;
+  dispatchSynthetic(eventType: string, nativeEvent: unknown): void;
+}
+
+export interface HookOwner {
+  readonly id: number;
+  scheduleUpdate(lane: PriorityLane): void;
+}
+
+export interface ScheduledTask {
+  cancel(): void;
+}
+
+/**
+ * DIP scheduler abstraction: defaults to microtask batching and activates
+ * time-sliced yielding only when transition lanes are scheduled.
+ */
+export interface Scheduler {
+  schedule(lane: PriorityLane, work: () => void): ScheduledTask;
+  flushSync(): void;
+}
+
+/**
+ * OCP/DIP host abstraction implemented by DOM client, streaming SSR, and headless test hosts.
+ */
+export interface HostConfig<THostNode, TTextNode = THostNode> {
+  readonly security: SecuritySink;
+  createElement(tag: string, namespace?: string): THostNode;
+  createText(content: string): TTextNode;
+  setText(node: TTextNode, content: string): void;
+  insertBefore(parent: THostNode, child: THostNode | TTextNode, anchor: THostNode | null): void;
+  removeNode(node: THostNode | TTextNode): void;
+  clearChildren?(parent: THostNode): void;
+  setProp(node: THostNode, key: SafePropKey, prevValue: unknown, nextValue: unknown): void;
+  setUrlProp(node: THostNode, key: SafePropKey, safeUrl: SafeUrl): void;
+  setTrustedHtml(node: THostNode, html: TrustedHtml): void;
+  firstChild?(parent: THostNode): THostNode | TTextNode | null;
+  nextSibling?(node: THostNode | TTextNode): THostNode | TTextNode | null;
+  isMatchingElement?(node: THostNode | TTextNode, tag: string): node is THostNode;
+  isTextNode?(node: THostNode | TTextNode): node is TTextNode;
+}

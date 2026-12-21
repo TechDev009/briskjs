@@ -1,0 +1,575 @@
+import { EngineInvariantError } from "@engine/shared";
+import { type Context, createContext } from "./context.ts";
+import type { HookOwner, PriorityLane, RefObject, RefTarget } from "./contracts.ts";
+
+export type EffectTiming = "insertion" | "layout" | "passive";
+export type EffectCleanup = () => void;
+export type EffectCallback = (() => EffectCleanup) | (() => void);
+export type Deps = readonly unknown[] | undefined;
+
+export interface EffectRecord {
+  readonly timing: EffectTiming;
+  create: EffectCallback;
+  cleanup: EffectCleanup | undefined;
+  deps: Deps;
+  pending: boolean;
+}
+
+type StateHook = {
+  readonly tag: "state";
+  value: unknown;
+  dispatch: (action: unknown) => void;
+};
+
+type RefHook = {
+  readonly tag: "ref";
+  ref: RefObject<unknown>;
+};
+
+type MemoHook = {
+  readonly tag: "memo";
+  value: unknown;
+  deps: Deps;
+};
+
+type EffectHook = {
+  readonly tag: "effect";
+  record: EffectRecord;
+};
+
+type IdHook = {
+  readonly tag: "id";
+  value: string;
+};
+
+type SyncStoreHook = {
+  readonly tag: "syncStore";
+  snapshot: unknown;
+  getSnapshot: () => unknown;
+  unsubscribe: (() => void) | undefined;
+};
+
+export type HookSlot = StateHook | RefHook | MemoHook | EffectHook | IdHook | SyncStoreHook;
+
+export interface ActiveComponentContext {
+  readonly owner: HookOwner;
+  readonly treePath: string;
+  readonly hooks: HookSlot[];
+  hookIndex: number;
+  idCounter: number;
+  readonly isServer?: boolean;
+  readContext<T>(ctx: Context<T>): T;
+  queueEffect(record: EffectRecord): void;
+}
+
+let activeContext: ActiveComponentContext | null = null;
+
+export function runWithHookContext<T>(ctx: ActiveComponentContext, render: () => T): T {
+  const prev = activeContext;
+  activeContext = ctx;
+  ctx.hookIndex = 0;
+  ctx.idCounter = 0;
+  try {
+    return render();
+  } finally {
+    activeContext = prev;
+  }
+}
+
+function requireActiveContext(hookName: string): ActiveComponentContext {
+  if (activeContext === null) {
+    throw new EngineInvariantError(`Invalid hook call: ${hookName}`);
+  }
+  return activeContext;
+}
+
+function assertHookTag<T extends HookSlot["tag"]>(
+  slot: HookSlot,
+  tag: T,
+): Extract<HookSlot, { readonly tag: T }> {
+  if (slot.tag !== tag) {
+    throw new EngineInvariantError(`Hook order mismatch: ${tag}`);
+  }
+  return slot as Extract<HookSlot, { readonly tag: T }>;
+}
+
+function depsChanged(prev: Deps, next: Deps): boolean {
+  if (prev === undefined || next === undefined) return true;
+  if (prev.length !== next.length) return true;
+  for (let i = 0; i < prev.length; i += 1) {
+    if (!Object.is(prev[i], next[i])) return true;
+  }
+  return false;
+}
+
+export type SetStateAction<T> = T | ((prev: T) => T);
+export type Dispatch<T> = (action: T) => void;
+
+function createStateSlot<TState, TAction>(
+  ctx: ActiveComponentContext,
+  idx: number,
+  initial: TState,
+  reduce: (prev: TState, action: TAction) => TState,
+): readonly [TState, Dispatch<TAction>] {
+  const owner = ctx.owner;
+  const slot: StateHook = {
+    tag: "state",
+    value: initial,
+    dispatch(action: unknown): void {
+      const next = reduce(slot.value as TState, action as TAction);
+      if (Object.is(slot.value, next)) return;
+      slot.value = next;
+      owner.scheduleUpdate(inTransition ? "transition" : "default");
+    },
+  };
+  ctx.hooks[idx] = slot;
+  return [slot.value as TState, slot.dispatch as Dispatch<TAction>];
+}
+
+export function useState<T>(
+  initialState: T | (() => T),
+): readonly [T, Dispatch<SetStateAction<T>>] {
+  const ctx = requireActiveContext("useState");
+  const idx = ctx.hookIndex++;
+  const existing = ctx.hooks[idx];
+
+  if (existing !== undefined) {
+    const slot = assertHookTag(existing, "state");
+    return [slot.value as T, slot.dispatch as Dispatch<SetStateAction<T>>];
+  }
+
+  const initial = typeof initialState === "function" ? (initialState as () => T)() : initialState;
+  return createStateSlot<T, SetStateAction<T>>(ctx, idx, initial, (prev, action) =>
+    typeof action === "function" ? (action as (p: T) => T)(prev) : action,
+  );
+}
+
+export function useReducer<TState, TAction>(
+  reducer: (state: TState, action: TAction) => TState,
+  initialArg: TState,
+): readonly [TState, Dispatch<TAction>];
+export function useReducer<TState, TAction, TInit>(
+  reducer: (state: TState, action: TAction) => TState,
+  initialArg: TInit,
+  init: (arg: TInit) => TState,
+): readonly [TState, Dispatch<TAction>];
+export function useReducer<TState, TAction, TInit>(
+  reducer: (state: TState, action: TAction) => TState,
+  initialArg: TState | TInit,
+  init?: (arg: TInit) => TState,
+): readonly [TState, Dispatch<TAction>] {
+  const ctx = requireActiveContext("useReducer");
+  const idx = ctx.hookIndex++;
+  const existing = ctx.hooks[idx];
+
+  if (existing !== undefined) {
+    const slot = assertHookTag(existing, "state");
+    return [slot.value as TState, slot.dispatch as Dispatch<TAction>];
+  }
+
+  const initial = init !== undefined ? init(initialArg as TInit) : (initialArg as TState);
+  return createStateSlot<TState, TAction>(ctx, idx, initial, reducer);
+}
+
+export function useRef<T>(initialValue: T): RefObject<T> {
+  const ctx = requireActiveContext("useRef");
+  const idx = ctx.hookIndex++;
+  const existing = ctx.hooks[idx];
+
+  if (existing !== undefined) {
+    return assertHookTag(existing, "ref").ref as RefObject<T>;
+  }
+
+  const ref: RefObject<T> = { current: initialValue };
+  ctx.hooks[idx] = { tag: "ref", ref: ref as RefObject<unknown> };
+  return ref;
+}
+
+export function useMemo<T>(factory: () => T, deps: Deps): T {
+  const ctx = requireActiveContext("useMemo");
+  const idx = ctx.hookIndex++;
+  const existing = ctx.hooks[idx];
+
+  if (existing !== undefined) {
+    const slot = assertHookTag(existing, "memo");
+    if (!depsChanged(slot.deps, deps)) return slot.value as T;
+    const nextValue = factory();
+    slot.value = nextValue;
+    slot.deps = deps;
+    return nextValue;
+  }
+
+  const value = factory();
+  ctx.hooks[idx] = { tag: "memo", value, deps };
+  return value;
+}
+
+export function useCallback<T extends (...args: never[]) => unknown>(callback: T, deps: Deps): T {
+  return useMemo(() => callback, deps);
+}
+
+function registerEffect(
+  hookName: string,
+  timing: EffectTiming,
+  create: EffectCallback,
+  deps: Deps,
+): void {
+  const ctx = requireActiveContext(hookName);
+  const idx = ctx.hookIndex++;
+  const existing = ctx.hooks[idx];
+
+  if (existing !== undefined) {
+    const rec = assertHookTag(existing, "effect").record;
+    if (depsChanged(rec.deps, deps)) {
+      rec.create = create;
+      rec.deps = deps;
+      rec.pending = true;
+      ctx.queueEffect(rec);
+    }
+    return;
+  }
+
+  const record: EffectRecord = {
+    timing,
+    create,
+    cleanup: undefined,
+    deps,
+    pending: true,
+  };
+  ctx.hooks[idx] = { tag: "effect", record };
+  ctx.queueEffect(record);
+}
+
+export function useInsertionEffect(create: EffectCallback, deps?: readonly unknown[]): void {
+  registerEffect("useInsertionEffect", "insertion", create, deps);
+}
+
+export function useLayoutEffect(create: EffectCallback, deps?: readonly unknown[]): void {
+  registerEffect("useLayoutEffect", "layout", create, deps);
+}
+
+export function useEffect(create: EffectCallback, deps?: readonly unknown[]): void {
+  registerEffect("useEffect", "passive", create, deps);
+}
+
+export function useContext<T>(context: Context<T>): T {
+  const ctx = requireActiveContext("useContext");
+  return ctx.readContext(context);
+}
+
+export function useId(): string {
+  const ctx = requireActiveContext("useId");
+  const idx = ctx.hookIndex++;
+  const existing = ctx.hooks[idx];
+
+  if (existing !== undefined) {
+    return assertHookTag(existing, "id").value;
+  }
+
+  const localSeq = ctx.idCounter++;
+  const value = `:r${ctx.treePath}-${localSeq}:`;
+  ctx.hooks[idx] = { tag: "id", value };
+  return value;
+}
+
+export function useSyncExternalStore<T>(
+  subscribe: (onStoreChange: () => void) => () => void,
+  getSnapshot: () => T,
+  getServerSnapshot?: () => T,
+): T {
+  const ctx = requireActiveContext("useSyncExternalStore");
+  const idx = ctx.hookIndex++;
+  const existing = ctx.hooks[idx];
+  const snapshot =
+    ctx.isServer === true && getServerSnapshot !== undefined ? getServerSnapshot() : getSnapshot();
+
+  if (existing !== undefined) {
+    const slot = assertHookTag(existing, "syncStore");
+    slot.snapshot = snapshot;
+    slot.getSnapshot = getSnapshot;
+    return snapshot;
+  }
+
+  const owner = ctx.owner;
+  const slot: SyncStoreHook = {
+    tag: "syncStore",
+    snapshot,
+    getSnapshot,
+    unsubscribe: undefined,
+  };
+  ctx.hooks[idx] = slot;
+
+  const record: EffectRecord = {
+    timing: "layout",
+    create(): EffectCleanup {
+      const checkForUpdates = (): void => {
+        const nextSnapshot = slot.getSnapshot();
+        if (!Object.is(slot.snapshot, nextSnapshot)) {
+          slot.snapshot = nextSnapshot;
+          owner.scheduleUpdate("sync" as PriorityLane);
+        }
+      };
+      const unsubscribe = subscribe(checkForUpdates);
+      slot.unsubscribe = unsubscribe;
+      checkForUpdates();
+      return (): void => {
+        unsubscribe();
+        slot.unsubscribe = undefined;
+      };
+    },
+    cleanup: undefined,
+    deps: [],
+    pending: true,
+  };
+  ctx.queueEffect(record);
+
+  return snapshot;
+}
+
+export function useImperativeHandle<T>(
+  ref: RefTarget<T> | null | undefined,
+  createHandle: () => T,
+  deps?: readonly unknown[],
+): void {
+  useLayoutEffect(() => {
+    if (ref === null || ref === undefined) return undefined;
+    const handle = createHandle();
+    if (typeof ref === "function") {
+      const cleanup = ref(handle);
+      return typeof cleanup === "function" ? cleanup : () => ref(null);
+    }
+    ref.current = handle;
+    return () => {
+      ref.current = null;
+    };
+  }, deps);
+}
+
+let inTransition = false;
+
+export function startTransition(scope: () => void): void {
+  const prev = inTransition;
+  inTransition = true;
+  try {
+    scope();
+  } finally {
+    inTransition = prev;
+  }
+}
+
+export function isInTransition(): boolean {
+  return inTransition;
+}
+
+function isHookThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value !== null &&
+    (typeof value === "object" || typeof value === "function") &&
+    typeof (value as PromiseLike<unknown>).then === "function"
+  );
+}
+
+export type TransitionCallback = (() => void) | (() => PromiseLike<unknown>);
+
+export function useTransition(): readonly [boolean, (scope: TransitionCallback) => void] {
+  const [isPending, setIsPending] = useState(false);
+  const tracker = useMemo(() => ({ active: 0 }), []);
+  const start = useCallback(
+    (scope: TransitionCallback): void => {
+      tracker.active += 1;
+      setIsPending(true);
+      let result: unknown;
+      try {
+        startTransition(() => {
+          result = scope();
+        });
+      } catch (err) {
+        tracker.active -= 1;
+        if (tracker.active === 0) setIsPending(false);
+        throw err;
+      }
+      if (isHookThenable(result)) {
+        const settle = (): void => {
+          tracker.active -= 1;
+          if (tracker.active === 0) setIsPending(false);
+        };
+        result.then(settle, settle);
+      } else {
+        tracker.active -= 1;
+        if (tracker.active === 0) setIsPending(false);
+      }
+    },
+    [tracker],
+  );
+  return [isPending, start];
+}
+
+export function useDeferredValue<T>(value: T, initialValue?: T): T {
+  const hasInitial = initialValue !== undefined;
+  const [deferred, setDeferred] = useState<T>(hasInitial ? initialValue : value);
+  useEffect(() => {
+    if (Object.is(deferred, value)) return;
+    startTransition(() => {
+      setDeferred(value);
+    });
+  }, [value, deferred]);
+  return deferred;
+}
+
+let debugValueSink: ((value: unknown, treePath: string) => void) | null = null;
+
+export function setDebugValueSink(sink: ((value: unknown, treePath: string) => void) | null): void {
+  debugValueSink = sink;
+}
+
+export function useDebugValue<T>(value: T, format?: (value: T) => unknown): void {
+  if (debugValueSink === null) return;
+  debugValueSink(format !== undefined ? format(value) : value, activeContext?.treePath ?? "");
+}
+
+/**
+ * React 19 `useEffectEvent`: returns a stable function reference that always reads
+ * the latest render's closure without triggering effect re-runs.
+ */
+export function useEffectEvent<T extends (...args: never[]) => unknown>(handler: T): T {
+  const box = useMemo(() => ({ fn: handler }), []);
+  box.fn = handler;
+  return useCallback(((...args: never[]) => box.fn(...args)) as T, [box]);
+}
+
+/**
+ * React 19 `useOptimistic`: projects an immediate optimistic state that automatically
+ * resets whenever the authoritative `passthrough` value changes.
+ */
+export function useOptimistic<TState>(
+  passthrough: TState,
+): readonly [TState, (action: TState) => void];
+export function useOptimistic<TState, TAction>(
+  passthrough: TState,
+  reducer: (currentState: TState, optimisticValue: TAction) => TState,
+): readonly [TState, (action: TAction) => void];
+export function useOptimistic<TState, TAction = TState>(
+  passthrough: TState,
+  reducer?: (currentState: TState, optimisticValue: TAction) => TState,
+): readonly [TState, (action: TAction) => void] {
+  const [pair, setPair] = useState<readonly [TState, TState]>([passthrough, passthrough]);
+  const current = Object.is(pair[0], passthrough) ? pair[1] : passthrough;
+  const addOptimistic = useCallback(
+    (action: TAction): void => {
+      const raw: unknown = action;
+      const next = reducer ? reducer(current, action) : (raw as TState);
+      setPair([passthrough, next]);
+    },
+    [passthrough, current, reducer],
+  );
+  return [current, addOptimistic];
+}
+
+/**
+ * React 19 `useActionState`: manages sync or async form/action transitions with pending state.
+ */
+export function useActionState<TState, TPayload = void>(
+  action: (state: TState, payload: TPayload) => TState | Promise<TState>,
+  initialState: TState,
+  _permalink?: string,
+): readonly [TState, (payload: TPayload) => void, boolean] {
+  const [state, setState] = useState<TState>(initialState);
+  const [isPending, setIsPending] = useState<boolean>(false);
+  const box = useMemo(() => ({ state, action }), []);
+  box.state = state;
+  box.action = action;
+
+  const dispatch = useCallback(
+    (payload: TPayload): void => {
+      setIsPending(true);
+      try {
+        const res = box.action(box.state, payload);
+        if (isHookThenable(res)) {
+          res.then(
+            (next) => {
+              setState(next as TState);
+              setIsPending(false);
+            },
+            () => {
+              setIsPending(false);
+            },
+          );
+        } else {
+          setState(res as TState);
+          setIsPending(false);
+        }
+      } catch {
+        setIsPending(false);
+      }
+    },
+    [box],
+  );
+
+  return [state, dispatch, isPending];
+}
+
+export interface FormStatus {
+  readonly pending: boolean;
+  readonly data: FormData | null;
+  readonly method: string | null;
+  readonly action: string | ((formData: FormData) => unknown) | null;
+}
+
+export interface FormStatusChannel {
+  getSnapshot(): FormStatus;
+  subscribe(listener: () => void): () => void;
+  publish(next: FormStatus): void;
+}
+
+export const IDLE_FORM_STATUS: FormStatus = Object.freeze({
+  pending: false,
+  data: null,
+  method: null,
+  action: null,
+});
+
+export function createFormStatusChannel(): FormStatusChannel {
+  let current: FormStatus = IDLE_FORM_STATUS;
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: () => current,
+    subscribe: (l) => {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    publish: (next) => {
+      current = next;
+      for (const l of listeners) l();
+    },
+  };
+}
+
+const DEFAULT_FORM_CHANNEL: FormStatusChannel = createFormStatusChannel();
+export const FORM_STATUS_CONTEXT: Context<FormStatusChannel> =
+  createContext<FormStatusChannel>(DEFAULT_FORM_CHANNEL);
+
+/**
+ * React 19 `useFormStatus`: reads the pending/data/method/action status of the nearest
+ * parent `<form action={fn}>`.
+ */
+export function useFormStatus(): FormStatus {
+  const channel = useContext(FORM_STATUS_CONTEXT);
+  return useSyncExternalStore(channel.subscribe, channel.getSnapshot, channel.getSnapshot);
+}
+
+export function cleanupHooks(hooks: readonly HookSlot[]): void {
+  for (const slot of hooks) {
+    if (slot.tag === "effect") {
+      slot.record.pending = false;
+      if (slot.record.cleanup !== undefined) {
+        const fn = slot.record.cleanup;
+        slot.record.cleanup = undefined;
+        fn();
+      }
+    } else if (slot.tag === "syncStore" && slot.unsubscribe !== undefined) {
+      const unsub = slot.unsubscribe;
+      slot.unsubscribe = undefined;
+      unsub();
+    }
+  }
+}
