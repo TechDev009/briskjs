@@ -1,0 +1,33 @@
+{
+  "name": "@engine/dom",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./src/index.ts"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./src/client.ts"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./src/server.ts"
+    },
+    "./server.edge": {
+      "types": "./dist/server.d.ts",
+      "import": "./src/server.ts"
+    },
+    "./server.browser": {
+      "types": "./dist/server.d.ts",
+      "import": "./src/server.ts"
+    }
+  },
+  "dependencies": {
+    "@engine/core": "*",
+    "@engine/security": "*",
+    "@engine/shared": "*"
+  }
+}

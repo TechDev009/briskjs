@@ -1,0 +1,116 @@
+import {
+  type EventBoundary,
+  type ReconcilerRoot,
+  type Scheduler,
+  createMicrotaskScheduler,
+  createReconciler,
+} from "@engine/core";
+import { type SecurityPolicy, createSecuritySink } from "@engine/security";
+import { registerDevToolsRoot } from "./devtools.ts";
+import { createDomHostConfig } from "./dom-host.ts";
+import { createDomEventBridge } from "./events.ts";
+import { insertStylesheetByPrecedence } from "./resources.ts";
+
+export interface CreateRootOptions {
+  readonly securityPolicy?: SecurityPolicy;
+  readonly scheduler?: Scheduler;
+  readonly identifierPrefix?: string;
+  readonly onRecoverableError?: (error: unknown, info?: unknown) => void;
+  readonly onUncaughtError?: (error: unknown, info?: unknown) => void;
+}
+
+export const version: string = "19.0.0";
+
+export interface DomRoot {
+  render(element: unknown): void;
+  unmount(): void;
+}
+
+let activeRootForFlush: ReconcilerRoot | null = null;
+
+export function flushSync<T>(fn?: () => T): T | undefined {
+  const result = fn?.();
+  activeRootForFlush?.flushSync();
+  return result;
+}
+
+function createInternalRoot(
+  container: Element,
+  options: CreateRootOptions,
+): { readonly root: ReconcilerRoot; readonly domRoot: DomRoot } {
+  const doc = container.ownerDocument;
+  const security = createSecuritySink(options.securityPolicy);
+  const scheduler = options.scheduler ?? createMicrotaskScheduler();
+  const eventBridge = createDomEventBridge(container);
+  const host = createDomHostConfig(doc, security, eventBridge);
+
+  const reconciler = createReconciler(host, scheduler, {
+    createPortalBoundary(portalContainer: Element, reactParentHost: Element): EventBoundary {
+      return eventBridge.registerPortal(portalContainer, reactParentHost);
+    },
+    mountHeadNode(
+      tag: string,
+      hostNode: Element,
+      props: Readonly<Record<string, unknown>>,
+    ): boolean {
+      const head = doc.head;
+      if (head === null) return false;
+      if (
+        tag === "link" &&
+        props["rel"] === "stylesheet" &&
+        typeof props["precedence"] === "string"
+      ) {
+        insertStylesheetByPrecedence(head, hostNode, props["precedence"]);
+        return true;
+      }
+      if (tag === "title") {
+        head.insertBefore(hostNode, head.firstChild);
+        return true;
+      }
+      head.appendChild(hostNode);
+      return true;
+    },
+  });
+
+  const root = reconciler.createRoot(container);
+  const devtools = registerDevToolsRoot(container);
+  activeRootForFlush = root;
+
+  const domRoot: DomRoot = {
+    render(element: unknown): void {
+      activeRootForFlush = root;
+      const t0 = performance.now();
+      root.render(element);
+      devtools.commit(performance.now() - t0);
+    },
+    unmount(): void {
+      root.unmount();
+      devtools.unmount();
+      eventBridge.dispose();
+      if (activeRootForFlush === root) {
+        activeRootForFlush = null;
+      }
+    },
+  };
+
+  return { root, domRoot };
+}
+
+export function createRoot(container: Element, options: CreateRootOptions = {}): DomRoot {
+  return createInternalRoot(container, options).domRoot;
+}
+
+/**
+ * Hydrates an SSR-rendered container into a live interactive `@engine/dom` root.
+ * Adopts existing SSR DOM nodes in place when markup matches, enforces security policies,
+ * attaches delegated event listeners, and recovers cleanly on DOM mismatches.
+ */
+export function hydrateRoot(
+  container: Element,
+  initialChildren: unknown,
+  options: CreateRootOptions = {},
+): DomRoot {
+  const { root, domRoot } = createInternalRoot(container, options);
+  root.hydrate(initialChildren, options.onRecoverableError);
+  return domRoot;
+}

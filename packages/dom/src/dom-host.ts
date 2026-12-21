@@ -1,0 +1,323 @@
+import type { HostConfig } from "@engine/core";
+import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@engine/security";
+import {
+  BOOLEAN_ATTRIBUTES,
+  DOM_PROPERTY_ATTRIBUTES,
+  extractEventSpec,
+  isEventPropName,
+  isStringBooleanAttr,
+  normalizeHtmlAttrName,
+} from "@engine/shared";
+import type { DomEventBridge, DomEventHandler } from "./events.ts";
+
+export type DomHostConfig = HostConfig<Element, Text>;
+
+function toKebabCase(prop: string): string {
+  return prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+}
+
+function applyStyleObject(
+  el: Element,
+  prevStyle: Readonly<Record<string, unknown>> | undefined,
+  nextStyle: Readonly<Record<string, unknown>> | undefined,
+): void {
+  const style = (el as HTMLElement).style;
+  if (style === undefined) return;
+
+  const cssProp = (k: string): string => (k.startsWith("--") ? k : toKebabCase(k));
+  if (prevStyle !== undefined) {
+    for (const key in prevStyle) {
+      if (
+        Object.hasOwn(prevStyle, key) &&
+        (nextStyle === undefined || !Object.hasOwn(nextStyle, key))
+      ) {
+        style.removeProperty(cssProp(key));
+      }
+    }
+  }
+  if (nextStyle !== undefined) {
+    for (const key in nextStyle) {
+      if (!Object.hasOwn(nextStyle, key)) continue;
+      const val = nextStyle[key];
+      if (prevStyle !== undefined && Object.is(prevStyle[key], val)) continue;
+      if (val === null || val === undefined || val === false) style.removeProperty(cssProp(key));
+      else style.setProperty(cssProp(key), String(val));
+    }
+  }
+}
+
+/**
+ * Updates controlled <input> / <textarea> value while preserving cursor selection
+ * when the element currently has focus (prevents cursor jumping to the end).
+ */
+function setControlledValue(el: Element, nextValue: unknown): void {
+  const str = nextValue === null || nextValue === undefined ? "" : String(nextValue);
+  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+    const input = el as HTMLInputElement | HTMLTextAreaElement;
+    if (input.value === str) return;
+    const isFocused = el.ownerDocument?.activeElement === el;
+    const start = isFocused ? input.selectionStart : null;
+    const end = isFocused ? input.selectionEnd : null;
+    input.value = str;
+    if (isFocused && start !== null && end !== null) {
+      try {
+        input.setSelectionRange(start, end);
+      } catch {
+        // Non-text input types (e.g. checkbox, number) do not support setSelectionRange.
+      }
+    }
+    return;
+  }
+  if (el.tagName === "SELECT") {
+    const select = el as HTMLSelectElement;
+    if (select.multiple && Array.isArray(nextValue)) {
+      for (const opt of select.options) {
+        opt.selected = false;
+        for (let j = 0; j < nextValue.length; j += 1) {
+          if (String(nextValue[j]) === opt.value) {
+            opt.selected = true;
+            break;
+          }
+        }
+      }
+      return;
+    }
+    select.value = str;
+    return;
+  }
+  if (el.tagName === "OPTION") {
+    (el as HTMLOptionElement).value = str;
+  }
+}
+
+function setKnownDomProperty(el: Element, key: string, nextValue: unknown): void {
+  if (key === "selectedIndex") {
+    (el as HTMLSelectElement).selectedIndex = typeof nextValue === "number" ? nextValue : -1;
+    return;
+  }
+  const b = Boolean(nextValue);
+  if (key === "checked") (el as HTMLInputElement).checked = b;
+  else if (key === "indeterminate") (el as HTMLInputElement).indeterminate = b;
+  else if (key === "selected") (el as HTMLOptionElement).selected = b;
+  else if (key === "muted") (el as HTMLMediaElement).muted = b;
+}
+
+export function createDomHostConfig(
+  doc: Document,
+  security: SecuritySink,
+  eventBridge: DomEventBridge,
+): DomHostConfig {
+  const actionListeners = new WeakMap<
+    Element,
+    { readonly event: string; readonly listener: EventListener }
+  >();
+
+  function clearActionListener(node: Element): void {
+    const prev = actionListeners.get(node);
+    if (prev !== undefined) {
+      node.removeEventListener(prev.event, prev.listener);
+      actionListeners.delete(node);
+    }
+  }
+
+  function bindActionListener(
+    node: Element,
+    event: "submit" | "click",
+    attrName: "action" | "formaction",
+    actionFn: (formData: FormData) => unknown,
+  ): void {
+    node.removeAttribute(attrName);
+    const listener: EventListener = (ev: Event): void => {
+      if (ev.defaultPrevented) return;
+      ev.preventDefault();
+      const FormDataCtor = node.ownerDocument?.defaultView?.FormData ?? globalThis.FormData;
+      const form =
+        node.tagName === "FORM"
+          ? (node as HTMLFormElement)
+          : ((node as HTMLButtonElement).form ?? node.closest("form"));
+      actionFn(form !== null ? new FormDataCtor(form) : new FormDataCtor());
+    };
+    actionListeners.set(node, { event, listener });
+    node.addEventListener(event, listener);
+  }
+
+  function findNextHydratable(node: Node | null): Element | Text | null {
+    let cur = node;
+    while (cur !== null) {
+      if (cur.nodeType === 1 || cur.nodeType === 3) {
+        return cur as Element | Text;
+      }
+      cur = cur.nextSibling;
+    }
+    return null;
+  }
+
+  return {
+    security,
+
+    createElement(tag: string, namespace?: string): Element {
+      return namespace !== undefined ? doc.createElementNS(namespace, tag) : doc.createElement(tag);
+    },
+
+    createText(content: string): Text {
+      return doc.createTextNode(content);
+    },
+
+    setText(node: Text, content: string): void {
+      if (node.nodeValue !== content) {
+        node.nodeValue = content;
+      }
+    },
+
+    insertBefore(parent: Element, child: Element | Text, anchor: Element | null): void {
+      if (anchor === null) {
+        parent.appendChild(child);
+      } else {
+        parent.insertBefore(child, anchor);
+      }
+    },
+
+    removeNode(node: Element | Text): void {
+      node.parentNode?.removeChild(node);
+    },
+
+    clearChildren(parent: Element): void {
+      parent.textContent = "";
+    },
+
+    firstChild(parent: Element): Element | Text | null {
+      return findNextHydratable(parent.firstChild);
+    },
+
+    nextSibling(node: Element | Text): Element | Text | null {
+      return findNextHydratable(node.nextSibling);
+    },
+
+    isMatchingElement(node: Element | Text, tag: string): node is Element {
+      return node.nodeType === 1 && (node as Element).tagName.toLowerCase() === tag.toLowerCase();
+    },
+
+    isTextNode(node: Element | Text): node is Text {
+      return node.nodeType === 3;
+    },
+
+    setProp(node: Element, key: SafePropKey, prevValue: unknown, nextValue: unknown): void {
+      if (key === "className") {
+        if (nextValue === null || nextValue === undefined || nextValue === false) {
+          node.removeAttribute("class");
+        } else {
+          node.setAttribute("class", nextValue === true ? "" : String(nextValue));
+        }
+        return;
+      }
+
+      if (isEventPropName(key)) {
+        const { eventName, capture } = extractEventSpec(key);
+        const fn = typeof nextValue === "function" ? (nextValue as DomEventHandler) : undefined;
+        eventBridge.setHandler(node, eventName, capture, fn);
+        return;
+      }
+
+      const isFormAction =
+        key === "action" && node.tagName === "FORM"
+          ? 1
+          : key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT")
+            ? 2
+            : 0;
+      if (isFormAction !== 0) {
+        clearActionListener(node);
+        if (typeof nextValue === "function") {
+          bindActionListener(
+            node,
+            isFormAction === 1 ? "submit" : "click",
+            isFormAction === 1 ? "action" : "formaction",
+            nextValue as (formData: FormData) => unknown,
+          );
+          return;
+        }
+      }
+
+      if (key === "style") {
+        applyStyleObject(
+          node,
+          typeof prevValue === "object" && prevValue !== null
+            ? (prevValue as Readonly<Record<string, unknown>>)
+            : undefined,
+          typeof nextValue === "object" && nextValue !== null
+            ? (nextValue as Readonly<Record<string, unknown>>)
+            : undefined,
+        );
+        return;
+      }
+
+      if (key === "value") {
+        if (prevValue === undefined || !eventBridge.isComposing(node)) {
+          setControlledValue(node, nextValue);
+        }
+        return;
+      }
+
+      if (key === "defaultValue") {
+        const str = nextValue === null || nextValue === undefined ? "" : String(nextValue);
+        if (node.tagName === "INPUT" || node.tagName === "TEXTAREA") {
+          (node as HTMLInputElement | HTMLTextAreaElement).defaultValue = str;
+        }
+        if (prevValue === undefined) setControlledValue(node, nextValue);
+        return;
+      }
+
+      if (key === "defaultChecked") {
+        const checked = Boolean(nextValue);
+        (node as HTMLInputElement).defaultChecked = checked;
+        if (prevValue === undefined) (node as HTMLInputElement).checked = checked;
+        return;
+      }
+
+      if (DOM_PROPERTY_ATTRIBUTES.has(key)) {
+        setKnownDomProperty(node, key, nextValue);
+        return;
+      }
+
+      const attrName = normalizeHtmlAttrName(key);
+      if (nextValue === null || nextValue === undefined) {
+        node.removeAttribute(attrName);
+        return;
+      }
+
+      if (isStringBooleanAttr(attrName)) {
+        node.setAttribute(attrName, String(nextValue));
+        return;
+      }
+
+      if (nextValue === false) {
+        node.removeAttribute(attrName);
+        return;
+      }
+
+      if (BOOLEAN_ATTRIBUTES.has(attrName) || nextValue === true) {
+        node.setAttribute(attrName, "");
+        return;
+      }
+
+      node.setAttribute(attrName, String(nextValue));
+    },
+
+    setUrlProp(node: Element, key: SafePropKey, safeUrl: SafeUrl): void {
+      if (
+        (key === "action" && node.tagName === "FORM") ||
+        (key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT"))
+      ) {
+        clearActionListener(node);
+      }
+      if (key === "xlinkHref") {
+        node.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", safeUrl);
+        return;
+      }
+      node.setAttribute(normalizeHtmlAttrName(key), safeUrl);
+    },
+
+    setTrustedHtml(node: Element, html: TrustedHtml): void {
+      node.innerHTML = html;
+    },
+  };
+}

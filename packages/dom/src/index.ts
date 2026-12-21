@@ -1,0 +1,105 @@
+import { type FormStatus, createPortal, useFormStatus } from "@engine/core";
+import { createRoot, flushSync } from "./client.ts";
+import { hydrateRoot } from "./hydrate.ts";
+import {
+  preconnect,
+  prefetchDNS,
+  preinit,
+  preinitModule,
+  preload,
+  preloadModule,
+} from "./resources.ts";
+
+export { createPortal, type FormStatus, useFormStatus };
+export {
+  type BlockListController,
+  type BlockSlotTarget,
+  createDomCompiledBlockFactory,
+  createDomCompiledBlockListFactory,
+} from "./block.ts";
+export { type CreateRootOptions, createRoot, type DomRoot, flushSync } from "./client.ts";
+export {
+  type DevToolsRootEntry,
+  type DevToolsRootHandle,
+  type EngineDevToolsRenderer,
+  type GlobalDevToolsHook,
+  registerDevToolsRoot,
+} from "./devtools.ts";
+export { createDomHostConfig, type DomHostConfig } from "./dom-host.ts";
+export { createDomEventBridge, type DomEventBridge, type DomEventHandler } from "./events.ts";
+export {
+  createHydrationEventQueue,
+  type HydrationReplayController,
+  hydrateRoot,
+  hydrateRootWithReplay,
+} from "./hydrate.ts";
+export {
+  type CrossOriginMode,
+  type FetchPriority,
+  insertStylesheetByPrecedence,
+  preconnect,
+  type PreconnectOptions,
+  prefetchDNS,
+  preinit,
+  type PreinitOptions,
+  preinitModule,
+  type PreinitModuleOptions,
+  preload,
+  type PreloadOptions,
+  preloadModule,
+  type PreloadModuleOptions,
+  type ResourceAs,
+} from "./resources.ts";
+
+export const version: string = "19.0.0";
+
+/** React 19 `requestFormReset(form)` imperatively resets a form element after an action. */
+export function requestFormReset(form: HTMLFormElement): void {
+  if (typeof form.reset === "function") {
+    form.reset();
+  }
+}
+
+/** Compat helper: `@engine` already batches updates automatically. */
+export function unstable_batchedUpdates<A extends readonly unknown[], R>(
+  fn: (...args: A) => R,
+  ...args: A
+): R {
+  return fn(...args);
+}
+
+export interface ReactDomDefaultExport {
+  readonly version: string;
+  readonly createPortal: typeof createPortal;
+  readonly createRoot: typeof createRoot;
+  readonly hydrateRoot: typeof hydrateRoot;
+  readonly flushSync: typeof flushSync;
+  readonly useFormStatus: typeof useFormStatus;
+  readonly requestFormReset: typeof requestFormReset;
+  readonly unstable_batchedUpdates: typeof unstable_batchedUpdates;
+  readonly prefetchDNS: typeof prefetchDNS;
+  readonly preconnect: typeof preconnect;
+  readonly preload: typeof preload;
+  readonly preloadModule: typeof preloadModule;
+  readonly preinit: typeof preinit;
+  readonly preinitModule: typeof preinitModule;
+}
+
+const ReactDomDefault: ReactDomDefaultExport = {
+  version,
+  createPortal,
+  createRoot,
+  hydrateRoot,
+  flushSync,
+  useFormStatus,
+  requestFormReset,
+  unstable_batchedUpdates,
+  prefetchDNS,
+  preconnect,
+  preload,
+  preloadModule,
+  preinit,
+  preinitModule,
+};
+
+export default ReactDomDefault;

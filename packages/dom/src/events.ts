@@ -1,0 +1,247 @@
+import type { EventBoundary } from "@engine/core";
+
+export type DomEventHandler = (event: Event) => void;
+
+export interface DomEventBridge {
+  setHandler(
+    el: Element,
+    eventName: string,
+    capture: boolean,
+    handler: DomEventHandler | undefined,
+  ): void;
+  registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary;
+  isComposing(el: Element): boolean;
+  dispose(): void;
+}
+
+const handlerKey = (eventName: string, capture: boolean): string =>
+  capture ? `${eventName}:capture` : eventName;
+
+const isCaptureOnly = (n: string): boolean =>
+  n === "focus" ||
+  n === "blur" ||
+  n === "scroll" ||
+  n === "load" ||
+  n === "error" ||
+  n === "mouseenter" ||
+  n === "mouseleave";
+
+function normalizeEventName(el: Element, name: string): string {
+  if (name === "doubleclick") return "dblclick";
+  if (name === "change") {
+    const tag = el.tagName;
+    if (
+      tag === "TEXTAREA" ||
+      (tag === "INPUT" &&
+        (el as HTMLInputElement).type !== "checkbox" &&
+        (el as HTMLInputElement).type !== "radio")
+    ) {
+      return "input";
+    }
+  }
+  return name;
+}
+
+/**
+ * Native delegated event bridge with React-tree Portal bubbling and lightweight
+ * event normalization (`nativeEvent`, per-node `currentTarget`, `stopPropagation`,
+ * `isPropagationStopped`, `isDefaultPrevented`, `persist`).
+ * - Attaches at most one native listener per (container, eventName).
+ * - Stores element handlers in a WeakMap (zero DOM expando leaks).
+ * - Walks up the DOM tree and hops across Portal boundaries to the React parent host.
+ */
+export function createDomEventBridge(rootContainer: Element): DomEventBridge {
+  const handlersByElement = new WeakMap<Element, Map<string, DomEventHandler>>();
+  const portalReactParent = new WeakMap<Element, Element>();
+  const attachedContainers = new Set<Element>();
+  const delegatedEvents = new Set<string>();
+  const containerListeners = new Map<Element, Map<string, EventListener>>();
+  let composingTarget: Element | null = null;
+  let compositionAttached = false;
+
+  const onCompStart: EventListener = (evt: Event): void => {
+    composingTarget = evt.target instanceof Element ? evt.target : null;
+  };
+  const onCompEnd: EventListener = (): void => {
+    composingTarget = null;
+  };
+
+  function buildDispatchPath(target: Element): Element[] {
+    const path: Element[] = [];
+    let current: Element | null = target;
+
+    while (current !== null) {
+      path.push(current);
+      if (current === rootContainer) break;
+
+      const portalParent = portalReactParent.get(current);
+      if (portalParent !== undefined) {
+        current = portalParent;
+        continue;
+      }
+      current = current.parentElement;
+    }
+
+    return path;
+  }
+
+  function dispatchDelegated(eventName: string, nativeEvent: Event): void {
+    const rawTarget = nativeEvent.target;
+    if (rawTarget === null || typeof rawTarget !== "object" || (rawTarget as Node).nodeType !== 1) {
+      return;
+    }
+    const targetEl = rawTarget as Element;
+
+    let propagationStopped = false;
+    const origStopPropagation = nativeEvent.stopPropagation.bind(nativeEvent);
+    const patchedEvent = nativeEvent as Event & {
+      stopPropagation: () => void;
+      isPropagationStopped?: () => boolean;
+      isDefaultPrevented?: () => boolean;
+      persist?: () => void;
+      nativeEvent?: Event;
+    };
+    patchedEvent.stopPropagation = (): void => {
+      propagationStopped = true;
+      origStopPropagation();
+    };
+    patchedEvent.isPropagationStopped = (): boolean => propagationStopped;
+    patchedEvent.isDefaultPrevented = (): boolean => nativeEvent.defaultPrevented;
+    patchedEvent.persist = (): void => {};
+    patchedEvent.nativeEvent = nativeEvent;
+
+    try {
+      const path = buildDispatchPath(targetEl);
+
+      const runPhase = (capture: boolean): void => {
+        const key = handlerKey(eventName, capture);
+        const start = capture ? path.length - 1 : 0;
+        const end = capture ? -1 : path.length;
+        const step = capture ? -1 : 1;
+        for (let i = start; i !== end; i += step) {
+          if (propagationStopped) return;
+          const node = path[i];
+          const fn = node !== undefined ? handlersByElement.get(node)?.get(key) : undefined;
+          if (fn !== undefined && node !== undefined) {
+            if (eventName === "mouseenter" || eventName === "mouseleave") {
+              const related = (nativeEvent as MouseEvent).relatedTarget;
+              if (related instanceof Node && node.contains(related)) continue;
+            }
+            Object.defineProperty(nativeEvent, "currentTarget", {
+              value: node,
+              configurable: true,
+            });
+            fn(nativeEvent);
+          }
+        }
+      };
+      runPhase(true);
+      if (!propagationStopped) runPhase(false);
+    } finally {
+      patchedEvent.stopPropagation = origStopPropagation;
+      Reflect.deleteProperty(nativeEvent, "currentTarget");
+    }
+  }
+
+  function attachEventToContainer(container: Element, eventName: string): void {
+    let map = containerListeners.get(container);
+    if (map === undefined) {
+      map = new Map<string, EventListener>();
+      containerListeners.set(container, map);
+    }
+    if (map.has(eventName)) return;
+
+    const listener: EventListener = (evt: Event): void => {
+      // Prevent duplicate dispatch when a Portal container is a DOM descendant of rootContainer.
+      if (container !== rootContainer) {
+        evt.stopPropagation();
+      }
+      dispatchDelegated(eventName, evt);
+    };
+
+    container.addEventListener(eventName, listener, isCaptureOnly(eventName));
+    map.set(eventName, listener);
+  }
+
+  function ensureDelegated(eventName: string): void {
+    if (eventName === "input" && !compositionAttached) {
+      compositionAttached = true;
+      rootContainer.addEventListener("compositionstart", onCompStart, true);
+      rootContainer.addEventListener("compositionend", onCompEnd, true);
+    }
+    if (delegatedEvents.has(eventName)) return;
+    delegatedEvents.add(eventName);
+    for (const container of attachedContainers) {
+      attachEventToContainer(container, eventName);
+    }
+  }
+
+  function registerContainer(container: Element): void {
+    if (attachedContainers.has(container)) return;
+    attachedContainers.add(container);
+    for (const eventName of delegatedEvents) {
+      attachEventToContainer(container, eventName);
+    }
+  }
+
+  registerContainer(rootContainer);
+
+  return {
+    setHandler(
+      el: Element,
+      eventName: string,
+      capture: boolean,
+      handler: DomEventHandler | undefined,
+    ): void {
+      const nativeName = normalizeEventName(el, eventName);
+      let map = handlersByElement.get(el);
+      const key = handlerKey(nativeName, capture);
+
+      if (handler === undefined) {
+        map?.delete(key);
+        return;
+      }
+
+      if (map === undefined) {
+        map = new Map<string, DomEventHandler>();
+        handlersByElement.set(el, map);
+      }
+      map.set(key, handler);
+      ensureDelegated(nativeName);
+    },
+
+    registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary {
+      portalReactParent.set(portalContainer, reactParentHost);
+      registerContainer(portalContainer);
+      return {
+        parentBoundary: null,
+        dispatchSynthetic(eventType: string, nativeEvent: unknown): void {
+          if (nativeEvent instanceof Event) {
+            dispatchDelegated(eventType, nativeEvent);
+          }
+        },
+      };
+    },
+
+    isComposing(el: Element): boolean {
+      return composingTarget === el;
+    },
+
+    dispose(): void {
+      if (compositionAttached) {
+        rootContainer.removeEventListener("compositionstart", onCompStart, true);
+        rootContainer.removeEventListener("compositionend", onCompEnd, true);
+        compositionAttached = false;
+      }
+      composingTarget = null;
+      for (const [container, listeners] of containerListeners) {
+        for (const [eventName, listener] of listeners) {
+          container.removeEventListener(eventName, listener, isCaptureOnly(eventName));
+        }
+      }
+      containerListeners.clear();
+      attachedContainers.clear();
+      delegatedEvents.clear();
+    },
+  };
+}
