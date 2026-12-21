@@ -704,15 +704,9 @@ export function createReconciler<THostNode, TTextNode>(
         if (!isThenable(thrown)) throw thrown;
         node.suspended = true;
         listCoord?.setSuspended(node.id, true);
-        if (!node.attachedPromises.has(thrown)) {
-          node.attachedPromises.add(thrown);
-          const wake = (): void => {
-            if (node.mounted) {
-              scheduleDirtyNode(node, "default");
-            }
-          };
-          thrown.then(wake, wake);
-        }
+        attachWakeable(node.attachedPromises, thrown, () => {
+          if (node.mounted) scheduleDirtyNode(node, "default");
+        });
         return patchSingleChild(
           node.parentHost,
           node.child,
@@ -1917,7 +1911,24 @@ export function createReconciler<THostNode, TTextNode>(
       }
     }
 
-    function reportUncaughtError(err: unknown): void {
+    const rootPromises = new WeakSet<PromiseLike<unknown>>();
+
+    function attachWakeable(
+      seen: WeakSet<PromiseLike<unknown>>,
+      promise: PromiseLike<unknown>,
+      wake: () => void,
+    ): void {
+      if (!seen.has(promise)) {
+        seen.add(promise);
+        promise.then(wake, wake);
+      }
+    }
+
+    function reportUncaughtError(err: unknown, retry?: () => void): void {
+      if (retry !== undefined && isThenable(err)) {
+        attachWakeable(rootPromises, err, retry);
+        return;
+      }
       if (hostHooks.onUncaughtError !== undefined) {
         hostHooks.onUncaughtError(err, { componentStack: "0" });
         return;
@@ -1939,7 +1950,7 @@ export function createReconciler<THostNode, TTextNode>(
           );
           commitEffects();
         } catch (err) {
-          reportUncaughtError(err);
+          reportUncaughtError(err, () => this.render(element));
         }
       },
 
@@ -1963,7 +1974,7 @@ export function createReconciler<THostNode, TTextNode>(
           );
           trimHydrationSiblings(container);
         } catch (err) {
-          reportUncaughtError(err);
+          reportUncaughtError(err, () => this.hydrate(element, onRecoverableError));
           return;
         } finally {
           hydrationCursors = null;

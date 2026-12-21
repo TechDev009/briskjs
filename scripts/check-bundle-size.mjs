@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 19 * 1024, // 19 KB incl. block, list, resources, IME, DevTools, Activity, ViewTransition, addTransitionType, useOptimistic revert
+    maxGzipBytes: 19.5 * 1024, // 19.5 KB incl. Flight RSC react.lazy, root thenable retry, safe <style> sink, block, list, resources, IME, DevTools, Activity, ViewTransition
   },
   {
     label: "Server SSR (@reactant/dom/server)",

@@ -89,7 +89,29 @@ try {
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
 
-  page.on("pageerror", (err) => pageErrors.push(String(err)));
+  await page.addInitScript(() => {
+    window.addEventListener("error", (ev) => {
+      console.error(
+        "[WIN_ERROR]",
+        ev.message,
+        ev.filename,
+        ev.lineno,
+        ev.colno,
+        ev.error && (ev.error.stack || String(ev.error)),
+      );
+    });
+    window.addEventListener("unhandledrejection", (ev) => {
+      const r = ev.reason;
+      console.error(
+        "[UNHANDLED_REJECTION]",
+        typeof r,
+        r && typeof r === "object" ? Object.keys(r).join(",") : "",
+        r?.stack ? r.stack : String(r),
+      );
+    });
+  });
+
+  page.on("pageerror", (err) => pageErrors.push(err?.stack ? String(err.stack) : String(err)));
   page.on("console", (msg) => {
     if (msg.type() === "error") consoleErrors.push(msg.text());
   });
