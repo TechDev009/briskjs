@@ -1,0 +1,16 @@
+{
+  "name": "@engine/compiler",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@engine/core": "*",
+    "@engine/shared": "*"
+  }
+}
