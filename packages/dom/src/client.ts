@@ -117,3 +117,19 @@ export function hydrateRoot(
   root.hydrate(initialChildren, options.onRecoverableError);
   return domRoot;
 }
+
+export interface ReactDomClientDefaultExport {
+  readonly version: string;
+  readonly createRoot: typeof createRoot;
+  readonly hydrateRoot: typeof hydrateRoot;
+  readonly flushSync: typeof flushSync;
+}
+
+const ReactDomClientDefault: ReactDomClientDefaultExport = {
+  version,
+  createRoot,
+  hydrateRoot,
+  flushSync,
+};
+
+export default ReactDomClientDefault;
