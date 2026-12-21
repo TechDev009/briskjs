@@ -18,18 +18,12 @@ const handlerKey = (eventName: string, capture: boolean): string =>
   capture ? `${eventName}:capture` : eventName;
 
 const isCaptureOnly = (n: string): boolean =>
-  n === "focus" ||
-  n === "blur" ||
-  n === "scroll" ||
-  n === "load" ||
-  n === "error" ||
-  n === "mouseenter" ||
-  n === "mouseleave";
+  n === "scroll" || n === "load" || n === "error" || n === "mouseenter" || n === "mouseleave";
 
-function normalizeEventName(el: Element, name: string, capture: boolean): string {
+function normalizeEventName(el: Element, name: string): string {
   if (name === "doubleclick") return "dblclick";
-  if (name === "focus" && !capture) return "focusin";
-  if (name === "blur" && !capture) return "focusout";
+  if (name === "focus") return "focusin";
+  if (name === "blur") return "focusout";
   if (name === "change") {
     const tag = el.tagName;
     if (
@@ -52,7 +46,20 @@ function normalizeEventName(el: Element, name: string, capture: boolean): string
  * - Stores element handlers in a WeakMap (zero DOM expando leaks).
  * - Walks up the DOM tree and hops across Portal boundaries to the React parent host.
  */
+const ROOT_REGISTRY_KEY = Symbol.for("reactant.roots");
+function getRootRegistry(): WeakSet<Node> {
+  const g = globalThis as { [ROOT_REGISTRY_KEY]?: WeakSet<Node> };
+  let set = g[ROOT_REGISTRY_KEY];
+  if (set === undefined) {
+    set = new WeakSet<Node>();
+    g[ROOT_REGISTRY_KEY] = set;
+  }
+  return set;
+}
+
 export function createDomEventBridge(rootContainer: Element | Document): DomEventBridge {
+  const allRoots = getRootRegistry();
+  allRoots.add(rootContainer);
   const handlersByElement = new WeakMap<Element, Map<string, DomEventHandler>>();
   const portalReactParent = new WeakMap<Element, Element>();
   const attachedContainers = new Set<Element | Document>();
@@ -112,6 +119,12 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     patchedEvent.persist = (): void => {};
     patchedEvent.nativeEvent = nativeEvent;
 
+    const syntheticType =
+      eventName === "focusin" ? "focus" : eventName === "focusout" ? "blur" : undefined;
+    if (syntheticType !== undefined) {
+      Object.defineProperty(nativeEvent, "type", { value: syntheticType, configurable: true });
+    }
+
     try {
       const path = buildDispatchPath(targetEl);
       const key = handlerKey(eventName, capture);
@@ -154,6 +167,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     } finally {
       patchedEvent.stopPropagation = origStopPropagation;
       Reflect.deleteProperty(nativeEvent, "currentTarget");
+      if (syntheticType !== undefined) {
+        Reflect.deleteProperty(nativeEvent, "type");
+      }
     }
   }
 
@@ -167,8 +183,29 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     if (!map.has(capKey)) {
       const capListener: EventListener = (evt: Event): void => {
         dispatchDelegated(eventName, evt, true);
-        if (isCaptureOnly(eventName) && eventName !== "focus" && eventName !== "blur") {
+        if (isCaptureOnly(eventName)) {
           dispatchDelegated(eventName, evt, false);
+        } else if (!evt.bubbles && !evt.cancelBubble) {
+          const target = evt.target;
+          if (target instanceof Element) {
+            let isNearest = false;
+            for (let cur: Node | null = target; cur !== null; cur = cur.parentNode) {
+              if (cur === rootContainer) {
+                isNearest = true;
+                break;
+              }
+              if (allRoots.has(cur)) break;
+            }
+            if (isNearest) {
+              target.addEventListener(
+                eventName,
+                (e: Event) => {
+                  dispatchDelegated(eventName, e, false);
+                },
+                { once: true },
+              );
+            }
+          }
         }
       };
       container.addEventListener(eventName, capListener, true);
@@ -217,7 +254,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       capture: boolean,
       handler: DomEventHandler | undefined,
     ): void {
-      const nativeName = normalizeEventName(el, eventName, capture);
+      const nativeName = normalizeEventName(el, eventName);
       let map = handlersByElement.get(el);
       const key = handlerKey(nativeName, capture);
 
@@ -253,6 +290,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     },
 
     dispose(): void {
+      allRoots.delete(rootContainer);
       if (compositionAttached) {
         rootContainer.removeEventListener("compositionstart", onCompStart, true);
         rootContainer.removeEventListener("compositionend", onCompEnd, true);

@@ -1048,4 +1048,76 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
 
     root.unmount();
   });
+
+  it("maps focus/blur capture and bubble to focusin/focusout with normalized event.type and emulates bubbling for non-bubbling events on nearest root", () => {
+    const focusLog: string[] = [];
+    const outerContainer = document.createElement("div");
+    document.body.appendChild(outerContainer);
+
+    const outerRoot = createRoot(outerContainer);
+    outerRoot.render(
+      createElement(
+        "div",
+        {
+          onFocusCapture: (e: Event) => focusLog.push(`cap:${e.type}`),
+          onFocus: (e: Event) => focusLog.push(`bub:${e.type}`),
+          onBlurCapture: (e: Event) => focusLog.push(`cap:${e.type}`),
+          onBlur: (e: Event) => focusLog.push(`bub:${e.type}`),
+        },
+        createElement("input", { id: "f" }),
+      ),
+    );
+    const input = outerContainer.querySelector("#f") as HTMLInputElement;
+    input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    expect(focusLog).toEqual(["cap:focus", "bub:focus", "cap:blur", "bub:blur"]);
+
+    // Non-bubbling event (abort) emulates bubble only within the nearest root
+    const abortLog: string[] = [];
+    let innerContainer: HTMLDivElement | null = null;
+    outerRoot.render(
+      createElement(
+        "div",
+        {
+          onAbortCapture: () => abortLog.push("outer cap"),
+          onAbort: () => abortLog.push("outer bub"),
+          ref: (el: HTMLDivElement | null) => {
+            innerContainer = el;
+          },
+        },
+        null,
+      ),
+    );
+    flushSync();
+    const innerRoot = createRoot(innerContainer as unknown as HTMLDivElement);
+    innerRoot.render(
+      createElement(
+        "div",
+        {
+          onAbortCapture: () => abortLog.push("inner parent cap"),
+          onAbort: () => abortLog.push("inner parent bub"),
+        },
+        createElement("video", {
+          id: "vid",
+          onAbortCapture: () => abortLog.push("inner cap"),
+          onAbort: () => abortLog.push("inner bub"),
+        }),
+      ),
+    );
+    flushSync();
+    const video = (innerContainer as unknown as HTMLDivElement).querySelector(
+      "#vid",
+    ) as HTMLVideoElement;
+    video.dispatchEvent(new Event("abort", { bubbles: false }));
+    expect(abortLog).toEqual([
+      "outer cap",
+      "inner parent cap",
+      "inner cap",
+      "inner bub",
+      "inner parent bub",
+    ]);
+
+    innerRoot.unmount();
+    outerRoot.unmount();
+  });
 });
