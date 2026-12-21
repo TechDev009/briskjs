@@ -330,8 +330,9 @@ function renderVNodeToString(
       if (safeKey === null) continue;
 
       if (rawKey === "dangerouslySetInnerHTML") {
-        const htmlObj = val as { readonly __html?: unknown } | undefined;
-        const rawHtml = typeof htmlObj?.__html === "string" ? htmlObj.__html : "";
+        if (val === null || val === undefined) continue;
+        const htmlObj = val as { readonly __html?: unknown };
+        const rawHtml = typeof htmlObj.__html === "string" ? htmlObj.__html : "";
         innerHtmlOverride = security.sanitizeHtml(rawHtml);
         continue;
       }
@@ -351,6 +352,10 @@ function renderVNodeToString(
 
       if (safeKey === "defaultValue" && tag === "input") {
         out += ` value="${escapeHtml(String(val))}"`;
+        continue;
+      }
+
+      if ((safeKey === "value" || safeKey === "defaultValue") && tag === "select") {
         continue;
       }
 
