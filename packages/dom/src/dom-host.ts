@@ -51,7 +51,12 @@ function applyStyleObject(
  * when the element currently has focus (prevents cursor jumping to the end).
  */
 function setControlledValue(el: Element, nextValue: unknown): void {
-  const str = nextValue === null || nextValue === undefined ? "" : String(nextValue);
+  const isInvalid =
+    nextValue === null ||
+    nextValue === undefined ||
+    typeof nextValue === "symbol" ||
+    typeof nextValue === "function";
+  const str = isInvalid ? "" : String(nextValue);
   if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
     const input = el as HTMLInputElement | HTMLTextAreaElement;
     if (input.value === str) return;
@@ -70,15 +75,16 @@ function setControlledValue(el: Element, nextValue: unknown): void {
   }
   if (el.tagName === "SELECT") {
     const select = el as HTMLSelectElement;
-    if (select.multiple && Array.isArray(nextValue)) {
+    if (select.multiple) {
+      const targetValues = Array.isArray(nextValue)
+        ? nextValue.map((v) =>
+            v === null || v === undefined || typeof v === "symbol" || typeof v === "function"
+              ? ""
+              : String(v),
+          )
+        : [str];
       for (const opt of select.options) {
-        opt.selected = false;
-        for (let j = 0; j < nextValue.length; j += 1) {
-          if (String(nextValue[j]) === opt.value) {
-            opt.selected = true;
-            break;
-          }
-        }
+        opt.selected = targetValues.includes(opt.value);
       }
       return;
     }
@@ -86,7 +92,11 @@ function setControlledValue(el: Element, nextValue: unknown): void {
     return;
   }
   if (el.tagName === "OPTION") {
-    (el as HTMLOptionElement).value = str;
+    if (isInvalid) {
+      el.removeAttribute("value");
+    } else {
+      (el as HTMLOptionElement).value = str;
+    }
   }
 }
 

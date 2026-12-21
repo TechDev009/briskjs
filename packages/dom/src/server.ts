@@ -601,7 +601,9 @@ function renderVNodeToString(
   }
 
   if ((flags & VNodeFlag.Portal) !== 0) {
-    throw new Error("Portals are not currently supported by the server renderer.");
+    throw new Error(
+      "Portals are not currently supported by the server renderer. Render them conditionally so that they only appear on the client render.",
+    );
   }
 
   return "";

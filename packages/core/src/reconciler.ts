@@ -1421,6 +1421,12 @@ export function createReconciler<THostNode, TTextNode>(
           } finally {
             currentNamespace = prevNs;
           }
+          if (prev.tag.charCodeAt(0) === 115 && prev.tag === "select") {
+            const selVal = nextPropsToApply["value"];
+            if (selVal !== undefined) {
+              host.setProp(prev.hostNode, "value" as SafePropKey, undefined, selVal);
+            }
+          }
           if (prev.ref !== vnode.ref) scheduleRef(prev, vnode.ref, prev.hostNode);
           return prev;
         }
