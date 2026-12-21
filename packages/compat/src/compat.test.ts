@@ -50,4 +50,17 @@ describe("@reactant/compat unit contracts", () => {
     const payload = encodeReply({ ok: true, count: 7 });
     expect(decodeReply<{ ok: boolean; count: number }>(payload)).toEqual({ ok: true, count: 7 });
   });
+
+  it("flattens Children.map arrays and assigns deterministic keys in Children.toArray", async () => {
+    const { Children, createElement, isValidElement } = await import("./index.ts");
+    const mapped = Children.map(["a", "b"], (c, i) => [c, i]);
+    expect(mapped).toEqual(["a", 0, "b", 1]);
+
+    const arr = Children.toArray([
+      createElement("span", null, "one"),
+      createElement("span", { key: "k2" }, "two"),
+    ]);
+    expect(isValidElement(arr[0]) && arr[0].key).toBe(".0");
+    expect(isValidElement(arr[1]) && arr[1].key).toBe("k2");
+  });
 });

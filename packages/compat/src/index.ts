@@ -225,7 +225,12 @@ export const Children: ReactChildrenApi = {
     const result: T[] = [];
     for (let i = 0; i < flat.length; i += 1) {
       const mapped = fn(flat[i], i);
-      if (mapped !== null && mapped !== undefined) {
+      if (Array.isArray(mapped)) {
+        for (let j = 0; j < mapped.length; j += 1) {
+          const item = mapped[j];
+          if (item !== null && item !== undefined) result.push(item as T);
+        }
+      } else if (mapped !== null && mapped !== undefined) {
         result.push(mapped);
       }
     }
@@ -253,7 +258,14 @@ export const Children: ReactChildrenApi = {
   },
 
   toArray(children: unknown): unknown[] {
-    return flattenChildren(children);
+    const flat = flattenChildren(children);
+    for (let i = 0; i < flat.length; i += 1) {
+      const item = flat[i];
+      if (isVerifiedVNode(item) && item.key === null) {
+        flat[i] = createVNode(item.type, item.props, `.${i}`, item.ref, item.flags);
+      }
+    }
+    return flat;
   },
 };
 

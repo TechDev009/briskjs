@@ -1115,6 +1115,11 @@ export function createReconciler<THostNode, TTextNode>(
         if (resolvedContext !== undefined && instance.context === undefined) {
           instance.context = resolvedContext;
         }
+        const gdsfpMount = Ctor.getDerivedStateFromProps;
+        if (typeof gdsfpMount === "function") {
+          const derived = gdsfpMount(resolvedProps, instance.state);
+          if (derived !== null) instance.state = Object.assign({}, instance.state, derived);
+        }
         const classNode: MountedClassComponent<THostNode, TTextNode> = {
           kind: K_CLASS,
           id: nextComponentId++,
@@ -1391,27 +1396,35 @@ export function createReconciler<THostNode, TTextNode>(
         }
 
         if (prev.kind === K_CLASS) {
+          const inst = prev.instance;
           const prevProps = prev.props;
-          const prevState = prev.instance.state;
+          const prevState = inst.state;
           const resolvedProps = resolveDefaultProps(prev.ctor, vnode.props);
-          const shouldUpdate =
-            prev.instance.shouldComponentUpdate?.(resolvedProps, prev.instance.state) ?? true;
+          const gdsfp = prev.ctor.getDerivedStateFromProps;
+          if (typeof gdsfp === "function") {
+            const derived = gdsfp(resolvedProps, prevState);
+            if (derived !== null) inst.state = Object.assign({}, prevState, derived);
+          }
+          const shouldUpdate = inst.shouldComponentUpdate?.(resolvedProps, inst.state) ?? true;
           prev.props = resolvedProps;
-          prev.instance.props = resolvedProps;
-          prev.instance.context = resolveClassContext(prev.ctor, contextMap);
+          inst.props = resolvedProps;
+          inst.context = resolveClassContext(prev.ctor, contextMap);
           prev.contextMap = contextMap;
           prev.boundary = boundary;
           prev.parentHost = parentHost;
-          if (prev.ref !== vnode.ref) scheduleRef(prev, vnode.ref, prev.instance);
+          if (prev.ref !== vnode.ref) scheduleRef(prev, vnode.ref, inst);
           if (shouldUpdate) {
             prev.dirty = false;
+            const snap =
+              typeof inst.getSnapshotBeforeUpdate === "function"
+                ? inst.getSnapshotBeforeUpdate(prevProps, prevState)
+                : undefined;
             prev.child = renderClassChild(prev, anchor);
-            if (typeof prev.instance.componentDidUpdate === "function") {
-              const inst = prev.instance;
+            if (typeof inst.componentDidUpdate === "function") {
               queueEffect({
                 timing: "layout",
                 create: () => {
-                  inst.componentDidUpdate?.(prevProps, prevState);
+                  inst.componentDidUpdate?.(prevProps, prevState, snap);
                   return undefined;
                 },
                 cleanup: undefined,

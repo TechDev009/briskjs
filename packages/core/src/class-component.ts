@@ -3,6 +3,10 @@ import { castCtor } from "./unsafe.ts";
 
 export interface ClassComponentStatic {
   getDerivedStateFromError?: (error: unknown) => Record<string, unknown> | null;
+  getDerivedStateFromProps?: (
+    props: Readonly<Record<string, unknown>>,
+    state: Readonly<Record<string, unknown>>,
+  ) => Record<string, unknown> | null;
   contextType?: { readonly _id: symbol; readonly _defaultValue: unknown };
 }
 
@@ -43,8 +47,13 @@ export interface Component<
   ): void;
   forceUpdate(callback?: () => void): void;
   shouldComponentUpdate?(nextProps: Readonly<TProps>, nextState: Readonly<TState>): boolean;
+  getSnapshotBeforeUpdate?(prevProps: Readonly<TProps>, prevState: Readonly<TState>): unknown;
   componentDidMount?(): void;
-  componentDidUpdate?(prevProps: Readonly<TProps>, prevState: Readonly<TState>): void;
+  componentDidUpdate?(
+    prevProps: Readonly<TProps>,
+    prevState: Readonly<TState>,
+    snapshot?: unknown,
+  ): void;
   componentWillUnmount?(): void;
   componentDidCatch?(error: unknown, info: { readonly componentStack: string }): void;
   render(): unknown;

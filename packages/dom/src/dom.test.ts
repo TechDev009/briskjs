@@ -1256,4 +1256,100 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     expect(log).toEqual(["child:focus", "parent:focus", "child:blur", "parent:blur"]);
     root.unmount();
   });
+
+  it("supports class getDerivedStateFromProps and getSnapshotBeforeUpdate", async () => {
+    const { Component } = await import("@reactant/core");
+    let capturedSnap: unknown = null;
+
+    class Derived extends Component<Record<string, unknown>, { readonly doubled: number }> {
+      static getDerivedStateFromProps(props: Readonly<Record<string, unknown>>) {
+        return { doubled: Number(props["n"]) * 2 };
+      }
+      override getSnapshotBeforeUpdate(prevProps: Readonly<Record<string, unknown>>) {
+        return `from-${String(prevProps["n"])}`;
+      }
+      override componentDidUpdate(_p: unknown, _s: unknown, snapshot?: unknown) {
+        capturedSnap = snapshot;
+      }
+      override render() {
+        return createElement("span", null, String(this.state.doubled));
+      }
+    }
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    root.render(createElement(Derived, { n: 3 }));
+    expect(host.textContent).toBe("6");
+
+    root.render(createElement(Derived, { n: 5 }));
+    flushSync();
+    expect(host.textContent).toBe("10");
+    expect(capturedSnap).toBe("from-3");
+    root.unmount();
+  });
+
+  it("flushes multiple mounted roots inside flushSync", () => {
+    const h1 = document.createElement("div");
+    const h2 = document.createElement("div");
+    document.body.appendChild(h1);
+    document.body.appendChild(h2);
+    let set1!: (v: number) => void;
+    let set2!: (v: number) => void;
+
+    function A(): unknown {
+      const [n, setN] = useState(0);
+      set1 = setN;
+      return createElement("span", null, `a:${n}`);
+    }
+    function B(): unknown {
+      const [n, setN] = useState(0);
+      set2 = setN;
+      return createElement("span", null, `b:${n}`);
+    }
+
+    const r1 = createRoot(h1);
+    const r2 = createRoot(h2);
+    r1.render(createElement(A, null));
+    r2.render(createElement(B, null));
+    flushSync(() => {
+      set1(1);
+      set2(2);
+    });
+    expect(h1.textContent).toBe("a:1");
+    expect(h2.textContent).toBe("b:2");
+    r1.unmount();
+    r2.unmount();
+  });
+
+  it("catches function and class ErrorBoundary throws during SSR", async () => {
+    const { Component, ErrorBoundary } = await import("@reactant/core");
+    const { renderToString } = await import("./server.ts");
+
+    function Boom(): unknown {
+      throw new Error("ssr-boom");
+    }
+
+    const ebHtml = renderToString(
+      createElement(
+        ErrorBoundary,
+        { fallback: (err: unknown) => createElement("p", null, String((err as Error).message)) },
+        createElement(Boom, null),
+      ),
+    );
+    expect(ebHtml).toBe("<p>ssr-boom</p>");
+
+    class ClassEB extends Component<Record<string, unknown>, { readonly hasError: boolean }> {
+      override state = { hasError: false };
+      static getDerivedStateFromError() {
+        return { hasError: true };
+      }
+      override render() {
+        return this.state.hasError
+          ? createElement("em", null, "cls-fallback")
+          : createElement(Boom, null);
+      }
+    }
+    expect(renderToString(createElement(ClassEB, null))).toBe("<em>cls-fallback</em>");
+  });
 });

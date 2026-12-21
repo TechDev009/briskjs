@@ -27,11 +27,13 @@ export interface DomRoot {
   unmount(): void;
 }
 
-let activeRootForFlush: ReconcilerRoot | null = null;
+const activeRootsForFlush = new Set<ReconcilerRoot>();
 
 export function flushSync<T>(fn?: () => T): T | undefined {
   const result = fn?.();
-  activeRootForFlush?.flushSync();
+  for (const root of activeRootsForFlush) {
+    root.flushSync();
+  }
   return result;
 }
 
@@ -77,11 +79,11 @@ function createInternalRoot(
 
   const root = reconciler.createRoot(container);
   const devtools = registerDevToolsRoot(container);
-  activeRootForFlush = root;
+  activeRootsForFlush.add(root);
 
   const domRoot: DomRoot = {
     render(element: unknown): void {
-      activeRootForFlush = root;
+      activeRootsForFlush.add(root);
       const t0 = performance.now();
       root.render(element);
       devtools.commit(performance.now() - t0);
@@ -90,9 +92,7 @@ function createInternalRoot(
       root.unmount();
       devtools.unmount();
       eventBridge.dispose();
-      if (activeRootForFlush === root) {
-        activeRootForFlush = null;
-      }
+      activeRootsForFlush.delete(root);
     },
   };
 

@@ -3,6 +3,8 @@ import {
   type ClassComponentCtor,
   type ComponentFn,
   type Context,
+  ERROR_BOUNDARY_SYMBOL,
+  type ErrorBoundaryProps,
   type VNode,
   isContextProvider,
   isForwardRefType,
@@ -401,6 +403,33 @@ function renderVNodeToString(
   }
 
   if ((flags & VNodeFlag.Fragment) !== 0) {
+    if (vnode.type === ERROR_BOUNDARY_SYMBOL) {
+      const eb = vnode.props as ErrorBoundaryProps;
+      try {
+        return renderNodeToString(
+          eb.children,
+          security,
+          contextMap,
+          `${treePath}.eb`,
+          collector,
+          cursor,
+          staticMarkup,
+        );
+      } catch (err) {
+        if (isThenable(err)) throw err;
+        eb.onError?.(err);
+        const fb = typeof eb.fallback === "function" ? eb.fallback(err) : eb.fallback;
+        return renderNodeToString(
+          fb,
+          security,
+          contextMap,
+          `${treePath}.fb`,
+          collector,
+          cursor,
+          staticMarkup,
+        );
+      }
+    }
     return renderNodeToString(
       vnode.props["children"],
       security,
@@ -466,15 +495,31 @@ function renderVNodeToString(
     if (ctxVal !== undefined && inst.context === undefined) {
       inst.context = ctxVal;
     }
-    return renderNodeToString(
-      inst.render(),
-      security,
-      contextMap,
-      `${treePath}.c`,
-      collector,
-      cursor,
-      staticMarkup,
-    );
+    try {
+      return renderNodeToString(
+        inst.render(),
+        security,
+        contextMap,
+        `${treePath}.c`,
+        collector,
+        cursor,
+        staticMarkup,
+      );
+    } catch (err) {
+      const gds = Ctor.getDerivedStateFromError;
+      if (isThenable(err) || typeof gds !== "function") throw err;
+      const derived = gds(err);
+      if (derived !== null) inst.state = Object.assign({}, inst.state, derived);
+      return renderNodeToString(
+        inst.render(),
+        security,
+        contextMap,
+        `${treePath}.cfb`,
+        collector,
+        cursor,
+        staticMarkup,
+      );
+    }
   }
 
   if ((flags & VNodeFlag.FunctionComponent) !== 0) {
