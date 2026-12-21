@@ -969,4 +969,59 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     expect(textInputs).toEqual(["A", "B", "C"]);
     root.unmount();
   });
+
+  it("invokes valueOf() before string coercion for Temporal.PlainDate-like form values", () => {
+    class TemporalLike {
+      valueOf(): never {
+        throw new TypeError("Temporal cannot coerce with valueOf");
+      }
+      toString(): string {
+        return "2020-01-01";
+      }
+    }
+
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    expect(() => {
+      root.render(
+        createElement(
+          "select",
+          { value: new TemporalLike(), onChange: () => {} },
+          createElement("option", { value: "2020-01-01" }, "date"),
+        ),
+      );
+    }).toThrow("Temporal cannot coerce with valueOf");
+
+    expect(() => {
+      root.render(
+        createElement(
+          "select",
+          { value: "2020-01-01", onChange: () => {} },
+          createElement("option", { value: new TemporalLike() }, "date"),
+        ),
+      );
+    }).toThrow("Temporal cannot coerce with valueOf");
+
+    expect(() => {
+      root.render(
+        createElement(
+          "select",
+          { defaultValue: new TemporalLike() },
+          createElement("option", { value: "2020-01-01" }, "date"),
+        ),
+      );
+    }).toThrow("Temporal cannot coerce with valueOf");
+
+    expect(() => {
+      root.render(
+        createElement(
+          "select",
+          { multiple: true, value: [new TemporalLike()], onChange: () => {} },
+          createElement("option", { value: "2020-01-01" }, "date"),
+        ),
+      );
+    }).toThrow("Temporal cannot coerce with valueOf");
+
+    root.unmount();
+  });
 });

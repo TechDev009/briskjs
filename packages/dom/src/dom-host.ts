@@ -54,9 +54,14 @@ function isInvalidValue(v: unknown): boolean {
   return v === null || v === undefined || typeof v === "symbol" || typeof v === "function";
 }
 
+function toFormString(v: unknown): string {
+  if (typeof v === "object" && v !== null) v.valueOf();
+  return String(v);
+}
+
 function setControlledValue(el: Element, nextValue: unknown): void {
   const isInvalid = isInvalidValue(nextValue);
-  const str = isInvalid ? "" : String(nextValue);
+  const str = isInvalid ? "" : toFormString(nextValue);
   if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
     const input = el as HTMLInputElement | HTMLTextAreaElement;
     if (input.value === str) return;
@@ -77,7 +82,7 @@ function setControlledValue(el: Element, nextValue: unknown): void {
     const select = el as HTMLSelectElement;
     if (select.multiple) {
       const targetValues = Array.isArray(nextValue)
-        ? nextValue.map((v) => (isInvalidValue(v) ? "" : String(v)))
+        ? nextValue.map((v) => (isInvalidValue(v) ? "" : toFormString(v)))
         : [str];
       for (const opt of select.options) {
         opt.selected = targetValues.includes(opt.value);
@@ -298,7 +303,7 @@ export function createDomHostConfig(
       }
 
       if (key === "defaultValue") {
-        const str = nextValue === null || nextValue === undefined ? "" : String(nextValue);
+        const str = nextValue === null || nextValue === undefined ? "" : toFormString(nextValue);
         if (node.tagName === "INPUT" || node.tagName === "TEXTAREA") {
           (node as HTMLInputElement | HTMLTextAreaElement).defaultValue = str;
         }
