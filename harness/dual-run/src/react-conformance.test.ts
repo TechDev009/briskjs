@@ -1024,4 +1024,28 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
 
     root.unmount();
   });
+
+  it("throws TypeError at dispatch for non-function event listeners while ignoring null", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    root.render(createElement("div", { id: "bad", onClick: "not a function" }));
+    expect(() => {
+      (host.querySelector("#bad") as HTMLDivElement).dispatchEvent(
+        new MouseEvent("click", { bubbles: true }),
+      );
+    }).toThrow(
+      "Expected `onClick` listener to be a function, instead got a value of `string` type.",
+    );
+
+    root.render(createElement("div", { id: "ok", onClick: null }));
+    expect(() => {
+      (host.querySelector("#ok") as HTMLDivElement).dispatchEvent(
+        new MouseEvent("click", { bubbles: true }),
+      );
+    }).not.toThrow();
+
+    root.unmount();
+  });
 });

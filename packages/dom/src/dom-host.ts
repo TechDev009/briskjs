@@ -257,7 +257,16 @@ export function createDomHostConfig(
 
       if (isEventPropName(key)) {
         const { eventName, capture } = extractEventSpec(key);
-        const fn = typeof nextValue === "function" ? (nextValue as DomEventHandler) : undefined;
+        const fn =
+          typeof nextValue === "function"
+            ? (nextValue as DomEventHandler)
+            : nextValue === null || nextValue === undefined
+              ? undefined
+              : () => {
+                  throw new TypeError(
+                    `Expected \`${key}\` listener to be a function, instead got a value of \`${typeof nextValue}\` type.`,
+                  );
+                };
         eventBridge.setHandler(node, eventName, capture, fn);
         return;
       }
