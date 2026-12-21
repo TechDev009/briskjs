@@ -737,4 +737,74 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
 
     root.unmount();
   });
+
+  it("propagates capture and bubble phases in DOM order across nested roots", () => {
+    const log: string[] = [];
+    const outerContainer = document.createElement("div");
+    document.body.appendChild(outerContainer);
+
+    let innerContainer: HTMLDivElement | null = null;
+    const outerRoot = createRoot(outerContainer);
+    outerRoot.render(
+      createElement(
+        "div",
+        {
+          onClickCapture: () => log.push("outer parent capture"),
+          onClick: () => log.push("outer parent bubble"),
+        },
+        createElement("div", {
+          onClickCapture: () => log.push("outer capture"),
+          onClick: () => log.push("outer bubble"),
+          ref: (el: HTMLDivElement | null) => {
+            innerContainer = el;
+          },
+        }),
+      ),
+    );
+    flushSync();
+    expect(innerContainer).not.toBeNull();
+
+    const innerHost = innerContainer as unknown as HTMLDivElement;
+    let targetEl: HTMLButtonElement | null = null;
+    const innerRoot = createRoot(innerHost);
+    innerRoot.render(
+      createElement(
+        "div",
+        {
+          onClickCapture: () => log.push("inner parent capture"),
+          onClick: () => log.push("inner parent bubble"),
+        },
+        createElement(
+          "button",
+          {
+            onClickCapture: () => log.push("inner capture"),
+            onClick: () => log.push("inner bubble"),
+            ref: (el: HTMLButtonElement | null) => {
+              targetEl = el;
+            },
+          },
+          "go",
+        ),
+      ),
+    );
+    flushSync();
+    expect(targetEl).not.toBeNull();
+
+    (targetEl as unknown as HTMLButtonElement).dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    expect(log).toEqual([
+      "outer parent capture",
+      "outer capture",
+      "inner parent capture",
+      "inner capture",
+      "inner bubble",
+      "inner parent bubble",
+      "outer bubble",
+      "outer parent bubble",
+    ]);
+
+    innerRoot.unmount();
+    outerRoot.unmount();
+  });
 });
