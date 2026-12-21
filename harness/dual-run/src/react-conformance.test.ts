@@ -573,4 +573,96 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     expect(host.querySelector("style")?.textContent).toBe(".x{color:red}");
     root.unmount();
   });
+
+  it("syncs <select> value, defaultValue, multiple, and Symbol/function option values", () => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+
+    // defaultValue applied after children mount
+    root.render(
+      createElement(
+        "select",
+        { id: "s1", defaultValue: "giraffe" },
+        createElement("option", { value: "monkey" }, "Monkey"),
+        createElement("option", { value: "giraffe" }, "Giraffe"),
+      ),
+    );
+    expect((host.querySelector("#s1") as HTMLSelectElement).value).toBe("giraffe");
+
+    // Controlled multiple array value re-syncs when options change
+    root.render(
+      createElement(
+        "select",
+        { id: "s2", multiple: true, value: ["b", "c"], onChange: () => {} },
+        createElement("option", { value: "a" }, "A"),
+        createElement("option", { value: "b" }, "B"),
+        createElement("option", { value: "c" }, "C"),
+      ),
+    );
+    const s2 = host.querySelector("#s2") as HTMLSelectElement;
+    expect(Array.from(s2.selectedOptions).map((o) => o.value)).toEqual(["b", "c"]);
+
+    // Symbol/function values treated as missing on <select> and <option>
+    root.render(
+      createElement(
+        "select",
+        { id: "s3", value: Symbol("foobar"), onChange: () => {} },
+        createElement("option", { value: Symbol("foobar") }, "A Symbol!"),
+        createElement("option", { value: "monkey" }, "Monkey"),
+      ),
+    );
+    const s3 = host.querySelector("#s3") as HTMLSelectElement;
+    expect(s3.options[0]?.hasAttribute("value")).toBe(false);
+    expect(s3.value).not.toBe("Symbol(foobar)");
+
+    root.unmount();
+  });
+
+  it("emits selected on matching SSR <option> elements for single and multiple <select>", () => {
+    const single = renderToString(
+      createElement(
+        "select",
+        { defaultValue: "giraffe" },
+        createElement("option", { value: "monkey" }, "Monkey"),
+        createElement("option", { value: "giraffe" }, "Giraffe"),
+      ),
+    );
+    expect(single).toContain('<option value="giraffe" selected="">Giraffe</option>');
+    expect(single).not.toContain('value="monkey" selected=');
+    expect(single).not.toContain("defaultValue=");
+
+    const multi = renderToString(
+      createElement(
+        "select",
+        { multiple: true, value: ["a", "c"], onChange: () => {} },
+        createElement("option", { value: "a" }, "A"),
+        createElement("option", { value: "b" }, "B"),
+        createElement("option", { value: "c" }, "C"),
+      ),
+    );
+    expect(multi).toContain('<option value="a" selected="">A</option>');
+    expect(multi).not.toContain('value="b" selected=');
+    expect(multi).toContain('<option value="c" selected="">C</option>');
+  });
+
+  it("ignores null/undefined dangerouslySetInnerHTML on client and server", () => {
+    const html = renderToString(createElement("div", { dangerouslySetInnerHTML: undefined }, "ok"));
+    expect(html).toBe("<div>ok</div>");
+
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    root.render(createElement("div", { dangerouslySetInnerHTML: null }, "client-ok"));
+    expect(host.innerHTML).toBe("<div>client-ok</div>");
+    root.unmount();
+  });
+
+  it("throws the upstream error message when rendering portals on the server", () => {
+    const target = document.createElement("div");
+    expect(() => {
+      renderToString(createElement("div", null, createPortal(createElement("span", null), target)));
+    }).toThrow(
+      "Portals are not currently supported by the server renderer. " +
+        "Render them conditionally so that they only appear on the client render.",
+    );
+  });
 });
