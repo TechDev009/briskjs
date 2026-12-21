@@ -118,8 +118,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       const start = capture ? path.length - 1 : 0;
       const end = capture ? -1 : path.length;
       const step = capture ? -1 : 1;
+      let queued: Array<{ readonly node: Element; readonly fn: DomEventHandler }> | null = null;
       for (let i = start; i !== end; i += step) {
-        if (propagationStopped) return;
         const node = path[i];
         const fn = node !== undefined ? handlersByElement.get(node)?.get(key) : undefined;
         if (fn !== undefined && node !== undefined) {
@@ -127,12 +127,29 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
             const related = (nativeEvent as MouseEvent).relatedTarget;
             if (related instanceof Node && node.contains(related)) continue;
           }
+          if (queued === null) queued = [];
+          queued.push({ node, fn });
+        }
+      }
+      if (queued !== null) {
+        let hasError = false;
+        let firstError: unknown;
+        for (const entry of queued) {
+          if (patchedEvent.isPropagationStopped?.()) break;
           Object.defineProperty(nativeEvent, "currentTarget", {
-            value: node,
+            value: entry.node,
             configurable: true,
           });
-          fn(nativeEvent);
+          try {
+            entry.fn(nativeEvent);
+          } catch (err) {
+            if (!hasError) {
+              hasError = true;
+              firstError = err;
+            }
+          }
         }
+        if (hasError) throw firstError;
       }
     } finally {
       patchedEvent.stopPropagation = origStopPropagation;

@@ -614,15 +614,26 @@ function renderRootToString(
   options: ServerRenderOptions,
   staticMarkup: boolean,
 ): string {
-  return renderNodeToString(
-    element,
-    createSecuritySink(options.securityPolicy),
-    EMPTY_SERVER_CONTEXT,
-    options.identifierPrefix ? `${options.identifierPrefix}0` : "0",
-    null,
-    undefined,
-    staticMarkup,
-  );
+  try {
+    return renderNodeToString(
+      element,
+      createSecuritySink(options.securityPolicy),
+      EMPTY_SERVER_CONTEXT,
+      options.identifierPrefix ? `${options.identifierPrefix}0` : "0",
+      null,
+      undefined,
+      staticMarkup,
+    );
+  } catch (err) {
+    if (isThenable(err)) {
+      throw new Error(
+        "A component suspended while responding to synchronous input. " +
+          "This will cause the UI to be replaced with a loading indicator. " +
+          "To fix, updates that suspend should be wrapped with startTransition.",
+      );
+    }
+    throw err;
+  }
 }
 
 export function renderToString(element: unknown, options: ServerRenderOptions = {}): string {
