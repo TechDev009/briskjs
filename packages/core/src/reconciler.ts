@@ -219,6 +219,10 @@ export function createReconciler<THostNode, TTextNode>(
       }
       return;
     }
+    if (isLazyType(input)) {
+      flattenChildren(input._init(input._payload), out);
+      return;
+    }
     if (isVerifiedVNode(input)) {
       out.push(input);
       return;
