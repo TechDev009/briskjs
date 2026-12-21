@@ -207,6 +207,8 @@ interface TextCursor {
   prevWasText: boolean;
 }
 
+let activeSelectValue: unknown;
+
 function renderNodeToString(
   input: unknown,
   security: SecuritySink,
@@ -378,33 +380,60 @@ function renderVNodeToString(
         continue;
       }
 
+      if (rawKey === "selected" && tag === "option" && activeSelectValue !== undefined) {
+        continue;
+      }
+
       out += ` ${attrName}="${escapeHtml(String(val))}"`;
+    }
+
+    if (tag === "option" && activeSelectValue !== undefined) {
+      const rawChild = props["children"];
+      const optVal =
+        props["value"] !== undefined
+          ? String(props["value"])
+          : typeof rawChild === "string" || typeof rawChild === "number"
+            ? String(rawChild)
+            : "";
+      const isSelected = Array.isArray(activeSelectValue)
+        ? activeSelectValue.some((v) => String(v) === optVal)
+        : String(activeSelectValue) === optVal;
+      if (isSelected) out += ' selected=""';
     }
 
     if (innerHtmlOverride !== null) {
       return `${out}>${innerHtmlOverride}</${tag}>`;
     }
 
-    const children = props["children"];
-    if (children === null || children === undefined || typeof children === "boolean") {
-      if (VOID_ELEMENTS_RE.test(tag)) {
-        return `${out}/>`;
+    const prevSelectValue = activeSelectValue;
+    if (tag === "select") {
+      const selVal = props["value"] ?? props["defaultValue"];
+      if (selVal !== undefined) activeSelectValue = selVal;
+    }
+    try {
+      const children = props["children"];
+      if (children === null || children === undefined || typeof children === "boolean") {
+        if (VOID_ELEMENTS_RE.test(tag)) {
+          return `${out}/>`;
+        }
+        return `${out}></${tag}>`;
       }
-      return `${out}></${tag}>`;
-    }
-    if (typeof children === "string") {
-      return `${out}>${escapeHtml(children)}</${tag}>`;
-    }
-    if (typeof children === "number") {
-      return `${out}>${children}</${tag}>`;
-    }
-    if (isVerifiedVNode(children)) {
-      return `${out}>${renderVNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
-    }
-    if (Array.isArray(children)) {
+      if (typeof children === "string") {
+        return `${out}>${escapeHtml(children)}</${tag}>`;
+      }
+      if (typeof children === "number") {
+        return `${out}>${children}</${tag}>`;
+      }
+      if (isVerifiedVNode(children)) {
+        return `${out}>${renderVNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
+      }
+      if (Array.isArray(children)) {
+        return `${out}>${renderNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
+      }
       return `${out}>${renderNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
+    } finally {
+      activeSelectValue = prevSelectValue;
     }
-    return `${out}>${renderNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
   }
 
   if ((flags & VNodeFlag.Fragment) !== 0) {
@@ -569,6 +598,10 @@ function renderVNodeToString(
         staticMarkup,
       );
     }
+  }
+
+  if ((flags & VNodeFlag.Portal) !== 0) {
+    throw new Error("Portals are not currently supported by the server renderer.");
   }
 
   return "";

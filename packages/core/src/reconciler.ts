@@ -332,8 +332,9 @@ export function createReconciler<THostNode, TTextNode>(
       if (safeKey === null) continue;
 
       if (rawKey === "dangerouslySetInnerHTML") {
-        const htmlObj = nextValue as { readonly __html?: unknown } | undefined;
-        const rawHtml = typeof htmlObj?.__html === "string" ? htmlObj.__html : "";
+        if (nextValue === null || nextValue === undefined) continue;
+        const htmlObj = nextValue as { readonly __html?: unknown };
+        const rawHtml = typeof htmlObj.__html === "string" ? htmlObj.__html : "";
         if (tag === "style") {
           host.clearChildren?.(hostNode);
           host.insertBefore(hostNode, host.createText(rawHtml), null);
@@ -1066,8 +1067,11 @@ export function createReconciler<THostNode, TTextNode>(
           hydrationCursors.set(parentHost, hydrationCursors.get(el) ?? null);
           hydrationCursors.delete(el);
         }
-        if (tag.charCodeAt(0) === 115 && tag === "select" && appliedProps["value"] !== undefined) {
-          host.setProp(el, "value" as SafePropKey, undefined, appliedProps["value"]);
+        if (tag.charCodeAt(0) === 115 && tag === "select") {
+          const selVal = appliedProps["value"] ?? appliedProps["defaultValue"];
+          if (selVal !== undefined) {
+            host.setProp(el, "value" as SafePropKey, undefined, selVal);
+          }
         }
         let hoisted = false;
         if (adopted) {
