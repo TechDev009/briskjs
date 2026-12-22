@@ -14,10 +14,10 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
 | Prod Clone Check (`check:clones:prod`) | `32` files, `10,660` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **41/41** files, **358/358** tests passed (with the stock React baseline installed) |
-| Upstream React Conformance (`test:conformance`) | **501** pass, **270** fail across 28 upstream files (`100%` pass on 5 public-API files) |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `64,625 B` raw / `23,304 B` gzipped (budget: `23,552 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `70,062 B` raw / `25,311 B` gzipped (budget: `25,600 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `23,657 B` raw / `8,972 B` gzipped (budget: `12,288 B`) |
+| Upstream React Conformance (`test:conformance`) | **509** pass, **262** fail across 28 upstream files (`100%` pass on 5 public-API files) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `68,018 B` raw / `24,392 B` gzipped (budget: `24,576 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `77,596 B` raw / `27,810 B` gzipped (budget: `27,904 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `25,059 B` raw / `9,668 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -75,7 +75,7 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **501 pass / 270 fail / 0 skip / 2 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **509 pass / 262 fail / 0 skip / 2 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
 - **100% pass** on 5 files:
   - `ReactBrowserEventEmitter-test.js` (`10/0`)
   - `ReactDOMNativeEventHeuristic-test.js` (`8/0`)
@@ -88,7 +88,7 @@ Script: `scripts/conformance-upstream.mjs`
   - `ReactDOMHydrationDiff-test.js` (`36/3`)
   - `ReactDOMFizzSuppressHydrationWarning-test.js` (`11/1`)
   - `ReactDOMServerIntegrationSelect-test.js` (`57/14`)
-  - `ReactDOMServerIntegrationHooks-test.js` (`106/35`)
+  - `ReactDOMServerIntegrationHooks-test.js` (`113/28`)
   - `ReactDOMEventListener-test.js` (`20/4`)
   - `ReactServerRenderingHydration-test.js` (`18/6`)
   - `ReactDOMFizzSuspenseList-test.js` (`7/6`)

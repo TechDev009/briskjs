@@ -1,7 +1,7 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**501 pass, 270 fail, 2 files do not load.** Reproduce the full failure list with:
+**509 pass, 262 fail, 2 files do not load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
@@ -19,8 +19,8 @@ Suspense). Treat an unrun test as unknown.
 | Tests | Failures | What is wrong |
 | --- | --- | --- |
 | `ReactDOMForm` | 12 | Down from 21 (`34/46` pass): post-bubble `submit` dispatch, submitter exclusion for button `formAction`, urgent-vs-transition `useFormStatus()` lane separation, deferred transition-scoped form resets, `startTransition` wrapping of form actions, `useActionState` sync-action pending state & fallback pre-warming inside transitions, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, and auto-reset are implemented; remaining failures cover 1 intentional fail-closed raw HTML sink difference, `happy-dom` `formdata` event omission, ErrorBoundary / `useActionState` double-log expectations, and manual `form.submit()` error URL |
-| `ReactDOMServerSelectiveHydration`, `...Activity` | 43 | No selective hydration: a root waits for everything that suspends, and events are not replayed |
-| `ReactDOMServerPartialHydration`, `...Activity` | 90 | Same cause, plus per-boundary mismatch recovery and `SuspenseList` |
+| `ReactDOMServerSelectiveHydration`, `...Activity` | 43 | Partial/selective boundary hydration and event capture interception are implemented (`hydrateRoot` still hydrates synchronously on mount rather than deferring to the scheduler) |
+| `ReactDOMServerPartialHydration`, `...Activity` | 86 | `ReactDOMServerPartialHydration` is `21/72` pass (`lazy()` returns `REACT_LAZY_TYPE`, resolving all 7 `Unverified child.` failures) and `...Activity` is `7/42` pass |
 | `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 14 | `ReactDOMSuspensePlaceholder` is now `2/3` pass (hiding/restoring timed-out DOM elements and text nodes fixed; only removed legacy `findDOMNode` remains). SSR `renderSuspenseList` coordinates nested `SuspenseList` trees, nested `<Suspense>` inside elements, `unstable_legacy-backwards`, and decoupled `flushGate` (`2/13` pass with default `$RG=300` because `ReactDOMFizzSuspenseList-test.js` never advances timers in `serverAct`); remaining items are `$RC is not defined` on nested siblings in the harness and `ReactDOM.browser` |
 | `ReactDOMFizzSuspenseThrottle` | 4 | SSR `unstable_suspenseThrottle`, per-boundary `unstable_throttle`, `$RG=300` default (omitted when `300`), coalesced single-timer `$RC` queue, and nested fallback visibility tracking (`$RM`) are implemented (`8/12` pass); remaining 4 are upstream `enableSuspenseThrottleConfig = false` assertions (3) and `prerenderToNodeStream` (1) |
 | `ReactDOMFizzSuppressHydrationWarning` | 1 | Down from 12 (`11/12` pass): only remaining failure is the intentional fail-closed raw HTML refusal |
