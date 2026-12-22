@@ -1,4 +1,5 @@
 import {
+  ACTIVITY_HIDDEN_CONTEXT,
   type ActiveComponentContext,
   type ClassComponentCtor,
   type ComponentFn,
@@ -8,6 +9,7 @@ import {
   type SetStatePartial,
   SuspenseList,
   type VNode,
+  getHydrationWrapperMode,
   isContextConsumer,
   isContextProvider,
   isForwardRefType,
@@ -524,6 +526,9 @@ function renderElement(
   const tag = vnode.type as string;
   if (!isSafeTagName(tag)) throw new Error(`Invalid tag: ${tag}`);
   const props = vnode.props;
+  if (getHydrationWrapperMode(props) !== undefined) {
+    return renderChild(props["children"], pass, contextMap, treePath, cursor);
+  }
   const hoisted =
     pass.head !== null &&
     pass.noHoist === 0 &&
@@ -840,7 +845,12 @@ function renderComponent(
   if (isContextProvider(type)) {
     const nextMap = new Map(contextMap);
     nextMap.set(type._context._id, vnode.props["value"]);
-    return renderChild(vnode.props["children"], pass, nextMap, `${treePath}.p`, cursor);
+    const inner = renderChild(vnode.props["children"], pass, nextMap, `${treePath}.p`, cursor);
+    if (type._context._id === ACTIVITY_HIDDEN_CONTEXT._id && !pass.staticMarkup) {
+      if (cursor !== undefined) cursor.prevWasText = false;
+      return `<!--&-->${inner}<!--/&-->`;
+    }
+    return inner;
   }
   if (isContextConsumer(type)) {
     const context = type._consumerContext;

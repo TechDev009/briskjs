@@ -68,9 +68,12 @@ export interface HostConfig<THostNode, TTextNode = THostNode> {
   setUrlProp(node: THostNode, key: SafePropKey, safeUrl: SafeUrl): void;
   setTrustedHtml(node: THostNode, html: TrustedHtml): void;
   firstChild?(parent: THostNode): THostNode | TTextNode | null;
+  rawFirstChild?(parent: THostNode): THostNode | TTextNode | null;
   nextSibling?(node: THostNode | TTextNode): THostNode | TTextNode | null;
   /** The very next node, skipping nothing: where a component that updates itself inserts. */
   siblingAfter?(node: THostNode | TTextNode): THostNode | TTextNode | null;
   isMatchingElement?(node: THostNode | TTextNode, tag: string): node is THostNode;
   isTextNode?(node: THostNode | TTextNode): node is TTextNode;
+  /** Comment text if `node` is a comment node, otherwise `null` (for hydration boundary markers). */
+  commentData?(node: THostNode | TTextNode): string | null;
 }

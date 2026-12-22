@@ -313,8 +313,16 @@ export function createDomHostConfig(
       return ok;
     },
 
+    rawFirstChild(parent: Element): Element | Text | null {
+      return parent.firstChild as Element | Text | null;
+    },
+
     isTextNode(node: Element | Text): node is Text {
       return node.nodeType === 3;
+    },
+
+    commentData(node: Element | Text): string | null {
+      return node.nodeType === 8 ? node.nodeValue : null;
     },
 
     setProp(node: Element, key: SafePropKey, prevValue: unknown, nextValue: unknown): void {

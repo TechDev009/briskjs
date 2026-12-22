@@ -10,6 +10,9 @@ export interface DomEventBridge {
     handler: DomEventHandler | undefined,
   ): void;
   setFormSubmitHandler?(handler: ((form: Element, event: Event) => void) | undefined): void;
+  setPendingHydrationHandler?(
+    handler: ((target: Element, eventName: string) => void) | undefined,
+  ): void;
   registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary;
   isComposing(el: Element): boolean;
   dispose(): void;
@@ -139,6 +142,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   let keyHeld = false;
   let selectionListener: EventListener | null = null;
   let formSubmitHandler: ((form: Element, event: Event) => void) | undefined;
+  let pendingHydrationHandler: ((target: Element, eventName: string) => void) | undefined;
   let composingTarget: Element | null = null;
   let compositionAttached = false;
 
@@ -343,6 +347,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     }
 
     try {
+      if (pendingHydrationHandler !== undefined && capture) {
+        pendingHydrationHandler(targetEl, eventName);
+      }
       const path = buildDispatchPath(targetEl);
       const name = eventName === "textInput" ? "beforeinput" : eventName;
       const length = !capture && isTargetOnly(eventName) ? 1 : path.length;
@@ -542,6 +549,12 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     setFormSubmitHandler(handler: ((form: Element, event: Event) => void) | undefined): void {
       formSubmitHandler = handler;
       if (handler !== undefined) ensureDelegated("submit");
+    },
+
+    setPendingHydrationHandler(
+      handler: ((target: Element, eventName: string) => void) | undefined,
+    ): void {
+      pendingHydrationHandler = handler;
     },
 
     registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary {

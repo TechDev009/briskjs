@@ -64,6 +64,15 @@ function createInternalRoot(
     ...(options.onUncaughtError !== undefined ? { onUncaughtError: options.onUncaughtError } : {}),
     isContinuousUpdate: isContinuous,
     identifierPrefix: options.identifierPrefix,
+    ...(eventBridge.setPendingHydrationHandler !== undefined
+      ? {
+          setPendingHydrationHandler(
+            handler: ((target: unknown, eventName: string) => void) | undefined,
+          ): void {
+            eventBridge.setPendingHydrationHandler?.(handler);
+          },
+        }
+      : {}),
     createPortalBoundary(portalContainer: Element, reactParentHost: Element): EventBoundary {
       return eventBridge.registerPortal(portalContainer, reactParentHost);
     },

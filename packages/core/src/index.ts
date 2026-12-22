@@ -97,7 +97,9 @@ export {
 } from "./scheduler.ts";
 export {
   Activity,
+  ACTIVITY_HIDDEN_CONTEXT,
   type ActivityProps,
+  getHydrationWrapperMode,
   isThenable,
   lazy,
   STRICT_MODE_CONTEXT,
