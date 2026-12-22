@@ -367,7 +367,29 @@ export function useImperativeHandle<T>(
 let inTransition = false;
 let activeReverts: (() => void)[] | null = null;
 let activeTypes: string[] | null = null;
+let activeSubmit: {
+  readonly channel: FormStatusChannel;
+  readonly method: string;
+  readonly action: FormStatus["action"];
+  readonly event: unknown;
+} | null = null;
 const EMPTY_TYPES: readonly string[] = Object.freeze([]);
+
+export function runWithActiveSubmit<T>(
+  channel: FormStatusChannel,
+  method: string,
+  action: FormStatus["action"],
+  event: unknown,
+  fn: () => T,
+): T {
+  const prev = activeSubmit;
+  activeSubmit = { channel, method, action, event };
+  try {
+    return fn();
+  } finally {
+    activeSubmit = prev;
+  }
+}
 
 /**
  * React 19.2 `addTransitionType(type)`: annotates the currently active transition
@@ -388,12 +410,15 @@ function runTransition(scope: TransitionCallback): unknown {
   const prev = inTransition;
   const prevReverts = activeReverts;
   const prevTypes = activeTypes;
+  const submit = activeSubmit;
   const local: (() => void)[] = [];
   inTransition = true;
   activeReverts = local;
   activeTypes = null;
+  let published = false;
   const done = (): void => {
     for (const fn of local) fn();
+    if (published) submit?.channel.publish(IDLE_FORM_STATUS);
   };
   let result: unknown;
   try {
@@ -408,7 +433,23 @@ function runTransition(scope: TransitionCallback): unknown {
   inTransition = prev;
   activeReverts = prevReverts;
   activeTypes = prevTypes;
-  if (isHookThenable(result) && local.length > 0) result.then(done, done);
+  if (isHookThenable(result)) {
+    const prevented =
+      submit !== null &&
+      submit.event !== null &&
+      typeof submit.event === "object" &&
+      (submit.event as { readonly defaultPrevented?: boolean }).defaultPrevented === true;
+    if (prevented && submit !== null) {
+      published = true;
+      submit.channel.publish({
+        pending: true,
+        data: null,
+        method: submit.method,
+        action: submit.action,
+      });
+    }
+    if (local.length > 0 || published) result.then(done, done);
+  }
   return result;
 }
 

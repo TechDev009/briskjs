@@ -27,6 +27,7 @@ import {
   type ActiveComponentContext,
   type EffectRecord,
   FORM_STATUS_CONTEXT,
+  type FormStatus,
   type FormStatusChannel,
   type HookSlot,
   IDLE_FORM_STATUS,
@@ -35,6 +36,7 @@ import {
   isInTransition,
   resumeHooks,
   rootTreePath,
+  runWithActiveSubmit,
   runWithHookContext,
 } from "./hooks.ts";
 import { ERROR_BOUNDARY_SYMBOL, type ErrorBoundaryProps, type PortalVNode } from "./jsx-runtime.ts";
@@ -2626,6 +2628,18 @@ function wrapActionFn(
   };
 }
 
+function coerceFormAction(action: unknown): FormStatus["action"] {
+  if (
+    typeof action === "symbol" ||
+    typeof action === "boolean" ||
+    action === null ||
+    action === undefined
+  ) {
+    return null;
+  }
+  return action as FormStatus["action"];
+}
+
 function bindFormAction(
   tag: string,
   props: Readonly<Record<string, unknown>>,
@@ -2637,18 +2651,36 @@ function bindFormAction(
   ReadonlyMap<symbol, unknown>,
   FormStatusChannel | undefined,
 ] {
-  if (tag === "form" && typeof props["action"] === "function") {
+  if (
+    tag === "form" &&
+    (props["action"] !== undefined || typeof props["onSubmit"] === "function")
+  ) {
     const channel = existing ?? createFormStatusChannel();
     const nextMap = new Map(contextMap);
     nextMap.set(FORM_STATUS_CONTEXT._id, channel);
     const method = typeof props["method"] === "string" ? props["method"] : "get";
-    const wrapped = wrapActionFn(
-      props["action"] as (formData: FormData) => unknown,
-      method,
-      channel,
-      handle,
-    );
-    return [Object.assign({}, props, { action: wrapped }), nextMap, channel];
+    const coercedAction = coerceFormAction(props["action"]);
+    let patched: Record<string, unknown> | undefined;
+    if (typeof props["action"] === "function") {
+      patched = Object.assign({}, props, {
+        action: wrapActionFn(
+          props["action"] as (formData: FormData) => unknown,
+          method,
+          channel,
+          handle,
+        ),
+      });
+    }
+    const origOnSubmit = props["onSubmit"];
+    if (typeof origOnSubmit === "function") {
+      const target = patched ?? Object.assign({}, props);
+      target["onSubmit"] = (event: unknown): unknown =>
+        runWithActiveSubmit(channel, method, coercedAction, event, () =>
+          (origOnSubmit as (e: unknown) => unknown)(event),
+        );
+      patched = target;
+    }
+    return [patched ?? props, nextMap, channel];
   }
   if ((tag === "button" || tag === "input") && typeof props["formAction"] === "function") {
     const ctxChannel = contextMap.get(FORM_STATUS_CONTEXT._id) as FormStatusChannel | undefined;
