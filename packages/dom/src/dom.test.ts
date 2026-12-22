@@ -1022,7 +1022,7 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     flushSync();
     expect(badErrors.length).toBe(1);
     expect(String(badErrors[0])).toContain(
-      "Hydration failed because the server rendered HTML didn't match the client.",
+      "Hydration failed because the server rendered text didn't match the client.",
     );
     r2.unmount();
   });

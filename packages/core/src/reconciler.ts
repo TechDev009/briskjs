@@ -688,11 +688,15 @@ export function createReconciler<THostNode, TTextNode>(
       });
     }
 
-    function reportHydrationMismatch(): void {
+    function reportHydrationMismatch(isText = false): void {
       if (hydrationReported) return;
       hydrationReported = true;
       hydrationErrorHandler?.(
-        new Error("Hydration failed because the server rendered HTML didn't match the client."),
+        new Error(
+          isText
+            ? "Hydration failed because the server rendered text didn't match the client."
+            : "Hydration failed because the server rendered HTML didn't match the client.",
+        ),
       );
     }
 
@@ -1776,7 +1780,7 @@ export function createReconciler<THostNode, TTextNode>(
             if (!suppressHydration) host.setText(cur, item);
             return { kind: K_TEXT, key: null, text: item, hostNode: cur };
           }
-          if (item !== "") reportHydrationMismatch();
+          if (item !== "") reportHydrationMismatch(true);
           const textNode = host.createText(item);
           host.insertBefore(parentHost, textNode, (cur ?? anchor) as THostNode | null);
           return { kind: K_TEXT, key: null, text: item, hostNode: textNode };

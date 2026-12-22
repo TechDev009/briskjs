@@ -2,7 +2,13 @@ import { REACT_SUSPENSE_SYMBOL, VNodeFlag } from "@reactant/shared";
 import { type Context, createContext } from "./context.ts";
 import { getActiveTransitionTypes, useContext, useLayoutEffect, useRef } from "./hooks.ts";
 import { createElement } from "./jsx-runtime.ts";
-import { type AnyComponentFn, type ComponentFn, type VNode, createVNode } from "./vnode.ts";
+import {
+  type AnyComponentFn,
+  LAZY_SYMBOL,
+  type LazyComponent,
+  type VNode,
+  createVNode,
+} from "./vnode.ts";
 
 export interface SuspenseProps extends Record<string, unknown> {
   readonly fallback: unknown;
@@ -244,10 +250,10 @@ type LazyStatus =
 /**
  * React `lazy()` code-splitting wrapper integrated with Suspense.
  */
-export function lazy(loader: () => Promise<{ readonly default: AnyComponentFn }>): ComponentFn {
+export function lazy(loader: () => Promise<{ readonly default: AnyComponentFn }>): LazyComponent {
   let status: LazyStatus = { state: "uninitialized", loader };
 
-  return (props: Record<string, unknown>): VNode => {
+  const _init = (): unknown => {
     if (status.state === "uninitialized") {
       const promise = status.loader().then(
         (mod) => {
@@ -268,6 +274,8 @@ export function lazy(loader: () => Promise<{ readonly default: AnyComponentFn }>
     if (status.state === "rejected") {
       throw status.error;
     }
-    return createVNode(status.component, props);
+    return status.component;
   };
+
+  return { $$typeof: LAZY_SYMBOL, _payload: null, _init };
 }

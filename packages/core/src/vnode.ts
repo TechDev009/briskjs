@@ -62,7 +62,8 @@ export type VNodeType =
   | AnyComponentFn
   | ClassComponentCtor
   | AnyForwardRefComponent
-  | MemoComponent;
+  | MemoComponent
+  | LazyComponent;
 
 export type VNodeKey = string | number | null;
 
