@@ -35,11 +35,13 @@ import {
   cleanupHooks,
   createFormStatusChannel,
   isInTransition,
+  isRenderingTransition,
   resumeHooks,
   rootTreePath,
+  runTransition,
   runWithActiveSubmit,
   runWithHookContext,
-  startTransition,
+  setRenderingTransition,
 } from "./hooks.ts";
 import { ERROR_BOUNDARY_SYMBOL, type ErrorBoundaryProps, type PortalVNode } from "./jsx-runtime.ts";
 import {
@@ -184,6 +186,7 @@ interface MountedComponent<THostNode, TTextNode> {
   errorCaught: boolean;
   caughtError: unknown;
   readsContext?: boolean;
+  readsFormStatus?: boolean;
   provided?: ProvidedContext;
   /** The last render threw, so `props` are ahead of what is on screen. */
   stale?: boolean;
@@ -584,6 +587,18 @@ export function createReconciler<THostNode, TTextNode>(
     /** Boundaries showing a fallback for descendants that suspended while updating themselves. */
     const waitingOn = new Map<MountedSuspense<THostNode, TTextNode>, Set<DirtyNode>>();
     const transitionNodes = new WeakSet<object>();
+    const transitionSuspenses = new WeakMap<object, () => void>();
+    let transitionSuspensesCount = 0;
+    let pendingFormResets: (() => void)[] | null = null;
+
+    function queueFormReset(fn: () => void, forceDefer = false): void {
+      if (!forceDefer && transitionSuspensesCount === 0) {
+        fn();
+        return;
+      }
+      if (pendingFormResets === null) pendingFormResets = [fn];
+      else pendingFormResets.push(fn);
+    }
 
     function recordBoundaries(node: object): void {
       if (activeErrorBoundary !== null) errorBoundaryOf.set(node, activeErrorBoundary);
@@ -769,10 +784,14 @@ export function createReconciler<THostNode, TTextNode>(
         }
         const batch = Array.from(dirtyComponents);
         dirtyComponents.clear();
+        if (batch.length > 1) {
+          batch.sort((a, b) => Number(transitionNodes.has(a)) - Number(transitionNodes.has(b)));
+        }
         for (const node of batch) {
           if (!node.mounted) continue;
           const prevEB = activeErrorBoundary;
           const prevSuspense = activeSuspense;
+          const prevTrans = setRenderingTransition(transitionNodes.has(node));
           activeErrorBoundary = errorBoundaryOf.get(node) ?? null;
           activeSuspense = suspenseOf.get(node) ?? null;
           try {
@@ -787,21 +806,37 @@ export function createReconciler<THostNode, TTextNode>(
               node.child = renderComponentChild(node, null);
             }
             if (activeSuspense !== null) waitingOn.get(activeSuspense)?.delete(node);
+            const finish = transitionSuspenses.get(node);
+            if (finish !== undefined) {
+              transitionSuspenses.delete(node);
+              finish();
+            }
           } catch (err) {
             if (isThenable(err)) {
               suspendUpdate(node, err);
               continue;
             }
+            const finish = transitionSuspenses.get(node);
+            if (finish !== undefined) {
+              transitionSuspenses.delete(node);
+              finish();
+            }
             if (!bubbleErrorToBoundary(node, err)) {
               throw err;
             }
           } finally {
+            setRenderingTransition(prevTrans);
             activeErrorBoundary = prevEB;
             activeSuspense = prevSuspense;
           }
         }
         revealSettled();
         commitEffects();
+        if (transitionSuspensesCount === 0 && pendingFormResets !== null) {
+          const resets = pendingFormResets;
+          pendingFormResets = null;
+          for (const fn of resets) fn();
+        }
       }
     }
 
@@ -809,6 +844,12 @@ export function createReconciler<THostNode, TTextNode>(
     function suspendUpdate(node: DirtyNode, thrown: PromiseLike<unknown>): void {
       const lane = transitionNodes.has(node) ? "transition" : "default";
       if (node.kind !== K_SUSPENSE) node.dirty = true;
+      if (lane === "transition" && !transitionSuspenses.has(node)) {
+        transitionSuspensesCount += 1;
+        transitionSuspenses.set(node, () => {
+          transitionSuspensesCount -= 1;
+        });
+      }
       const wake = (): void => scheduleDirtyNode(node, lane);
       thrown.then(wake, wake);
       const boundary = suspenseOf.get(node);
@@ -901,6 +942,7 @@ export function createReconciler<THostNode, TTextNode>(
         idPrefix: hostHooks.identifierPrefix,
         readContext<T>(ctx: Context<T>): T {
           comp.readsContext = true;
+          if (ctx._id === FORM_STATUS_CONTEXT._id) comp.readsFormStatus = true;
           if (comp.contextMap.has(ctx._id)) {
             return comp.contextMap.get(ctx._id) as T;
           }
@@ -1065,16 +1107,31 @@ export function createReconciler<THostNode, TTextNode>(
       } catch (thrown) {
         // Hydration waits as a whole: a fallback here would discard the server's content.
         if (!isThenable(thrown) || hydrationCursors !== null) throw thrown;
+        const inTrans = isRenderingTransition();
+        if (inTrans && node.child !== null) {
+          // Keep committed DOM visible during a suspended transition; only evaluate
+          // the fallback tree (side-effect-free) so speculative renders still run.
+          // Do not attach a Suspense-level wakeable; the transition owner retries.
+          prewarmSuspenseTree(
+            node.props.fallback,
+            node.contextMap,
+            `${node.treePath}.sf`,
+            () => {},
+          );
+          throw thrown;
+        }
         listCoord?.setSuspended(node.id, true);
         attachWakeable(node.attachedPromises, thrown, () => {
           if (node.mounted) scheduleDirtyNode(node, "default");
         });
         showFallback(node, at);
-        prewarmSuspenseTree(node.props.children, node.contextMap, node.treePath, (promise) => {
-          attachWakeable(node.attachedPromises, promise, () => {
-            if (node.mounted) scheduleDirtyNode(node, "default");
+        if (!inTrans) {
+          prewarmSuspenseTree(node.props.children, node.contextMap, node.treePath, (promise) => {
+            attachWakeable(node.attachedPromises, promise, () => {
+              if (node.mounted) scheduleDirtyNode(node, "default");
+            });
           });
-        });
+        }
         return node.child;
       }
     }
@@ -1532,6 +1589,7 @@ export function createReconciler<THostNode, TTextNode>(
           vnode.props,
           contextMap,
           actionErrorHandler(),
+          queueFormReset,
         );
 
         if (boundary !== null) hostHooks.attachEventBoundary?.(el, boundary);
@@ -1898,6 +1956,7 @@ export function createReconciler<THostNode, TTextNode>(
             vnode.props,
             contextMap,
             actionErrorHandler(),
+            queueFormReset,
             prev.formChannel,
           );
           if (formChannel !== undefined) prev.formChannel = formChannel;
@@ -2067,7 +2126,12 @@ export function createReconciler<THostNode, TTextNode>(
             prev.ref === vnode.ref &&
             !prev.stale &&
             ((prev.props === vnode.props && !prev.dirty) ||
-              (isMemoType(prev.type) && prev.type.compare(prev.props, vnode.props)))
+              (isMemoType(prev.type) && prev.type.compare(prev.props, vnode.props)) ||
+              (isRenderingTransition() &&
+                prev.readsFormStatus === true &&
+                prevMap === contextMap &&
+                !prev.dirty &&
+                shallowEqualProps(prev.props, vnode.props)))
           ) {
             // Context can still reach consumers below a skipped component.
             if (prevMap !== contextMap) propagateContext(prev, contextMap, anchor);
@@ -2550,6 +2614,7 @@ export function createReconciler<THostNode, TTextNode>(
             hydrationPending = false;
             host.clearChildren?.(container);
           }
+          const prevTrans = setRenderingTransition(fromTransition || isInTransition());
           try {
             rootNode = patchSingleChild(
               container,
@@ -2571,6 +2636,8 @@ export function createReconciler<THostNode, TTextNode>(
               return;
             }
             reportUncaughtError(err, () => renderPass(next, false));
+          } finally {
+            setRenderingTransition(prevTrans);
           }
         };
         renderPass(element, false);
@@ -2658,6 +2725,20 @@ function isNil<T>(v: T | null | undefined): v is null | undefined {
   return v === null || v === undefined;
 }
 
+function shallowEqualProps(
+  a: Readonly<Record<string, unknown>>,
+  b: Readonly<Record<string, unknown>>,
+): boolean {
+  if (a === b) return true;
+  const aKeys = Object.keys(a);
+  if (aKeys.length !== Object.keys(b).length) return false;
+  for (let i = 0; i < aKeys.length; i += 1) {
+    const k = aKeys[i] as string;
+    if (!Object.hasOwn(b, k) || !Object.is(a[k], b[k])) return false;
+  }
+  return true;
+}
+
 const isHidden = (map: ReadonlyMap<symbol, unknown>): boolean =>
   map.get(ACTIVITY_HIDDEN_CONTEXT._id) === true;
 
@@ -2696,6 +2777,7 @@ function wrapActionFn(
   method: string,
   channel: FormStatusChannel,
   handle: (error: unknown) => boolean,
+  onTransitionIdle: (fn: () => void, forceDefer?: boolean) => void,
 ): (formData: FormData) => unknown {
   // As in React, an action's error goes to the nearest boundary, not to the submit event.
   const fail = (error: unknown): void => {
@@ -2708,17 +2790,20 @@ function wrapActionFn(
     };
     try {
       // Invoke the action synchronously inside a transition scope so sync form actions
-      // stay transitions, and publish pending status only if the action stays pending.
-      let result: unknown;
-      startTransition(() => {
-        result = origAction(formData);
-      });
+      // stay transitions, and publish pending status when the action is async or
+      // schedules a transition update that may suspend.
+      const { result, updated } = runTransition(() => origAction(formData));
       if (isThenable(result)) {
         channel.publish({ pending: true, data: formData, method, action: origAction });
         return result.then((val) => {
-          reset();
+          onTransitionIdle(reset);
           return val;
         }, fail);
+      }
+      if (updated) {
+        channel.publish({ pending: true, data: formData, method, action: origAction });
+        onTransitionIdle(reset, true);
+        return result;
       }
       reset();
       return result;
@@ -2741,11 +2826,28 @@ function coerceFormAction(action: unknown): FormStatus["action"] {
   return action as FormStatus["action"];
 }
 
+const formChannelMaps = new WeakMap<
+  FormStatusChannel,
+  { readonly base: ReadonlyMap<symbol, unknown>; readonly map: ReadonlyMap<symbol, unknown> }
+>();
+
+function getFormContextMap(
+  channel: FormStatusChannel,
+  base: ReadonlyMap<symbol, unknown>,
+): ReadonlyMap<symbol, unknown> {
+  const cached = formChannelMaps.get(channel);
+  if (cached !== undefined && cached.base === base) return cached.map;
+  const map = new Map(base).set(FORM_STATUS_CONTEXT._id, channel);
+  formChannelMaps.set(channel, { base, map });
+  return map;
+}
+
 function bindFormAction(
   tag: string,
   props: Readonly<Record<string, unknown>>,
   contextMap: ReadonlyMap<symbol, unknown>,
   handle: (error: unknown) => boolean,
+  onTransitionIdle: (fn: () => void, forceDefer?: boolean) => void,
   existing?: FormStatusChannel,
 ): readonly [
   Readonly<Record<string, unknown>>,
@@ -2757,8 +2859,7 @@ function bindFormAction(
     (props["action"] !== undefined || typeof props["onSubmit"] === "function")
   ) {
     const channel = existing ?? createFormStatusChannel();
-    const nextMap = new Map(contextMap);
-    nextMap.set(FORM_STATUS_CONTEXT._id, channel);
+    const nextMap = getFormContextMap(channel, contextMap);
     const method = typeof props["method"] === "string" ? props["method"] : "get";
     const coercedAction = coerceFormAction(props["action"]);
     let patched: Record<string, unknown> | undefined;
@@ -2769,6 +2870,7 @@ function bindFormAction(
           method,
           channel,
           handle,
+          onTransitionIdle,
         ),
       });
     }
@@ -2792,6 +2894,7 @@ function bindFormAction(
       method,
       channel,
       handle,
+      onTransitionIdle,
     );
     return [Object.assign({}, props, { formAction: wrapped }), contextMap, channel];
   }

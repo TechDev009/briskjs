@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 22.25 * 1024, // 22,584 B actual; modest headroom above 22.05 KB
+    maxGzipBytes: 22.75 * 1024, // 23,053 B actual; modest headroom for transition form lanes
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 25.5 * 1024, // 25,619 B actual; modest headroom above 25.02 KB
+    maxGzipBytes: 26.25 * 1024, // 26,507 B actual; modest headroom for transition form lanes
   },
   {
     label: "Server SSR (@reactant/dom/server)",

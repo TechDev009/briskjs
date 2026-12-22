@@ -124,6 +124,7 @@ function createStateSlot<TState, TAction>(
       const next = slot.reduce(slot.value, action);
       if (Object.is(slot.value, next)) return;
       slot.value = next;
+      if (inTransition) markTransitionUpdate();
       owner.scheduleUpdate(inTransition ? "transition" : "default");
     },
   };
@@ -408,6 +409,22 @@ export function getActiveTransitionTypes(): readonly string[] {
 
 let pendingTransitionSuspenses = 0;
 let deferredResets: (() => void)[] | null = null;
+let transitionUpdated = false;
+let renderingTransition = false;
+
+export function setRenderingTransition(value: boolean): boolean {
+  const prev = renderingTransition;
+  renderingTransition = value;
+  return prev;
+}
+
+export function isRenderingTransition(): boolean {
+  return renderingTransition;
+}
+
+function markTransitionUpdate(): void {
+  if (inTransition) transitionUpdated = true;
+}
 
 /** Runs `fn` now, or holds it until any suspended transition render commits. */
 export function deferReset(fn: () => void): void {
@@ -435,15 +452,20 @@ export function beginTransitionSuspense(): () => void {
   };
 }
 
-function runTransition(scope: TransitionCallback): unknown {
+export function runTransition(scope: TransitionCallback): {
+  readonly result: unknown;
+  readonly updated: boolean;
+} {
   const prev = inTransition;
   const prevReverts = activeReverts;
   const prevTypes = activeTypes;
+  const prevUpdated = transitionUpdated;
   const submit = activeSubmit;
   const local: (() => void)[] = [];
   inTransition = true;
   activeReverts = local;
   activeTypes = null;
+  transitionUpdated = false;
   let published = false;
   const done = (): void => {
     for (const fn of local) deferReset(fn);
@@ -456,12 +478,15 @@ function runTransition(scope: TransitionCallback): unknown {
     inTransition = prev;
     activeReverts = prevReverts;
     activeTypes = prevTypes;
+    transitionUpdated = prevUpdated;
     done();
     throw err;
   }
+  const updated = transitionUpdated;
   inTransition = prev;
   activeReverts = prevReverts;
   activeTypes = prevTypes;
+  transitionUpdated = prevUpdated || updated;
   if (isHookThenable(result)) {
     const prevented =
       submit !== null &&
@@ -481,7 +506,7 @@ function runTransition(scope: TransitionCallback): unknown {
   } else if (local.length > 0) {
     queueMicrotask(done);
   }
-  return result;
+  return { result, updated };
 }
 
 export function scheduleTransitionReset(fn: () => void): boolean {
@@ -517,7 +542,7 @@ export function useTransition(): readonly [boolean, (scope: TransitionCallback) 
       setIsPending(true);
       let result: unknown;
       try {
-        result = runTransition(scope);
+        result = runTransition(scope).result;
       } catch (err) {
         tracker.active -= 1;
         if (tracker.active === 0) setIsPending(false);
@@ -755,7 +780,11 @@ export const FORM_STATUS_CONTEXT: Context<FormStatusChannel> =
  */
 export function useFormStatus(): FormStatus {
   const channel = useContext(FORM_STATUS_CONTEXT);
-  return useSyncExternalStore(channel.subscribe, channel.getSnapshot, channel.getSnapshot);
+  const getSnapshot = useCallback(
+    () => (renderingTransition ? IDLE_FORM_STATUS : channel.getSnapshot()),
+    [channel],
+  );
+  return useSyncExternalStore(channel.subscribe, getSnapshot, channel.getSnapshot);
 }
 
 export function cleanupHooks(hooks: readonly HookSlot[]): void {
