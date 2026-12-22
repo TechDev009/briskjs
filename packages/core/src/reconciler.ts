@@ -38,6 +38,7 @@ import {
   rootTreePath,
   runWithActiveSubmit,
   runWithHookContext,
+  startTransition,
 } from "./hooks.ts";
 import { ERROR_BOUNDARY_SYMBOL, type ErrorBoundaryProps, type PortalVNode } from "./jsx-runtime.ts";
 import {
@@ -1447,12 +1448,19 @@ export function createReconciler<THostNode, TTextNode>(
           } else {
             reportHydrationMismatch();
             const savedCursors = hydrationCursors;
+            let insertBefore = cur ?? anchor;
+            if (cur !== null && host.isTextNode?.(cur)) {
+              const next = host.nextSibling?.(cur) ?? null;
+              savedCursors.set(parentHost, next);
+              host.removeNode(cur);
+              insertBefore = next ?? anchor;
+            }
             hydrationCursors = null;
             try {
               return mountNormalizedChild(
                 parentHost,
                 item,
-                cur ?? anchor,
+                insertBefore,
                 contextMap,
                 boundary,
                 treePath,
@@ -2634,9 +2642,12 @@ function wrapActionFn(
       channel.publish(IDLE_FORM_STATUS);
     };
     try {
-      // Invoke the action synchronously first, matching React 19 ordering,
-      // and publish pending status only if the action stays pending asynchronously.
-      const result = origAction(formData);
+      // Invoke the action synchronously inside a transition scope so sync form actions
+      // stay transitions, and publish pending status only if the action stays pending.
+      let result: unknown;
+      startTransition(() => {
+        result = origAction(formData);
+      });
       if (isThenable(result)) {
         channel.publish({ pending: true, data: formData, method, action: origAction });
         return result.then((val) => {
