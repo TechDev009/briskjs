@@ -616,6 +616,7 @@ function drainActions<TState, TPayload>(
   queue: ActionQueue<TState, TPayload>,
   done: (state: TState) => void,
   fail: (error: unknown) => void,
+  warnOutsideTransition: boolean,
 ): void {
   const stop = (error: unknown): void => {
     queue.pending.length = 0;
@@ -631,10 +632,18 @@ function drainActions<TState, TPayload>(
       return;
     }
     if (isHookThenable(result)) {
+      if (warnOutsideTransition) {
+        console.error(
+          "An async function with useActionState was called outside of a transition. " +
+            "This is likely not what you intended (for example, isPending will not update " +
+            "correctly). Either call the returned function inside startTransition, or pass it " +
+            "to an `action` or `formAction` prop.",
+        );
+      }
       result.then((next) => {
         queue.state = next as TState;
         queue.pending.shift();
-        drainActions(queue, done, fail);
+        drainActions(queue, done, fail, warnOutsideTransition);
       }, stop);
       return;
     }
@@ -691,6 +700,7 @@ export function useActionState<TState, TPayload = void>(
           if (commitInTransition) queueMicrotask(fail);
           else fail();
         },
+        !commitInTransition,
       );
     },
     [queue],

@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 22 * 1024, // 22,184 B actual; modest headroom above 21.66 KB
+    maxGzipBytes: 22.25 * 1024, // 22,584 B actual; modest headroom above 22.05 KB
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",

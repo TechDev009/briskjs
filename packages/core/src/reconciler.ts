@@ -1070,7 +1070,60 @@ export function createReconciler<THostNode, TTextNode>(
           if (node.mounted) scheduleDirtyNode(node, "default");
         });
         showFallback(node, at);
+        prewarmSuspenseTree(node.props.children, node.contextMap, node.treePath, (promise) => {
+          attachWakeable(node.attachedPromises, promise, () => {
+            if (node.mounted) scheduleDirtyNode(node, "default");
+          });
+        });
         return node.child;
+      }
+    }
+
+    function prewarmSuspenseTree(
+      input: unknown,
+      contextMap: ReadonlyMap<symbol, unknown>,
+      treePath: string,
+      onSuspend: (promise: PromiseLike<unknown>) => void,
+    ): void {
+      if (Array.isArray(input)) {
+        for (let i = 0; i < input.length; i += 1) {
+          prewarmSuspenseTree(input[i], contextMap, `${treePath}.${i}`, onSuspend);
+        }
+        return;
+      }
+      if (!isVerifiedVNode(input)) return;
+      const flags = input.flags ?? resolveFlags(input.type);
+      if ((flags & VNodeFlag.Element) !== 0 || (flags & VNodeFlag.Fragment) !== 0) {
+        prewarmSuspenseTree(input.props["children"], contextMap, treePath, onSuspend);
+        return;
+      }
+      if ((flags & VNodeFlag.FunctionComponent) === 0) return;
+      if (isContextProvider(input.type)) {
+        const nextMap = new Map(contextMap).set(input.type._context._id, input.props["value"]);
+        prewarmSuspenseTree(input.props["children"], nextMap, `${treePath}.p`, onSuspend);
+        return;
+      }
+      const noop = (): void => {};
+      const ctx: ActiveComponentContext = {
+        owner: { id: 0, scheduleUpdate: noop },
+        treePath,
+        hooks: [],
+        hookIndex: 0,
+        idCounter: 0,
+        isServer: false,
+        idPrefix: hostHooks.identifierPrefix,
+        readContext<T>(c: Context<T>): T {
+          return contextMap.has(c._id) ? (contextMap.get(c._id) as T) : c._defaultValue;
+        },
+        queueEffect: noop,
+      };
+      try {
+        const out = runWithHookContext(ctx, () =>
+          invokeFunctionType(input.type, input.props, input.ref),
+        );
+        prewarmSuspenseTree(out, contextMap, `${treePath}.0`, onSuspend);
+      } catch (err) {
+        if (isThenable(err)) onSuspend(err);
       }
     }
 
