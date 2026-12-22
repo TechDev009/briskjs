@@ -8,7 +8,9 @@ const NIFRA_ROOT = process.env["NIFRA_ROOT"] ?? resolve(ROOT, "../nifra");
 const WEB_REACT_SRC = join(NIFRA_ROOT, "packages/web-react/src");
 
 if (!existsSync(WEB_REACT_SRC)) {
-  console.error(`nifra web-react source not found at ${WEB_REACT_SRC}`);
+  console.error(
+    `nifra web-react source not found at ${WEB_REACT_SRC}. Set NIFRA_ROOT to your local nifra checkout.`,
+  );
   process.exit(1);
 }
 

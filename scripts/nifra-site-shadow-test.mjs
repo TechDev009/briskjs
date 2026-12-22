@@ -10,7 +10,9 @@ const SITE_ROOT = join(NIFRA_ROOT, "site");
 const ROUTES_DIR = join(SITE_ROOT, "routes");
 
 if (!existsSync(ROUTES_DIR)) {
-  console.error(`nifra site routes not found at ${ROUTES_DIR}`);
+  console.error(
+    `nifra site routes not found at ${ROUTES_DIR}. Set NIFRA_ROOT to your local nifra checkout.`,
+  );
   process.exit(1);
 }
 
