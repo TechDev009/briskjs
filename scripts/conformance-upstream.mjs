@@ -354,6 +354,68 @@ function makeJest() {
     return f;
   };
   const spies = [];
+  let fakeTimers = false;
+  let fakeNow = 0;
+  let nextTimerId = 1;
+  const timers = new Map();
+  const clearFake = (id) => timers.delete(id);
+  const runDue = (target) => {
+    while (true) {
+      let earliestId = null;
+      let earliestAt = Number.POSITIVE_INFINITY;
+      for (const [id, t] of timers) {
+        if (t.at <= target && t.at < earliestAt) {
+          earliestAt = t.at;
+          earliestId = id;
+        }
+      }
+      if (earliestId === null) break;
+      const t = timers.get(earliestId);
+      timers.delete(earliestId);
+      fakeNow = t.at;
+      t.fn();
+    }
+    fakeNow = target;
+  };
+  const timersApi = {
+    setTimeout(cb, delay = 0, ...args) {
+      if (!fakeTimers) return setTimeout(cb, delay, ...args);
+      const id = nextTimerId++;
+      timers.set(id, { at: fakeNow + Math.max(0, Number(delay) || 0), fn: () => cb(...args) });
+      return id;
+    },
+    clearTimeout(id) {
+      if (!fakeTimers) return clearTimeout(id);
+      clearFake(id);
+    },
+    useFakeTimers() {
+      fakeTimers = true;
+      fakeNow = 0;
+      timers.clear();
+    },
+    useRealTimers() {
+      fakeTimers = false;
+      timers.clear();
+    },
+    advanceTimersByTime(ms = 0) {
+      if (fakeTimers) runDue(fakeNow + Math.max(0, Number(ms) || 0));
+    },
+    runAllTimers() {
+      if (fakeTimers) runDue(Number.POSITIVE_INFINITY);
+    },
+    runOnlyPendingTimers() {
+      if (!fakeTimers) return;
+      const ids = [...timers.keys()];
+      for (const id of ids) {
+        const t = timers.get(id);
+        if (!t) continue;
+        timers.delete(id);
+        fakeNow = Math.max(fakeNow, t.at);
+        t.fn();
+      }
+    },
+    getTimerCount: () => (fakeTimers ? timers.size : 0),
+  };
   return {
     fn,
     spyOn(obj, key) {
@@ -377,18 +439,21 @@ function makeJest() {
       globalThis.__reactantIsolateGen = (globalThis.__reactantIsolateGen || 0) + 1;
       fn();
     },
-    useFakeTimers() {},
-    useRealTimers() {},
-    advanceTimersByTime() {},
-    runAllTimers() {},
-    runOnlyPendingTimers() {},
+    useFakeTimers: timersApi.useFakeTimers,
+    useRealTimers: timersApi.useRealTimers,
+    advanceTimersByTime: timersApi.advanceTimersByTime,
+    runAllTimers: timersApi.runAllTimers,
+    runOnlyPendingTimers: timersApi.runOnlyPendingTimers,
+    getTimerCount: timersApi.getTimerCount,
     clearAllMocks() {},
     restoreAllMocks() {
       // Newest first, so a spy on a spy unwinds to the real function.
       while (spies.length > 0) spies.pop().mockRestore();
     },
     resetAllMocks() {},
-    setTimeout() {},
+    setTimeout: timersApi.setTimeout,
+    clearTimeout: timersApi.clearTimeout,
+    _timers: timersApi,
   };
 }
 
@@ -642,10 +707,10 @@ async function runFile(filename) {
     ProgressEvent: win.ProgressEvent ?? win.Event,
     MutationObserver: win.MutationObserver,
     getComputedStyle: win.getComputedStyle.bind(win),
-    requestAnimationFrame: (cb) => setTimeout(cb, 16),
-    cancelAnimationFrame: (id) => clearTimeout(id),
-    setTimeout,
-    clearTimeout,
+    requestAnimationFrame: (cb) => sandbox.jest._timers.setTimeout(cb, 16),
+    cancelAnimationFrame: (id) => sandbox.jest._timers.clearTimeout(id),
+    setTimeout: (cb, d, ...a) => sandbox.jest._timers.setTimeout(cb, d, ...a),
+    clearTimeout: (id) => sandbox.jest._timers.clearTimeout(id),
     setImmediate: typeof setImmediate !== "undefined" ? setImmediate : (cb) => setTimeout(cb, 0),
     clearImmediate: typeof clearImmediate !== "undefined" ? clearImmediate : clearTimeout,
     queueMicrotask,
