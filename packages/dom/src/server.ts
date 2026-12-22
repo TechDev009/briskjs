@@ -864,7 +864,10 @@ function renderComponent(
   let output: unknown;
   // A `setState` during render re-runs the component, as it does on the client.
   for (let passes = 0; passes === 0 || updated; passes += 1) {
-    if (passes >= MAX_SERVER_RENDER_PASSES) throw new Error("Too many re-renders.");
+    if (passes >= MAX_SERVER_RENDER_PASSES)
+      throw new Error(
+        "Too many re-renders. React limits the number of renders to prevent an infinite loop.",
+      );
     updated = false;
     output = runWithHookContext(hooks, fn);
   }

@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 26.25 * 1024, // 26,507 B actual; modest headroom for transition form lanes
+    maxGzipBytes: 26.5 * 1024, // 26,993 B actual; modest headroom for error message parity
   },
   {
     label: "Server SSR (@reactant/dom/server)",

@@ -780,7 +780,9 @@ export function createReconciler<THostNode, TTextNode>(
             if (node.kind !== K_SUSPENSE) node.dirty = false;
           }
           dirtyComponents.clear();
-          throw new EngineInvariantError("Too many re-renders.");
+          throw new EngineInvariantError(
+            "Too many re-renders. React limits the number of renders to prevent an infinite loop.",
+          );
         }
         const batch = Array.from(dirtyComponents);
         dirtyComponents.clear();
