@@ -581,6 +581,9 @@ interface ActiveSuspenseList {
   readonly entries: SuspenseListEntry[];
 }
 
+const SUSPENSE_RENDER_TO_STRING_MSG =
+  'The server used "renderToString" which does not support Suspense. If you intended for this Suspense boundary to render the fallback content on the server consider throwing an Error somewhere within the Suspense boundary. If you intended to have the server wait for the suspended component please switch to "renderToPipeableStream" which supports Suspense on the server';
+
 function readThrottle(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
@@ -651,6 +654,9 @@ function renderSuspense(
         ...(throttle !== undefined ? { throttle } : {}),
       });
       return `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
+    }
+    if (suspended && !pass.staticMarkup) {
+      return `<!--$!--><template data-msg="${escapeHtml(SUSPENSE_RENDER_TO_STRING_MSG)}"></template>${fallback}<!--/$-->`;
     }
     return pass.staticMarkup ? fallback : `<!--$!--><template></template>${fallback}<!--/$-->`;
   }

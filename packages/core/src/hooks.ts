@@ -406,6 +406,35 @@ export function getActiveTransitionTypes(): readonly string[] {
   return activeTypes ?? EMPTY_TYPES;
 }
 
+let pendingTransitionSuspenses = 0;
+let deferredResets: (() => void)[] | null = null;
+
+/** Runs `fn` now, or holds it until any suspended transition render commits. */
+export function deferReset(fn: () => void): void {
+  if (pendingTransitionSuspenses > 0) {
+    if (deferredResets === null) deferredResets = [fn];
+    else deferredResets.push(fn);
+    return;
+  }
+  fn();
+}
+
+/** Holds transition-scoped form resets until a suspended transition render commits. */
+export function beginTransitionSuspense(): () => void {
+  pendingTransitionSuspenses += 1;
+  let finished = false;
+  return () => {
+    if (finished) return;
+    finished = true;
+    pendingTransitionSuspenses -= 1;
+    if (pendingTransitionSuspenses === 0 && deferredResets !== null) {
+      const batch = deferredResets;
+      deferredResets = null;
+      for (const fn of batch) fn();
+    }
+  };
+}
+
 function runTransition(scope: TransitionCallback): unknown {
   const prev = inTransition;
   const prevReverts = activeReverts;
@@ -417,7 +446,7 @@ function runTransition(scope: TransitionCallback): unknown {
   activeTypes = null;
   let published = false;
   const done = (): void => {
-    for (const fn of local) fn();
+    for (const fn of local) deferReset(fn);
     if (published) submit?.channel.publish(IDLE_FORM_STATUS);
   };
   let result: unknown;

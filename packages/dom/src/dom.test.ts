@@ -869,7 +869,8 @@ describe("@reactant/dom Phase 1 browser integration", () => {
         createElement(SuspendNow, null),
       ),
     );
-    expect(html).toBe("<!--$!--><template></template><span>loading</span><!--/$-->");
+    expect(html).toContain("<!--$!--><template data-msg=");
+    expect(html).toContain("<span>loading</span><!--/$-->");
   });
 
   it("handles spread and security-gated html slots in createDomCompiledBlockFactory", async () => {

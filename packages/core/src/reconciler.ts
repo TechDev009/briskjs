@@ -31,6 +31,7 @@ import {
   type FormStatusChannel,
   type HookSlot,
   IDLE_FORM_STATUS,
+  beginTransitionSuspense,
   cleanupHooks,
   createFormStatusChannel,
   isInTransition,
@@ -2490,25 +2491,36 @@ export function createReconciler<THostNode, TTextNode>(
 
     return {
       render(element: unknown): void {
-        // An update before hydration finished replaces the server HTML, as in React.
-        if (hydrationPending) {
-          hydrationPending = false;
-          host.clearChildren?.(container);
-        }
-        try {
-          rootNode = patchSingleChild(
-            container,
-            rootNode,
-            element,
-            null,
-            EMPTY_CONTEXT_MAP,
-            null,
-            rootPath,
-          );
-          commitEffects();
-        } catch (err) {
-          reportUncaughtError(err, () => this.render(element));
-        }
+        const renderPass = (next: unknown, fromTransition: boolean): void => {
+          // An update before hydration finished replaces the server HTML, as in React.
+          if (hydrationPending) {
+            hydrationPending = false;
+            host.clearChildren?.(container);
+          }
+          try {
+            rootNode = patchSingleChild(
+              container,
+              rootNode,
+              next,
+              null,
+              EMPTY_CONTEXT_MAP,
+              null,
+              rootPath,
+            );
+            commitEffects();
+          } catch (err) {
+            if (isThenable(err) && (fromTransition || isInTransition())) {
+              const finishSuspense = beginTransitionSuspense();
+              attachWakeable(rootPromises, err, () => {
+                renderPass(next, true);
+                finishSuspense();
+              });
+              return;
+            }
+            reportUncaughtError(err, () => renderPass(next, false));
+          }
+        };
+        renderPass(element, false);
       },
 
       hydrate(element: unknown, onRecoverableError?: (error: unknown) => void): void {

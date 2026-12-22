@@ -125,6 +125,36 @@ export function createRoot(container: Element, options: CreateRootOptions = {}):
   return createInternalRoot(container, options).domRoot;
 }
 
+function reportServerSuspenseAborts(
+  container: Element | Document,
+  onRecoverableError: (error: unknown, info?: unknown) => void,
+): boolean {
+  const templates = container.querySelectorAll("template[data-msg]");
+  let reported = false;
+  for (let i = 0; i < templates.length; i += 1) {
+    const tpl = templates[i];
+    const prev = tpl?.previousSibling;
+    if (
+      tpl &&
+      prev !== null &&
+      prev !== undefined &&
+      prev.nodeType === 8 &&
+      prev.nodeValue === "$!"
+    ) {
+      const msg = tpl.getAttribute("data-msg") ?? "";
+      if (msg !== "") {
+        reported = true;
+        onRecoverableError(
+          new Error(
+            `Switched to client rendering because the server rendering aborted due to:\n\n${msg}`,
+          ),
+        );
+      }
+    }
+  }
+  return reported;
+}
+
 /**
  * Hydrates an SSR-rendered container into a live interactive `@reactant/dom` root.
  * Adopts existing SSR DOM nodes in place when markup matches, enforces security policies,
@@ -136,7 +166,10 @@ export function hydrateRoot(
   options: CreateRootOptions = {},
 ): DomRoot {
   const { root, domRoot } = createInternalRoot(container, options);
-  root.hydrate(initialChildren, options.onRecoverableError);
+  const onRecoverableError = options.onRecoverableError;
+  const reportedAbort =
+    onRecoverableError !== undefined && reportServerSuspenseAborts(container, onRecoverableError);
+  root.hydrate(initialChildren, reportedAbort ? undefined : onRecoverableError);
   return domRoot;
 }
 

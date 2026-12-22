@@ -1,4 +1,4 @@
-import type { HostConfig } from "@reactant/core";
+import { type HostConfig, deferReset } from "@reactant/core";
 import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@reactant/security";
 import {
   DOM_PROPERTY_ATTRIBUTES,
@@ -178,7 +178,7 @@ export function createDomHostConfig(
     const res = actionFn(formData);
     const resetForm = (): void => {
       if (typeof (form as HTMLFormElement).reset === "function") {
-        (form as HTMLFormElement).reset();
+        deferReset(() => (form as HTMLFormElement).reset());
       }
     };
     if (

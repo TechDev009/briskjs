@@ -46,6 +46,7 @@ export {
   isInTransition,
   rootTreePath,
   runWithHookContext,
+  deferReset,
   scheduleTransitionReset,
   setDebugValueSink,
   type SetStateAction,
