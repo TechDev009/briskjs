@@ -1,7 +1,7 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**487 pass, 284 fail, 2 files do not load.** Reproduce the full failure list with:
+**489 pass, 282 fail, 2 files do not load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
@@ -22,7 +22,7 @@ Suspense). Treat an unrun test as unknown.
 | `ReactDOMServerSelectiveHydration`, `...Activity` | 43 | No selective hydration: a root waits for everything that suspends, and events are not replayed |
 | `ReactDOMServerPartialHydration`, `...Activity` | 90 | Same cause, plus per-boundary mismatch recovery and `SuspenseList` |
 | `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 11 | SSR `renderSuspenseList` with decoupled `flushGate` is implemented (`7/13` pass, including `together` and default abort reason); remaining 6 are nested `SuspenseList` coordination, legacy backwards order, and `backwards` mount-order reveal timing, plus `ReactDOM.browser` and sibling pre-warming |
-| `ReactDOMFizzSuspenseThrottle` | 11 | SSR `unstable_suspenseThrottle`, per-boundary `unstable_throttle`, `$RG` (omitted when `300`), and `$RC(b,s,g)` are implemented (`1/12` pass after cross-realm `RegExp` fix); remaining failures include upstream `enableSuspenseThrottleConfig = false` assertions, `prerenderToNodeStream`, and `jest.getTimerCount` |
+| `ReactDOMFizzSuspenseThrottle` | 9 | SSR `unstable_suspenseThrottle`, per-boundary `unstable_throttle`, `$RG` (omitted when `300`), and `$RC(b,s,g)` are implemented (`3/12` pass with sandboxed fake timers enabled by default for `ReactDOMServerIntegrationEnvironment` and inline script timer forwarding); remaining failures are batching matching sibling throttles, zero-throttle timer count (`0` vs `2`), nested default/visibility throttle timing, upstream `enableSuspenseThrottleConfig = false` assertions, and `prerenderToNodeStream` |
 | `ReactDOMFizzSuppressHydrationWarning` | 1 | Down from 12 (`11/12` pass): only remaining failure is the intentional fail-closed raw HTML refusal |
 | `ReactDOMTestSelectors` | 37 | `react-dom/unstable_testing` is not implemented |
 

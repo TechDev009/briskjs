@@ -14,7 +14,7 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
 | Prod Clone Check (`check:clones:prod`) | `32` files, `10,660` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **41/41** files, **358/358** tests passed (with the stock React baseline installed) |
-| Upstream React Conformance (`test:conformance`) | **487** pass, **284** fail across 28 upstream files (`100%` pass on 5 public-API files) |
+| Upstream React Conformance (`test:conformance`) | **489** pass, **282** fail across 28 upstream files (`100%` pass on 5 public-API files) |
 | Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `60,496 B` raw / `21,863 B` gzipped (budget: `22,016 B`) |
 | Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `70,062 B` raw / `25,311 B` gzipped (budget: `25,600 B`) |
 | Bundle: Server SSR (`@reactant/dom/server`) | `23,657 B` raw / `8,972 B` gzipped (budget: `12,288 B`) |
@@ -75,7 +75,7 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **487 pass / 284 fail / 0 skip / 2 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **489 pass / 282 fail / 0 skip / 2 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
 - **100% pass** on 5 files:
   - `ReactBrowserEventEmitter-test.js` (`10/0`)
   - `ReactDOMNativeEventHeuristic-test.js` (`8/0`)

@@ -22,8 +22,19 @@ const scriptContexts = new WeakMap();
 function runScript(document, code) {
   let context = scriptContexts.get(document);
   if (context === undefined) {
-    context = vm.createContext({ document, setTimeout, requestAnimationFrame: (cb) => cb() });
-    context.window = context;
+    const view = document.defaultView;
+    const ctxObj = {
+      document,
+      setTimeout: (cb, ms, ...args) => (view?.setTimeout ?? setTimeout)(cb, ms, ...args),
+      clearTimeout: (id) => (view?.clearTimeout ?? clearTimeout)(id),
+      requestAnimationFrame: (cb) =>
+        view?.requestAnimationFrame ? view.requestAnimationFrame(cb) : cb(),
+      get performance() {
+        return view?.performance ?? performance;
+      },
+    };
+    ctxObj.window = ctxObj;
+    context = vm.createContext(ctxObj);
     scriptContexts.set(document, context);
   }
   vm.runInContext(code, context);

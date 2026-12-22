@@ -319,7 +319,7 @@ function makeExpect() {
   return exp;
 }
 
-function makeJest() {
+function makeJest(defaultFakeTimers = false) {
   const fn = (initialImpl) => {
     let impl = initialImpl;
     const f = function (...args) {
@@ -354,7 +354,7 @@ function makeJest() {
     return f;
   };
   const spies = [];
-  let fakeTimers = false;
+  let fakeTimers = defaultFakeTimers;
   let fakeNow = 0;
   let nextTimerId = 1;
   const timers = new Map();
@@ -655,7 +655,7 @@ async function runFile(filename) {
     beforeAll,
     afterAll,
     expect: makeExpect(),
-    jest: makeJest(),
+    jest: makeJest(raw.includes("ReactDOMServerIntegrationEnvironment")),
     gate,
     React: reactCjs,
     __DEV__: true,
