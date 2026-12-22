@@ -6,6 +6,8 @@ import {
   ERROR_BOUNDARY_SYMBOL,
   type ErrorBoundaryProps,
   type SetStatePartial,
+  Suspense,
+  SuspenseList,
   type VNode,
   isContextConsumer,
   isContextProvider,
@@ -186,6 +188,7 @@ interface PendingSuspenseBoundary {
   readonly treePath: string;
   readonly attempts: number;
   readonly throttle?: number;
+  readonly resolvedHtml?: string;
 }
 
 const MAX_SUSPEND_RETRIES = 1000;
@@ -600,6 +603,206 @@ function renderSuspense(
   }
 }
 
+function flattenSuspenseListChildren(node: unknown, out: unknown[]): void {
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i += 1) {
+      flattenSuspenseListChildren(node[i], out);
+    }
+    return;
+  }
+  if (
+    isVerifiedVNode(node) &&
+    (node.flags & VNodeFlag.Fragment) !== 0 &&
+    node.type !== ERROR_BOUNDARY_SYMBOL
+  ) {
+    flattenSuspenseListChildren(node.props["children"], out);
+    return;
+  }
+  if (node !== null && node !== undefined && typeof node !== "boolean") {
+    out.push(node);
+  }
+}
+
+interface SuspenseListSlot {
+  readonly child: unknown;
+  readonly isSuspense: boolean;
+  html: string;
+  thrown: unknown;
+  suspended: boolean;
+  hasError: boolean;
+  showFallback: boolean;
+  output: string;
+}
+
+function renderSuspenseList(
+  vnode: VNode,
+  pass: RenderPass,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  treePath: string,
+  cursor?: TextCursor,
+): string {
+  const children = vnode.props["children"];
+  if (pass.collector === null) {
+    return renderChild(children, pass, contextMap, `${treePath}.sl`, cursor);
+  }
+  if (cursor !== undefined) cursor.prevWasText = false;
+  const rawOrder = vnode.props["revealOrder"];
+  const revealOrder =
+    rawOrder === "backwards" || rawOrder === "together" || rawOrder === "independent"
+      ? rawOrder
+      : "forwards";
+  const items: unknown[] = [];
+  flattenSuspenseListChildren(children, items);
+  const len = items.length;
+  if (len === 0) return "";
+
+  const slots: SuspenseListSlot[] = items.map((child) => ({
+    child,
+    isSuspense:
+      isVerifiedVNode(child) &&
+      ((child.flags & VNodeFlag.Suspense) !== 0 || child.type === Suspense),
+    html: "",
+    thrown: undefined,
+    suspended: false,
+    hasError: false,
+    showFallback: false,
+    output: "",
+  }));
+
+  const order: number[] = [];
+  for (let i = 0; i < len; i += 1) order.push(i);
+
+  for (let k = 0; k < len; k += 1) {
+    const i = order[k] as number;
+    const slot = slots[i] as SuspenseListSlot;
+    if (!slot.isSuspense) {
+      slot.html = renderChild(slot.child, pass, contextMap, `${treePath}.sl${i}`);
+      continue;
+    }
+    const sv = slot.child as VNode;
+    try {
+      slot.html = attempt(pass, () =>
+        renderChild(sv.props["children"], pass, contextMap, `${treePath}.sl${i}.s`),
+      );
+    } catch (thrown) {
+      if (isThenable(thrown)) {
+        slot.suspended = true;
+        slot.thrown = thrown;
+      } else {
+        slot.hasError = true;
+        pass.collector.onError?.(thrown);
+      }
+    }
+  }
+
+  const gateOrder: number[] = revealOrder === "backwards" ? [...order].reverse() : order;
+
+  let seenSuspended = false;
+  for (let k = 0; k < len; k += 1) {
+    const i = gateOrder[k] as number;
+    const slot = slots[i] as SuspenseListSlot;
+    if (!slot.isSuspense) continue;
+    if (slot.suspended) {
+      seenSuspended = true;
+      slot.showFallback = true;
+    } else if (slot.hasError) {
+      slot.showFallback = true;
+    } else if (revealOrder === "together") {
+      slot.showFallback = true;
+    } else if (revealOrder !== "independent" && seenSuspended) {
+      slot.showFallback = true;
+    }
+  }
+
+  const allSuspendedPromises: PromiseLike<unknown>[] = [];
+  if (revealOrder === "together") {
+    for (let k = 0; k < len; k += 1) {
+      const slot = slots[gateOrder[k] as number] as SuspenseListSlot;
+      if (slot.suspended) allSuspendedPromises.push(slot.thrown as PromiseLike<unknown>);
+    }
+  }
+  const gateByIndex = new Map<number, PromiseLike<unknown>>();
+  const priorSuspendedPromises: PromiseLike<unknown>[] = [];
+  for (let k = 0; k < len; k += 1) {
+    const i = gateOrder[k] as number;
+    const slot = slots[i] as SuspenseListSlot;
+    if (!slot.isSuspense || !slot.showFallback || slot.hasError) continue;
+    if (slot.suspended) {
+      const ownPromise = slot.thrown as PromiseLike<unknown>;
+      const gatePromise =
+        revealOrder === "together"
+          ? Promise.all(allSuspendedPromises)
+          : revealOrder !== "independent" && priorSuspendedPromises.length > 0
+            ? Promise.all([...priorSuspendedPromises, ownPromise])
+            : ownPromise;
+      gateByIndex.set(i, gatePromise);
+      priorSuspendedPromises.push(ownPromise);
+    } else {
+      const gatePromise =
+        revealOrder === "together"
+          ? allSuspendedPromises.length > 0
+            ? Promise.all(allSuspendedPromises)
+            : Promise.resolve()
+          : priorSuspendedPromises.length > 0
+            ? Promise.all([...priorSuspendedPromises])
+            : Promise.resolve();
+      gateByIndex.set(i, gatePromise);
+    }
+  }
+
+  for (let k = 0; k < len; k += 1) {
+    const i = order[k] as number;
+    const slot = slots[i] as SuspenseListSlot;
+    if (!slot.isSuspense) {
+      slot.output = slot.html;
+      continue;
+    }
+    const sv = slot.child as VNode;
+    if (!slot.showFallback) {
+      slot.output = `<!--$-->${slot.html}<!--/$-->`;
+      continue;
+    }
+    const fallback = renderChild(sv.props["fallback"], pass, contextMap, `${treePath}.sl${i}.sf`);
+    if (slot.suspended) {
+      const id = pass.collector.nextId++;
+      const rawThrottle = sv.props["unstable_throttle"];
+      const throttle =
+        typeof rawThrottle === "number" && Number.isFinite(rawThrottle) && rawThrottle >= 0
+          ? rawThrottle
+          : undefined;
+      pass.collector.pending.push({
+        id,
+        promise: gateByIndex.get(i) ?? (slot.thrown as PromiseLike<unknown>),
+        children: sv.props["children"],
+        contextMap,
+        treePath: `${treePath}.sl${i}.s`,
+        attempts: 0,
+        ...(throttle !== undefined ? { throttle } : {}),
+      });
+      slot.output = `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
+    } else if (slot.hasError) {
+      slot.output = `<!--$!--><template></template>${fallback}<!--/$-->`;
+    } else {
+      const id = pass.collector.nextId++;
+      pass.collector.pending.push({
+        id,
+        promise: gateByIndex.get(i) ?? Promise.resolve(),
+        children: sv.props["children"],
+        contextMap,
+        treePath: `${treePath}.sl${i}.s`,
+        attempts: 0,
+        resolvedHtml: slot.html,
+      });
+      slot.output = `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
+    }
+  }
+
+  if (cursor !== undefined) cursor.prevWasText = false;
+  let out = "";
+  for (let i = 0; i < len; i += 1) out += (slots[i] as SuspenseListSlot).output;
+  return out;
+}
+
 const MAX_SERVER_RENDER_PASSES = 50;
 
 function renderComponent(
@@ -731,6 +934,9 @@ function renderVNodeToString(
     return renderClass(vnode, pass, contextMap, treePath, cursor);
   }
   if ((flags & VNodeFlag.FunctionComponent) !== 0) {
+    if (vnode.type === SuspenseList) {
+      return renderSuspenseList(vnode, pass, contextMap, treePath, cursor);
+    }
     return renderComponent(vnode, vnode.type, pass, contextMap, treePath, cursor);
   }
   if ((flags & VNodeFlag.Portal) !== 0) {
@@ -874,15 +1080,19 @@ export function renderToReadableStream(
             onError: collector.onError,
           };
           try {
-            const resolvedHtml = renderChild(
-              boundary.children,
-              createPass(security, nestedCollector, false, null),
-              boundary.contextMap,
-              boundary.treePath,
-            );
+            const resolvedHtml =
+              boundary.resolvedHtml ??
+              renderChild(
+                boundary.children,
+                createPass(security, nestedCollector, false, null),
+                boundary.contextMap,
+                boundary.treePath,
+              );
             collector.nextId = nestedCollector.nextId;
             const throttlePrefix =
-              throttle !== undefined && !emittedThrottle ? `$RG=${throttle};` : "";
+              throttle !== undefined && throttle !== 300 && !emittedThrottle
+                ? `$RG=${throttle};`
+                : "";
             if (throttlePrefix !== "") emittedThrottle = true;
             const throttleArg = boundary.throttle !== undefined ? `,${boundary.throttle}` : "";
             const chunk = `<div hidden id="S:${boundary.id}">${resolvedHtml}</div><script${nonceAttr}>${throttlePrefix}$RC("B:${boundary.id}","S:${boundary.id}"${throttleArg})</script>`;
@@ -1003,7 +1213,9 @@ export function renderToPipeableStream(
       return destination;
     },
     abort(reason?: unknown): void {
-      abortController.abort(reason);
+      abortController.abort(
+        reason ?? new Error("The render was aborted by the server without a reason."),
+      );
     },
   };
 }

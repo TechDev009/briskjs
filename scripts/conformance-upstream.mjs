@@ -109,8 +109,8 @@ function makeExpect() {
     if (Array.isArray(a)) {
       return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
     }
-    const ka = Object.keys(a);
-    const kb = Object.keys(b);
+    const ka = Object.keys(a).filter((k) => a[k] !== undefined);
+    const kb = Object.keys(b).filter((k) => b[k] !== undefined);
     return (
       ka.length === kb.length &&
       ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]))
@@ -189,8 +189,8 @@ function makeExpect() {
         );
       },
       toMatch(re) {
-        const ok =
-          re instanceof RegExp ? re.test(String(actual)) : String(actual).includes(String(re));
+        const isRe = Object.prototype.toString.call(re) === "[object RegExp]";
+        const ok = isRe ? re.test(String(actual)) : String(actual).includes(String(re));
         assert(ok, `Expected ${fmt(actual)}${neg ? " not" : ""} toMatch ${String(re)}`);
       },
       toThrow(expected) {

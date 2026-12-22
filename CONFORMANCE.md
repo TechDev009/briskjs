@@ -1,7 +1,7 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**474 pass, 297 fail, 2 files do not load.** Reproduce the full failure list with:
+**484 pass, 287 fail, 2 files do not load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
@@ -21,9 +21,9 @@ Suspense). Treat an unrun test as unknown.
 | `ReactDOMForm` | 21 | Post-bubble `submit` dispatch (`preventDefault` blocks action), submitter exclusion for button `formAction`, async action-before-pending order, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, auto-reset, and managed-form `requestFormReset` validation are implemented; 11 real remaining failures cover transition-scoped `form.reset()`, `useActionState` sync pending state, and wrapping form actions in `startTransition` (plus 2 fail-closed security differences and 8 harness/`happy-dom`/ErrorBoundary quirks) |
 | `ReactDOMServerSelectiveHydration`, `...Activity` | 43 | No selective hydration: a root waits for everything that suspends, and events are not replayed |
 | `ReactDOMServerPartialHydration`, `...Activity` | 90 | Same cause, plus per-boundary mismatch recovery and `SuspenseList` |
-| `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 18 | `SuspenseList` / `unstable_SuspenseList` are exported from `@reactant/compat` (eliminating `got undefined` errors), but SSR `renderSuspenseList` fallback/reveal ordering is not implemented (`0/13`), plus `ReactDOM.browser` and sibling pre-warming |
-| `ReactDOMFizzSuspenseThrottle` | 12 | SSR `unstable_suspenseThrottle`, per-boundary `unstable_throttle`, `$RG`, and `$RC(b,s,g)` are implemented; upstream tests gate on `enableSuspenseThrottleConfig = false` in the harness (so they assert `$RG` is absent), plus `prerenderToNodeStream` / `jest.getTimerCount` harness limits |
-| `ReactDOMFizzSuppressHydrationWarning` | 5 | Down from 12 (`7/12` pass): exact React 19 mismatch message emitted once per `hydrate()` and `suppressHydrationWarning` skips text overwrite; remaining 5 are 1 fail-closed raw HTML refusal, 3 `getVisibleChildren` props-shape mismatches, and 1 text-to-element mismatch |
+| `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 12 | SSR `renderSuspenseList` is implemented (`6/13` pass, default abort reason matched); remaining 7 are nested `SuspenseList` coordination, legacy backwards order, and `together` sibling flush timing, plus `ReactDOM.browser` and sibling pre-warming |
+| `ReactDOMFizzSuspenseThrottle` | 11 | SSR `unstable_suspenseThrottle`, per-boundary `unstable_throttle`, `$RG` (omitted when `300`), and `$RC(b,s,g)` are implemented (`1/12` pass after cross-realm `RegExp` fix); remaining failures include upstream `enableSuspenseThrottleConfig = false` assertions, `prerenderToNodeStream`, and `jest.getTimerCount` |
+| `ReactDOMFizzSuppressHydrationWarning` | 2 | Down from 12 (`10/12` pass): remaining 2 are 1 fail-closed raw HTML refusal and 1 text-to-element mismatch |
 | `ReactDOMTestSelectors` | 37 | `react-dom/unstable_testing` is not implemented |
 
 ## Intentional differences
