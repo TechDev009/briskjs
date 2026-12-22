@@ -1,7 +1,7 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**485 pass, 286 fail, 2 files do not load.** Reproduce the full failure list with:
+**486 pass, 285 fail, 2 files do not load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
@@ -18,7 +18,7 @@ Suspense). Treat an unrun test as unknown.
 
 | Tests | Failures | What is wrong |
 | --- | --- | --- |
-| `ReactDOMForm` | 21 | Post-bubble `submit` dispatch (`preventDefault` blocks action), submitter exclusion for button `formAction`, `startTransition` wrapping of form actions, async action-before-pending order, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, auto-reset, and managed-form `requestFormReset` validation are implemented; 11 real remaining failures cover transition-scoped `form.reset()`, `useActionState` sync pending state, and transition-timing interleaving (plus 2 fail-closed security differences and 8 harness/`happy-dom`/ErrorBoundary quirks) |
+| `ReactDOMForm` | 20 | Down from 21 (`26/46` pass): post-bubble `submit` dispatch, submitter exclusion for button `formAction`, `startTransition` wrapping of form actions, transition-scoped `scheduleTransitionReset` for `requestFormReset`, `useActionState` sync-action pending state inside transitions, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, and auto-reset are implemented; remaining failures cover concurrent transition-lane pending interleaving, multi-form/external-input resets, 2 fail-closed security differences, and ErrorBoundary dev double-log / `happy-dom` quirks |
 | `ReactDOMServerSelectiveHydration`, `...Activity` | 43 | No selective hydration: a root waits for everything that suspends, and events are not replayed |
 | `ReactDOMServerPartialHydration`, `...Activity` | 90 | Same cause, plus per-boundary mismatch recovery and `SuspenseList` |
 | `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 12 | SSR `renderSuspenseList` is implemented (`6/13` pass, default abort reason matched); remaining 7 are nested `SuspenseList` coordination, legacy backwards order, and `together` sibling flush timing, plus `ReactDOM.browser` and sibling pre-warming |

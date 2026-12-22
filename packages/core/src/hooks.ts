@@ -449,8 +449,16 @@ function runTransition(scope: TransitionCallback): unknown {
       });
     }
     if (local.length > 0 || published) result.then(done, done);
+  } else if (local.length > 0) {
+    queueMicrotask(done);
   }
   return result;
+}
+
+export function scheduleTransitionReset(fn: () => void): boolean {
+  if (activeReverts === null) return false;
+  activeReverts.push(fn);
+  return true;
 }
 
 export function startTransition(scope: TransitionCallback): void {
@@ -634,16 +642,25 @@ export function useActionState<TState, TPayload = void>(
       }
       // Anything already queued is being drained and will reach this entry.
       if (queue.pending.push([queue.action, payload]) > 1) return;
+      const commitInTransition = inTransition;
       setIsPending(true);
       drainActions(
         queue,
         (next) => {
-          setState(() => next);
-          setIsPending(false);
+          const finish = (): void => {
+            setState(() => next);
+            setIsPending(false);
+          };
+          if (commitInTransition) queueMicrotask(finish);
+          else finish();
         },
         (error) => {
-          setIsPending(false);
-          setThrown({ value: error });
+          const fail = (): void => {
+            setIsPending(false);
+            setThrown({ value: error });
+          };
+          if (commitInTransition) queueMicrotask(fail);
+          else fail();
         },
       );
     },

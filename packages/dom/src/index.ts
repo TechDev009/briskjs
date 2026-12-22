@@ -54,6 +54,7 @@ export {
 
 export const version: string = "19.0.0";
 
+import { scheduleTransitionReset } from "@reactant/core";
 import { isManagedForm } from "./dom-host.ts";
 
 /** React 19 `requestFormReset(form)` imperatively resets a React-managed form element. */
@@ -63,7 +64,9 @@ export function requestFormReset(form: HTMLFormElement): void {
       "Invalid form element. requestFormReset must be passed a form that was rendered by React.",
     );
   }
-  form.reset();
+  if (!scheduleTransitionReset(() => form.reset())) {
+    form.reset();
+  }
 }
 
 /** Compat helper: `@reactant` already batches updates automatically. */
