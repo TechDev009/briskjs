@@ -14,8 +14,8 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
 | Prod Clone Check (`check:clones:prod`) | `32` files, `10,660` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **41/41** files, **358/358** tests passed (with the stock React baseline installed) |
-| Upstream React Conformance (`test:conformance`) | **489** pass, **282** fail across 28 upstream files (`100%` pass on 5 public-API files) |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `60,496 B` raw / `21,863 B` gzipped (budget: `22,016 B`) |
+| Upstream React Conformance (`test:conformance`) | **499** pass, **272** fail across 28 upstream files (`100%` pass on 5 public-API files) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `63,522 B` raw / `23,053 B` gzipped (budget: `23,296 B`) |
 | Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `70,062 B` raw / `25,311 B` gzipped (budget: `25,600 B`) |
 | Bundle: Server SSR (`@reactant/dom/server`) | `23,657 B` raw / `8,972 B` gzipped (budget: `12,288 B`) |
 
@@ -75,7 +75,7 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **489 pass / 282 fail / 0 skip / 2 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **499 pass / 272 fail / 0 skip / 2 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
 - **100% pass** on 5 files:
   - `ReactBrowserEventEmitter-test.js` (`10/0`)
   - `ReactDOMNativeEventHeuristic-test.js` (`8/0`)
@@ -92,8 +92,8 @@ Script: `scripts/conformance-upstream.mjs`
   - `ReactDOMEventListener-test.js` (`20/4`)
   - `ReactServerRenderingHydration-test.js` (`18/6`)
   - `ReactDOMFizzSuspenseList-test.js` (`7/6`)
-  - `ReactDOMForm-test.js` (`26/20`)
-- The 284 failures include real gaps in public behaviour (selective and partial hydration, remaining `ReactDOMForm` concurrent transition-lane / multi-form reset semantics, nested `SuspenseList` coordination, `react-dom/unstable_testing`) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
+  - `ReactDOMForm-test.js` (`33/13`)
+- The 272 failures include real gaps in public behaviour (selective and partial hydration, remaining `ReactDOMForm` `useActionState` / ErrorBoundary edge cases, nested `SuspenseList` coordination, `react-dom/unstable_testing`) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
 
 ## Real-World Compatibility Fixes Found by Public OSS & Conformance Testing
 

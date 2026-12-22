@@ -1,7 +1,7 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**489 pass, 282 fail, 2 files do not load.** Reproduce the full failure list with:
+**499 pass, 272 fail, 2 files do not load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
@@ -18,7 +18,7 @@ Suspense). Treat an unrun test as unknown.
 
 | Tests | Failures | What is wrong |
 | --- | --- | --- |
-| `ReactDOMForm` | 20 | Down from 21 (`26/46` pass): post-bubble `submit` dispatch, submitter exclusion for button `formAction`, `startTransition` wrapping of form actions, transition-scoped `scheduleTransitionReset` for `requestFormReset`, `useActionState` sync-action pending state inside transitions, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, and auto-reset are implemented; remaining failures cover concurrent transition-lane pending interleaving, multi-form/external-input resets, 2 fail-closed security differences, and ErrorBoundary dev double-log / `happy-dom` quirks |
+| `ReactDOMForm` | 13 | Down from 21 (`33/46` pass): post-bubble `submit` dispatch, submitter exclusion for button `formAction`, urgent-vs-transition `useFormStatus()` lane separation, deferred transition-scoped form resets, `startTransition` wrapping of form actions, `useActionState` sync-action pending state inside transitions, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, and auto-reset are implemented; remaining failures cover 1 intentional fail-closed raw HTML sink difference, `happy-dom` `formdata` event omission, ErrorBoundary / `useActionState` double-log / pre-warm expectations, and manual `form.submit()` error URL |
 | `ReactDOMServerSelectiveHydration`, `...Activity` | 43 | No selective hydration: a root waits for everything that suspends, and events are not replayed |
 | `ReactDOMServerPartialHydration`, `...Activity` | 90 | Same cause, plus per-boundary mismatch recovery and `SuspenseList` |
 | `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 16 | SSR `renderSuspenseList` now coordinates nested `SuspenseList` trees, nested `<Suspense>` inside elements, `unstable_legacy-backwards`, and decoupled `flushGate` (`2/13` pass with default `$RG=300` because `ReactDOMFizzSuspenseList-test.js` never advances timers in `serverAct`; all nested and legacy-backwards `assertLog` order mismatches are resolved); remaining items are `$RC is not defined` on nested siblings, `ReactDOM.browser`, and sibling pre-warming |
