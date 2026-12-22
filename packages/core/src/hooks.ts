@@ -714,7 +714,7 @@ export function useActionState<TState, TPayload = void>(
             setState(() => next);
             setIsPending(false);
           };
-          if (commitInTransition) queueMicrotask(finish);
+          if (commitInTransition) queueMicrotask(() => startTransition(finish));
           else finish();
         },
         (error) => {
@@ -722,7 +722,7 @@ export function useActionState<TState, TPayload = void>(
             setIsPending(false);
             setThrown({ value: error });
           };
-          if (commitInTransition) queueMicrotask(fail);
+          if (commitInTransition) queueMicrotask(() => startTransition(fail));
           else fail();
         },
         !commitInTransition,

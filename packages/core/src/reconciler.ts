@@ -137,7 +137,7 @@ interface MountedSuspense<THostNode, TTextNode> {
   parentHost: THostNode;
   child: MountedNode<THostNode, TTextNode> | null;
   fallbackNode: MountedNode<THostNode, TTextNode> | null;
-  hiddenDisplays: Map<THostNode, unknown> | null;
+  hiddenDisplays: Map<THostNode | TTextNode, unknown> | null;
   suspended: boolean;
   mounted: boolean;
   attachedPromises: WeakSet<PromiseLike<unknown>>;
@@ -853,7 +853,16 @@ export function createReconciler<THostNode, TTextNode>(
       const wake = (): void => scheduleDirtyNode(node, lane);
       thrown.then(wake, wake);
       const boundary = suspenseOf.get(node);
-      if (lane === "transition" || boundary === undefined || !boundary.mounted) return;
+      if (boundary === undefined || !boundary.mounted) return;
+      if (lane === "transition") {
+        prewarmSuspenseTree(
+          boundary.props.fallback,
+          boundary.contextMap,
+          `${boundary.treePath}.sf`,
+          () => {},
+        );
+        return;
+      }
       let nodes = waitingOn.get(boundary);
       if (nodes === undefined) {
         nodes = new Set();
@@ -861,6 +870,49 @@ export function createReconciler<THostNode, TTextNode>(
       }
       nodes.add(node);
       showFallback(boundary, positionAfter(boundary, null));
+      if (node.kind === K_COMPONENT && boundary.child === node) {
+        // Re-run with the component's own hooks so state updates (e.g. Count: 1) are preserved.
+        const ctx: ActiveComponentContext = {
+          owner: { id: 0, scheduleUpdate: () => {} },
+          treePath: node.treePath,
+          hooks: node.hooks,
+          hookIndex: 0,
+          idCounter: 0,
+          isServer: false,
+          idPrefix: hostHooks.identifierPrefix,
+          readContext<T>(c: Context<T>): T {
+            return node.contextMap.has(c._id) ? (node.contextMap.get(c._id) as T) : c._defaultValue;
+          },
+          queueEffect: () => {},
+        };
+        try {
+          const out = runWithHookContext(ctx, () =>
+            invokeFunctionType(node.type, node.props, node.ref),
+          );
+          prewarmSuspenseTree(out, node.contextMap, `${node.treePath}.0`, (promise) => {
+            attachWakeable(boundary.attachedPromises, promise, () => {
+              if (boundary.mounted) scheduleDirtyNode(boundary, "default");
+            });
+          });
+        } catch (err) {
+          if (isThenable(err)) {
+            attachWakeable(boundary.attachedPromises, err, () => {
+              if (boundary.mounted) scheduleDirtyNode(boundary, "default");
+            });
+          }
+        }
+      } else {
+        prewarmSuspenseTree(
+          boundary.props.children,
+          boundary.contextMap,
+          boundary.treePath,
+          (promise) => {
+            attachWakeable(boundary.attachedPromises, promise, () => {
+              if (boundary.mounted) scheduleDirtyNode(boundary, "default");
+            });
+          },
+        );
+      }
     }
 
     function revealSettled(): void {
@@ -1013,9 +1065,27 @@ export function createReconciler<THostNode, TTextNode>(
       }
     }
 
+    function markSubtreeStale(mounted: MountedNode<THostNode, TTextNode>): void {
+      if (mounted.kind === K_COMPONENT) {
+        mounted.stale = true;
+        if (mounted.child !== null) markSubtreeStale(mounted.child);
+      } else if (mounted.kind === K_FRAGMENT || mounted.kind === K_ELEMENT) {
+        for (const child of mounted.children) {
+          if (child !== undefined) markSubtreeStale(child);
+        }
+      } else if (
+        mounted.kind !== K_TEXT &&
+        mounted.kind !== K_COMPILED &&
+        mounted.kind !== K_PORTAL &&
+        mounted.child !== null
+      ) {
+        markSubtreeStale(mounted.child);
+      }
+    }
+
     function hideSuspendedElements(
       mounted: MountedNode<THostNode, TTextNode>,
-      saved: Map<THostNode, unknown>,
+      saved: Map<THostNode | TTextNode, unknown>,
     ): void {
       if (mounted.kind === K_ELEMENT) {
         if (!saved.has(mounted.hostNode)) {
@@ -1025,12 +1095,18 @@ export function createReconciler<THostNode, TTextNode>(
         }
         return;
       }
+      if (mounted.kind === K_TEXT) {
+        if (!saved.has(mounted.hostNode)) {
+          saved.set(mounted.hostNode, mounted);
+          host.setText(mounted.hostNode, "");
+        }
+        return;
+      }
       if (mounted.kind === K_FRAGMENT) {
         for (const child of mounted.children) {
           if (child !== undefined) hideSuspendedElements(child, saved);
         }
       } else if (
-        mounted.kind !== K_TEXT &&
         mounted.kind !== K_COMPILED &&
         mounted.kind !== K_PORTAL &&
         mounted.child !== null
@@ -1041,13 +1117,22 @@ export function createReconciler<THostNode, TTextNode>(
 
     function restoreSuspendedElements(node: MountedSuspense<THostNode, TTextNode>): void {
       if (node.hiddenDisplays !== null) {
-        for (const [hostNode, prevDisplay] of node.hiddenDisplays) {
-          host.setProp(
-            hostNode,
-            "style" as SafePropKey,
-            { display: "none" },
-            prevDisplay !== undefined ? { display: prevDisplay } : undefined,
-          );
+        for (const [hostNode, savedVal] of node.hiddenDisplays) {
+          if (
+            savedVal !== null &&
+            typeof savedVal === "object" &&
+            (savedVal as MountedNode<THostNode, TTextNode>).kind === K_TEXT
+          ) {
+            const textNode = savedVal as MountedText<TTextNode>;
+            host.setText(textNode.hostNode, textNode.text);
+          } else {
+            host.setProp(
+              hostNode as THostNode,
+              "style" as SafePropKey,
+              { display: "none" },
+              savedVal !== undefined ? { display: savedVal } : undefined,
+            );
+          }
         }
         node.hiddenDisplays = null;
       }
@@ -1121,6 +1206,7 @@ export function createReconciler<THostNode, TTextNode>(
           throw thrown;
         }
         listCoord?.setSuspended(node.id, true);
+        if (node.child !== null) markSubtreeStale(node.child);
         attachWakeable(node.attachedPromises, thrown, () => {
           if (node.mounted) scheduleDirtyNode(node, "default");
         });
