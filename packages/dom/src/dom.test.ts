@@ -665,12 +665,12 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     const box = container.querySelector("#hover-box") as HTMLDivElement;
     const child = container.querySelector("#hover-child") as HTMLSpanElement;
     // Moving from child into box should be ignored
-    box.dispatchEvent(new MouseEvent("mouseenter", { relatedTarget: child, bubbles: false }));
+    // As in React, enter comes from `mouseover`; the native `mouseenter` alone does nothing.
+    box.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+    box.dispatchEvent(new MouseEvent("mouseover", { relatedTarget: child, bubbles: true }));
     expect(enterCount).toBe(0);
     // Moving from outside into box should fire
-    box.dispatchEvent(
-      new MouseEvent("mouseenter", { relatedTarget: document.body, bubbles: false }),
-    );
+    box.dispatchEvent(new MouseEvent("mouseover", { relatedTarget: document.body, bubbles: true }));
     expect(enterCount).toBe(1);
 
     root.unmount();

@@ -627,18 +627,25 @@ function hydrateStrict(host, el) {
         );
       });
       const trig = host.querySelector("#tt-trig");
+      // As a browser would: React hears over and out, never a lone native enter or leave.
+      const mouse = { bubbles: true, pointerType: "mouse" };
       flushSync(() => {
-        trig?.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true, pointerType: "mouse" }));
-        trig?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
+        trig?.dispatchEvent(new PointerEvent("pointerover", mouse));
+        trig?.dispatchEvent(new PointerEvent("pointermove", mouse));
         trig?.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
       });
       await wait(30);
       const tip = document.querySelector("#tt-body");
       const openOk = tip !== null && !host.contains(tip) && tip.textContent?.includes("Helpful hint");
       flushSync(() => {
-        trig?.dispatchEvent(new PointerEvent("pointerleave", { bubbles: true, pointerType: "mouse" }));
+        trig?.dispatchEvent(new PointerEvent("pointerout", { ...mouse, relatedTarget: document.body }));
+        // Radix listens for this one natively, to start its grace area.
+        trig?.dispatchEvent(new PointerEvent("pointerleave", { ...mouse, bubbles: false }));
         trig?.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
       });
+      // The hoverable content keeps it open until the pointer moves away from the grace area.
+      await wait(30);
+      document.body.dispatchEvent(new PointerEvent("pointermove", { ...mouse, clientX: 900, clientY: 700 }));
       await wait(30);
       const closedOk = document.querySelector("#tt-body") === null;
       flushSync(() => root.unmount());
@@ -658,13 +665,13 @@ function hydrateStrict(host, el) {
       });
       const trig = host.querySelector("#hc-trig");
       flushSync(() => {
-        trig?.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true, pointerType: "mouse" }));
+        trig?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
       });
       await wait(30);
       const card = document.querySelector("#hc-body");
       const openOk = card !== null && !host.contains(card) && card.textContent?.includes("Drop-in React runtime");
       flushSync(() => {
-        trig?.dispatchEvent(new PointerEvent("pointerleave", { bubbles: true, pointerType: "mouse" }));
+        trig?.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body }));
       });
       await wait(30);
       const closedOk = document.querySelector("#hc-body") === null;

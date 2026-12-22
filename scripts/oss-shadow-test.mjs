@@ -426,6 +426,8 @@ export async function interactiveAll(document) {
 }
 `;
 
+let loads = 0;
+
 async function bundleAndLoad(useEngine) {
   const res = await build({
     stdin: { contents: ENTRY_CODE, resolveDir: ROOT, loader: "tsx" },
@@ -443,7 +445,11 @@ async function bundleAndLoad(useEngine) {
     write: false,
     plugins: [makePlugin(useEngine)],
   });
-  const tmpFile = join(tmpdir(), `oss-shadow-${useEngine ? "engine" : "react"}-${process.pid}.mjs`);
+  loads += 1;
+  const tmpFile = join(
+    tmpdir(),
+    `oss-shadow-${useEngine ? "engine" : "react"}-${process.pid}-${loads}.mjs`,
+  );
   writeFileSync(tmpFile, res.outputFiles[0].text, "utf8");
   try {
     return await import(pathToFileURL(tmpFile).href);
@@ -483,13 +489,22 @@ for (const key of [
   "requestAnimationFrame",
   "cancelAnimationFrame",
   "getComputedStyle",
+  "NodeFilter",
+  "FocusEvent",
+  "EventTarget",
 ]) {
-  if (key in win && !(key in globalThis)) {
-    globalThis[key] = win[key];
+  // Node has its own `Event` and friends, which happy-dom's `dispatchEvent` refuses.
+  if (key in win && key !== "navigator") {
+    const value = key === "getComputedStyle" ? win[key].bind(win) : win[key];
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   }
 }
 
-const runtimeResults = engineMod.runtimeAll(win.document);
+// Loaded again now the globals exist: Radix decides at import whether it has a DOM.
+const reactDom = await bundleAndLoad(false);
+const engineDom = await bundleAndLoad(true);
+
+const runtimeResults = engineDom.runtimeAll(win.document);
 
 const rows = [];
 let failures = 0;
@@ -536,10 +551,10 @@ console.log("\n=== Public OSS Shadow Test (Excalidraw + Cal + shadcn/ui v4) on @
 console.table(rows);
 console.log(`${rows.length - failures}/${rows.length} SSR/hydration suites passed.`);
 
-const interactive = await engineMod.interactiveAll(win.document);
+const interactive = await engineDom.interactiveAll(win.document);
 const iFail = interactive.filter((r) => r.Status !== "PASS").length;
 console.log("\n=== Interactive OSS Flows (Cal + shadcn/ui v4) on React 19.3.1 ===");
-console.table(await reactMod.interactiveAll(win.document));
+console.table(await reactDom.interactiveAll(win.document));
 console.log("\n=== Interactive OSS Flows (Cal + shadcn/ui v4) on @reactant ===");
 console.table(interactive);
 console.log(`${interactive.length - iFail}/${interactive.length} interactive flows passed.`);

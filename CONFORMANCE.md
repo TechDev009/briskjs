@@ -1,50 +1,54 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**250 pass, 195 fail, 9 files do not load.** Reproduce the full failure list with:
+**429 pass, 342 fail, 2 files do not load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
 ```
 
-A failure here is one of three things: the harness cannot run the test, the behaviour differs
-on purpose, or the engine is missing something.
+The groups below are by file and dominant error message. Most failures have not been read one
+by one, so a "missing or differs" group can also contain harness problems.
 
-## Harness limits (not engine behaviour) - 139 failures
+An earlier version of this file called blocked tests "harness limits" without running them.
+Running them exposed real bugs (lost errors, DOM order after self-updates, hydration with
+Suspense). Treat an unrun test as unknown.
 
-| Tests | Count | Cause |
+## Public behaviour that is missing or differs
+
+| Tests | Failures | What is wrong |
 | --- | --- | --- |
-| `ReactDOMServerPartialHydration`, `...Activity` | 114 | need `react-reconciler/constants` |
-| `ReactDOMFizzSuppressHydrationWarning` | 12 | need `jsdom` |
-| `ReactDOMSelection` | 2 | import a React internal module |
-| Event batching across roots | 2 | `simulateEventDispatch` is not provided |
-| `select` "should not throw ... without children" | 2 | the runner's `toThrow` mishandles async functions |
-| `onSubmit`, nonce, `autoFocus={false}`, `noscript` | 5 | `SubmitEvent`, `jest`, `nonce`, `autofocus` or `<noscript>` parsing are missing from happy-dom or the runner |
-| Error thrown in a handler | 1 | strict `toEqual` on the happy-dom `ErrorEvent` |
-| `selectionchange` subscribed once | 1 | the runner shares one document across tests |
+| `ReactDOMForm` | 31 | Form actions are basic: no `requestFormReset` or automatic reset; submitter, `preventDefault`, pending state and `useFormStatus` timing differ |
+| `ReactDOMServerSelectiveHydration`, `...Activity` | 43 | No selective hydration: a root waits for everything that suspends, and events are not replayed |
+| `ReactDOMServerPartialHydration`, `...Activity` | 90 | Same cause, plus per-boundary mismatch recovery and `SuspenseList` |
+| `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 18 | `SuspenseList`, `ReactDOM.browser`, sibling pre-warming |
+| `ReactDOMFizzSuspenseThrottle` | 12 | No 300 ms reveal throttle; no `prerender` in this harness; streamed markup differs |
+| `ReactDOMFizzSuppressHydrationWarning` | 12 | Recoverable error messages and counts differ; not checked beyond that |
+| `ReactDOMTestSelectors` | 37 | `react-dom/unstable_testing` is not implemented |
 
-`ReactDOMServerPartialHydration` is the largest blind spot: **selective hydration has not been
-checked against React's tests at all.** The repo's own hydration tests cover far less.
+## Intentional differences
 
-The 9 files that do not load need `FizzTestUtils`, `ReactDOMServerIntegrationTestUtils`,
-`dom-event-testing-library`, or use syntax the runner cannot transform (includes all
-`ReactDOMForm` and Fizz form tests).
+| Tests | Difference |
+| --- | --- |
+| Raw HTML sinks (Select, HydrationDiff, hydration) | `dangerouslySetInnerHTML` needs a Trusted Types or sanitizer policy |
+| Composition and `beforeinput` across nested roots (4) | events follow DOM order; React runs the inner root first |
+| Non-function listener (1) | ignored, not thrown at dispatch |
+| Development warnings (most "mock called N times" failures in the server integration files) | the engine does not emit React's warnings |
 
-## Intentional differences - 16 failures
+## Harness or internals
 
-| Tests | Count | Difference |
-| --- | --- | --- |
-| Raw HTML sinks | 5 | `dangerouslySetInnerHTML` needs a Trusted Types or sanitizer policy |
-| Composition and `beforeinput` across nested roots | 4 | events follow DOM order; React runs the inner root first |
-| Non-function listener | 1 | ignored, not thrown at dispatch |
-| Suspense sibling pre-warming | 2 | suspended siblings are not rendered ahead of time |
-| `findDOMNode` | 2 | legacy API removed in React 19 |
-| "server used renderToString" hydration message | 2 | the client reports its own errors, two instead of one |
+`ReactSharedInternals.H` (10, server hooks), `simulateEventDispatch`,
+`unstable_createEventHandle`, `ReactDOMSelection` internals, happy-dom's missing `nonce`
+property, and two files that do not load (`FizzForm`: `patchMessageChannel`;
+`FizzShellHydration`: transform error).
 
-## Not implemented - 40 failures
+## Known limits no upstream test reports
 
-| Tests | Count | Gap |
-| --- | --- | --- |
-| `ReactDOMTestSelectors` | 37 | `react-dom/unstable_testing` |
-| `ReactDOM.browser` | 2 | not implemented |
-| `SuspenseList` | 1 | not implemented (now reports `Element type is invalid`) |
+- Hydration that suspends and never resolves leaves the whole root without listeners.
+- An insertion anchor owned by another library and removed mid-commit falls back to appending.
+- There is no 300 ms reveal throttle, so fallbacks are replaced sooner than in React.
+- In a portal container such as `document.body`, an event on a node React did not render still
+  reaches the portal's React ancestors.
+- A checkbox's `onChange` runs after `onInput`; React runs it first.
+- React repeats enter handlers when a portal container is `document.body`; this engine runs
+  them once.

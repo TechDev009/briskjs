@@ -5,6 +5,7 @@ import {
   type Context,
   ERROR_BOUNDARY_SYMBOL,
   type ErrorBoundaryProps,
+  type SetStatePartial,
   type VNode,
   isContextConsumer,
   isContextProvider,
@@ -13,6 +14,8 @@ import {
   isMemoType,
   isThenable,
   isVerifiedVNode,
+  mergeStatePartials,
+  resolveDefaultProps,
   rootTreePath,
   runWithHookContext,
   use,
@@ -24,6 +27,7 @@ import {
   needsUrlSanitizing,
 } from "@reactant/security";
 import {
+  REACT_FRAGMENT_SYMBOL,
   VNodeFlag,
   acceptsBoolean,
   cssPropertyName,
@@ -186,6 +190,7 @@ const MAX_SUSPEND_RETRIES = 1000;
 
 interface SuspenseStreamCollector {
   nextId: number;
+  readonly onError: ((error: unknown) => unknown) | undefined;
   readonly pending: PendingSuspenseBoundary[];
 }
 
@@ -215,12 +220,10 @@ function createPass(
 function createServerHookContext(
   treePath: string,
   contextMap: ReadonlyMap<symbol, unknown>,
+  scheduleUpdate: () => void,
 ): ActiveComponentContext {
   return {
-    owner: {
-      id: 0,
-      scheduleUpdate(): void {},
-    },
+    owner: { id: 0, scheduleUpdate },
     treePath,
     hooks: [],
     hookIndex: 0,
@@ -277,8 +280,21 @@ function renderChild(
   cursor?: TextCursor,
 ): string {
   if (typeof input === "string") return renderText(input, pass, cursor);
-  if (typeof input === "number") return renderText(String(input), pass, cursor);
+  if (typeof input === "number" || typeof input === "bigint") {
+    return renderText(String(input), pass, cursor);
+  }
   if (isVerifiedVNode(input)) {
+    // Mirrors the client, which treats an unkeyed fragment here as its children.
+    const unkeyedFragment =
+      input.type === REACT_FRAGMENT_SYMBOL &&
+      input.key === null &&
+      (input.flags & VNodeFlag.CompiledBlock) === 0;
+    if (unkeyedFragment) {
+      const children = input.props["children"];
+      if (!isVerifiedVNode(children)) {
+        return renderChild(children, pass, contextMap, treePath, cursor);
+      }
+    }
     return renderVNodeToString(input, pass, contextMap, treePath, cursor);
   }
   if (input === null || input === undefined || typeof input !== "object") return "";
@@ -298,8 +314,9 @@ function renderItems(
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i];
     if (typeof item === "string") out += renderText(item, pass, cursor);
-    else if (typeof item === "number") out += renderText(String(item), pass, cursor);
-    else if (isVerifiedVNode(item)) {
+    else if (typeof item === "number" || typeof item === "bigint") {
+      out += renderText(String(item), pass, cursor);
+    } else if (isVerifiedVNode(item)) {
       out += renderVNodeToString(item, pass, contextMap, `${treePath}.${i}`, cursor);
     }
   }
@@ -326,6 +343,14 @@ function escapeRawText(tag: "style" | "script", text: string): string {
 
 function isUnwritable(value: unknown): boolean {
   return typeof value === "boolean" || typeof value === "function" || typeof value === "symbol";
+}
+
+/** React writes these attributes of an `<input>` after all others, in this order. */
+function inputAttributeOrder(props: VNode["props"]): VNode["props"] {
+  const { name, formAction, formEncType, formMethod, formTarget, ...others } = props;
+  const { checked, defaultChecked, value, defaultValue, ...rest } = others;
+  const last = { name, formAction, formEncType, formMethod, formTarget };
+  return { ...rest, ...last, checked, defaultChecked, value, defaultValue };
 }
 
 function renderAttributes(tag: string, props: VNode["props"], pass: RenderPass): string {
@@ -423,7 +448,9 @@ function renderAttributes(tag: string, props: VNode["props"], pass: RenderPass):
     const optVal =
       props["value"] !== undefined
         ? String(props["value"])
-        : typeof rawChild === "string" || typeof rawChild === "number"
+        : typeof rawChild === "string" ||
+            typeof rawChild === "number" ||
+            typeof rawChild === "bigint"
           ? String(rawChild)
           : "";
     const selected = pass.selectValue;
@@ -463,13 +490,13 @@ function renderElementContent(
 
   if (tag === "style" || tag === "script") {
     const parts = flattenChildren(children, []).filter(
-      (part) => typeof part === "string" || typeof part === "number",
+      (part) => typeof part === "string" || typeof part === "number" || typeof part === "bigint",
     );
     return escapeRawText(tag, parts.join(""));
   }
 
   if (typeof children === "string") return escapeHtml(children);
-  if (typeof children === "number") return String(children);
+  if (typeof children === "number" || typeof children === "bigint") return String(children);
   return renderList(children, pass, contextMap, treePath);
 }
 
@@ -491,7 +518,7 @@ function renderElement(
   // A hoisted tag leaves no markup behind, so the surrounding text stays adjacent.
   if (!hoisted && cursor !== undefined) cursor.prevWasText = false;
 
-  const open = `<${tag}${renderAttributes(tag, props, pass)}`;
+  const open = `<${tag}${renderAttributes(tag, tag === "input" ? inputAttributeOrder(props) : props, pass)}`;
   const previousSelect = pass.selectValue;
   const blocksHoist = tag === "svg" || tag === "noscript";
   if (tag === "select") {
@@ -544,9 +571,12 @@ function renderSuspense(
     if (cursor !== undefined) cursor.prevWasText = false;
     return `${open}${content}${close}`;
   } catch (thrown) {
-    if (!isThenable(thrown)) throw thrown;
+    // As in React, a boundary whose content throws ships its fallback and the client retries.
+    const suspended = isThenable(thrown);
+    if (!suspended) pass.collector?.onError?.(thrown);
+    if (cursor !== undefined) cursor.prevWasText = false;
     const fallback = renderChild(vnode.props["fallback"], pass, contextMap, `${treePath}.sf`);
-    if (pass.collector !== null) {
+    if (suspended && pass.collector !== null) {
       const id = pass.collector.nextId++;
       pass.collector.pending.push({
         id,
@@ -561,6 +591,8 @@ function renderSuspense(
     return pass.staticMarkup ? fallback : `<!--$!--><template></template>${fallback}<!--/$-->`;
   }
 }
+
+const MAX_SERVER_RENDER_PASSES = 50;
 
 function renderComponent(
   vnode: VNode,
@@ -590,7 +622,17 @@ function renderComponent(
   else if (typeof type === "function") fn = () => (type as ComponentFn)(vnode.props);
   else return "";
 
-  const output = runWithHookContext(createServerHookContext(treePath, contextMap), fn);
+  let updated = false;
+  const hooks = createServerHookContext(treePath, contextMap, () => {
+    updated = true;
+  });
+  let output: unknown;
+  // A `setState` during render re-runs the component, as it does on the client.
+  for (let passes = 0; passes === 0 || updated; passes += 1) {
+    if (passes >= MAX_SERVER_RENDER_PASSES) throw new Error("Too many re-renders.");
+    updated = false;
+    output = runWithHookContext(hooks, fn);
+  }
   // A returned error boundary takes the component's own place in the tree.
   const isBoundary = isVerifiedVNode(output) && output.type === ERROR_BOUNDARY_SYMBOL;
   return renderChild(output, pass, contextMap, isBoundary ? treePath : `${treePath}.0`, cursor);
@@ -611,9 +653,25 @@ function renderClass(
         ? contextMap.get(ctxType._id)
         : ctxType._defaultValue
       : undefined;
-  const inst = new Ctor(vnode.props, ctxVal);
+  const props = resolveDefaultProps(Ctor, vnode.props);
+  const inst = new Ctor(props, ctxVal);
   if (ctxVal !== undefined && inst.context === undefined) {
     inst.context = ctxVal;
+  }
+  const queue: SetStatePartial[] = [];
+  inst._updater = {
+    enqueueSetState(_instance, partial): void {
+      queue.push(partial);
+    },
+    enqueueForceUpdate(): void {},
+  };
+  const derive = Ctor.getDerivedStateFromProps;
+  if (typeof derive === "function") {
+    const derived = derive(props, inst.state);
+    if (derived !== null) inst.state = Object.assign({}, inst.state, derived);
+  } else {
+    inst.UNSAFE_componentWillMount?.();
+    inst.state = mergeStatePartials(inst.state, queue, props);
   }
   try {
     return attempt(pass, () =>
@@ -734,7 +792,7 @@ export function renderToReadableStream(
   }
 
   const security = createSecuritySink(options.securityPolicy);
-  const collector: SuspenseStreamCollector = { nextId: 0, pending: [] };
+  const collector: SuspenseStreamCollector = { nextId: 0, pending: [], onError: options.onError };
   const nonceAttr = options.nonce ? ` nonce="${escapeHtml(options.nonce)}"` : "";
 
   const head: string[] | null = options.hoistHead === true ? [] : null;
@@ -798,6 +856,7 @@ export function renderToReadableStream(
           const nestedCollector: SuspenseStreamCollector = {
             nextId: collector.nextId,
             pending: [],
+            onError: collector.onError,
           };
           try {
             const resolvedHtml = renderChild(

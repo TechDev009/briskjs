@@ -17,27 +17,48 @@ export interface DomEventBridge {
 const handlerKey = (eventName: string, capture: boolean): string =>
   capture ? `${eventName}:capture` : eventName;
 
-const isCaptureOnly = (n: string): boolean => n === "mouseenter" || n === "mouseleave";
+// Only ever derived from over/out: a browser also sends the native enter/leave, which would run
+// each handler again.
+const isEnterLeave = (n: string): boolean => /^(mouse|pointer)(enter|leave)$/.test(n);
 const isTargetOnly = (n: string): boolean =>
   n === "scroll" || n === "scrollend" || n === "toggle" || n === "beforetoggle";
 const NON_BUBBLING_ROOT =
   /^(abort|beforetoggle|cancel|canplay|canplaythrough|close|durationchange|emptied|encrypted|ended|error|invalid|load|loadeddata|loadedmetadata|loadstart|pause|play|playing|progress|ratechange|resize|scroll|scrollend|seeked|seeking|stalled|suspend|timeupdate|toggle|volumechange|waiting)$/;
 
-const ENTER_LEAVE_SOURCE: Readonly<Record<string, string>> = {
-  mouseenter: "mouseover",
-  mouseleave: "mouseout",
-  pointerenter: "pointerover",
-  pointerleave: "pointerout",
-  beforeinput: "textInput",
-  select: "keydown",
-};
+/** `onSelect` is derived from whatever can move a selection, as in React. */
+const SELECT_SOURCES = [
+  "focusin",
+  "focusout",
+  "mousedown",
+  "mouseup",
+  "contextmenu",
+  "dragend",
+  "keydown",
+  "keyup",
+] as const;
+const SELECTABLE_INPUT = /^(text|search|tel|url|password)$/;
 
-const SYNTHETIC_FROM_NATIVE: Readonly<Record<string, readonly [name: string, topDown: boolean]>> = {
-  mouseover: ["mouseenter", true],
-  mouseout: ["mouseleave", false],
-  pointerover: ["pointerenter", true],
-  pointerout: ["pointerleave", false],
-};
+/** Text fields report edits through `input`; React gives them `onChange` then, not on blur. */
+function isTextControl(el: Element): boolean {
+  if (el.tagName === "TEXTAREA") return true;
+  return el.tagName === "INPUT" && !/^(checkbox|radio|file)$/.test((el as HTMLInputElement).type);
+}
+
+function selectionOf(el: Element): readonly unknown[] | null {
+  const field = el as HTMLInputElement;
+  if (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && SELECTABLE_INPUT.test(field.type))) {
+    return [el, field.selectionStart, field.selectionEnd, field.selectionDirection];
+  }
+  if (!(el as HTMLElement).isContentEditable) return null;
+  const range = el.ownerDocument.getSelection();
+  if (range === null) return null;
+  return [el, range.anchorNode, range.anchorOffset, range.focusNode, range.focusOffset];
+}
+
+interface Queued {
+  readonly node: Element;
+  readonly fn: DomEventHandler;
+}
 
 export function normalizeEventName(el: Element, name: string): string {
   if (name === "doubleclick") return "dblclick";
@@ -70,6 +91,7 @@ const SELECTION_DOCS_KEY = Symbol.for("reactant.selectionDocs");
 interface SelectionDocEntry {
   count: number;
   listener: EventListener;
+  readonly subscribers: Set<EventListener>;
 }
 function getShared<T extends object>(key: symbol, make: () => T): T {
   const g = globalThis as Record<symbol, T | undefined>;
@@ -90,8 +112,11 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   if (doc !== null) {
     let entry = selDocs.get(doc);
     if (entry === undefined) {
-      const listener: EventListener = (): void => {};
-      entry = { count: 0, listener };
+      const subscribers = new Set<EventListener>();
+      const listener: EventListener = (event): void => {
+        for (const subscriber of subscribers) subscriber(event);
+      };
+      entry = { count: 0, listener, subscribers };
       selDocs.set(doc, entry);
       doc.addEventListener("selectionchange", listener, false);
     }
@@ -105,6 +130,13 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   const portalCounts = new Map<Element | Document, number>();
   const delegatedEvents = new Set<string>();
   const containerListeners = new Map<Element | Document, Map<string, EventListener>>();
+  // As in React, `textInput` stands for `beforeinput` wherever it exists.
+  const hasTextEvent = doc?.defaultView != null && "TextEvent" in doc.defaultView;
+  let lastSelection: readonly unknown[] | null = null;
+  // While a button or key is down, its release reports the selection, as in React.
+  let selecting = false;
+  let keyHeld = false;
+  let selectionListener: EventListener | null = null;
   let composingTarget: Element | null = null;
   let compositionAttached = false;
 
@@ -123,7 +155,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       path.push(current);
       if (current === rootContainer) break;
 
-      const portalParent = portalReactParent.get(current);
+      // A portal container that is itself the target was rendered where it stands.
+      const portalParent: Element | undefined =
+        current === target ? undefined : portalReactParent.get(current);
       if (portalParent !== undefined) {
         current = portalParent;
         continue;
@@ -134,12 +168,134 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     return path;
   }
 
+  /**
+   * One container dispatches each event: the innermost one around its target. A portal into
+   * `document.body` would otherwise dispatch every event of the app a second time.
+   */
+  function owns(container: Element | Document, target: EventTarget | null): boolean {
+    for (let cur = target as Node | null; cur !== null; cur = cur.parentNode) {
+      // A portal does not claim events on its own container, such as `document.body` itself.
+      if (cur === target && cur !== rootContainer) continue;
+      if (attachedContainers.has(cur as Element)) return cur === container;
+      if (container !== rootContainer && allRoots.has(cur)) return false;
+    }
+    // Removed by an earlier handler, or the target is outside: the root dispatches it, once.
+    return container === rootContainer;
+  }
+
+  /** Whether `node` is inside what this bridge renders. */
+  function holds(node: EventTarget | null): boolean {
+    for (let cur = node as Node | null; cur !== null; cur = cur.parentNode) {
+      const ownContainer = cur === node && cur !== rootContainer;
+      if (!ownContainer && attachedContainers.has(cur as Element)) return true;
+      if (allRoots.has(cur) && cur !== rootContainer) return false;
+    }
+    return false;
+  }
+
+  /** Handlers along `path`, outermost first when capturing. */
+  function collect(
+    path: readonly Element[],
+    name: string,
+    capture: boolean,
+    length = path.length,
+  ): Queued[] {
+    const key = handlerKey(name, capture);
+    const queued: Queued[] = [];
+    for (let i = 0; i < length; i += 1) {
+      const node = path[capture ? path.length - 1 - i : i];
+      const fn = node === undefined ? undefined : handlersByElement.get(node)?.get(key);
+      if (fn !== undefined && node !== undefined) queued.push({ node, fn });
+    }
+    return queued;
+  }
+
+  /** Runs every handler until one stops propagation; the first error is rethrown after. */
+  function run(event: Event, queued: readonly Queued[], stopped: () => boolean): void {
+    let failed: { readonly error: unknown } | null = null;
+    for (const entry of queued) {
+      if (stopped()) break;
+      Object.defineProperty(event, "currentTarget", { value: entry.node, configurable: true });
+      try {
+        entry.fn(event);
+      } catch (error) {
+        failed ??= { error };
+      }
+    }
+    if (failed !== null) throw failed.error;
+  }
+
+  /** Runs `queued` with the event presenting itself as `overrides` describes. */
+  function runAs(
+    event: Event,
+    overrides: Record<string, unknown>,
+    queued: readonly Queued[],
+  ): void {
+    if (queued.length === 0) return;
+    for (const [key, value] of Object.entries(overrides)) {
+      Object.defineProperty(event, key, { value, configurable: true });
+    }
+    try {
+      run(event, queued, () => false);
+    } finally {
+      for (const key of Object.keys(overrides)) Reflect.deleteProperty(event, key);
+    }
+  }
+
+  /**
+   * React's enter/leave: `out` leaves and enters up to the common ancestor, and `over` only
+   * enters when the pointer came from outside everything React renders.
+   */
+  function dispatchEnterLeave(event: MouseEvent, path: readonly Element[], out: boolean): void {
+    const kind = event.type.startsWith("pointer") ? "pointer" : "mouse";
+    // A plain `Event` has no `relatedTarget` at all.
+    const related = event.relatedTarget ?? null;
+    const known = related !== null && holds(related);
+    if (!out && known) return;
+    const toPath = out && known ? buildDispatchPath(related as Element) : [];
+    if (out) {
+      const left = path.filter((node) => !toPath.includes(node));
+      runAs(event, { type: `${kind}leave` }, collect(left, `${kind}leave`, false));
+    }
+    const entered = out ? toPath.filter((node) => !path.includes(node)) : path;
+    const queued = collect(entered, `${kind}enter`, false).reverse();
+    const flipped = out ? { target: related, relatedTarget: path[0] } : {};
+    runAs(event, { type: `${kind}enter`, ...flipped }, queued);
+  }
+
+  function dispatchSelect(event: Event): void {
+    const el = doc?.activeElement ?? null;
+    if (el === null || selecting || !holds(el)) return;
+    const next = selectionOf(el);
+    if (next === null || lastSelection?.every((part, i) => part === next[i]) === true) return;
+    lastSelection = next;
+    const path = buildDispatchPath(el);
+    for (const capture of [true, false]) {
+      runAs(event, { type: "select", target: el }, collect(path, "select", capture));
+    }
+  }
+
+  function trackSelection(eventName: string, event: Event): void {
+    if (eventName === "focusin" || eventName === "focusout") {
+      lastSelection = null;
+      keyHeld = false;
+    } else if (eventName === "mousedown") selecting = true;
+    else if (eventName === "keydown" || eventName === "keyup") {
+      keyHeld = eventName === "keydown";
+      dispatchSelect(event);
+    } else {
+      selecting = false;
+      dispatchSelect(event);
+    }
+  }
+
   function isNearestRoot(target: Element): boolean {
     for (let cur: Node | null = target; cur !== null; cur = cur.parentNode) {
       if (cur === rootContainer) return true;
       if (allRoots.has(cur)) return false;
     }
-    return false;
+    // Portal content never meets the root container on the way up.
+    return true;
   }
 
   function dispatchDelegated(eventName: string, nativeEvent: Event, capture: boolean): void {
@@ -151,6 +307,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     if (eventName === "loadstart" && targetEl.tagName !== "VIDEO" && targetEl.tagName !== "AUDIO") {
       return;
     }
+
+    if (eventName === "beforeinput" && hasTextEvent) return;
 
     let propagationStopped = false;
     const origStopPropagation = nativeEvent.stopPropagation.bind(nativeEvent);
@@ -184,107 +342,32 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
 
     try {
       const path = buildDispatchPath(targetEl);
-      const key = handlerKey(eventName === "textInput" ? "beforeinput" : eventName, capture);
-      const start = capture ? path.length - 1 : 0;
-      const end = capture ? -1 : isTargetOnly(eventName) ? 1 : path.length;
-      const step = capture ? -1 : 1;
-      let queued: Array<{ readonly node: Element; readonly fn: DomEventHandler }> | null = null;
-      for (let i = start; i !== end; i += step) {
-        const node = path[i];
-        const elHandlers = node !== undefined ? handlersByElement.get(node) : undefined;
-        const fn =
-          elHandlers?.get(key) ??
-          (eventName === "input" ? elHandlers?.get(handlerKey("change", capture)) : undefined);
-        if (fn !== undefined && node !== undefined) {
-          if (eventName === "mouseenter" || eventName === "mouseleave") {
-            const related = (nativeEvent as MouseEvent).relatedTarget;
-            if (related instanceof Node && node.contains(related)) continue;
-          }
-          if (queued === null) queued = [];
-          queued.push({ node, fn });
-        }
+      const name = eventName === "textInput" ? "beforeinput" : eventName;
+      const length = !capture && isTargetOnly(eventName) ? 1 : path.length;
+      // Asked of the event, as React does, so a handler may override the answer.
+      const stopped = (): boolean => patchedEvent.isPropagationStopped?.() === true;
+      // A text field's `change` is noise: it already had `onChange` for each edit.
+      if (!(eventName === "change" && isTextControl(targetEl))) {
+        run(nativeEvent, collect(path, name, capture, length), stopped);
       }
-      if (queued !== null) {
-        let hasError = false;
-        let firstError: unknown;
-        for (const entry of queued) {
-          if (patchedEvent.isPropagationStopped?.()) break;
-          Object.defineProperty(nativeEvent, "currentTarget", {
-            value: entry.node,
-            configurable: true,
-          });
-          try {
-            entry.fn(nativeEvent);
-          } catch (err) {
-            if (!hasError) {
-              hasError = true;
-              firstError = err;
-            }
-          }
-        }
-        if (hasError) throw firstError;
+      const reports = eventName === "input" && isTextControl(targetEl);
+      // As in React, only the innermost root reports an edit as `onChange`.
+      if (reports && isNearestRoot(targetEl)) {
+        // A separate event in React, so stopping `onInput` does not stop `onChange`.
+        propagationStopped = false;
+        patchedEvent.isPropagationStopped = (): boolean => propagationStopped;
+        runAs(nativeEvent, { type: "change" }, collect(path, "change", capture));
       }
-      const synth = !capture ? SYNTHETIC_FROM_NATIVE[eventName] : undefined;
-      if (synth !== undefined) {
-        const [sName, topDown] = synth;
-        const related = (nativeEvent as MouseEvent).relatedTarget;
-        const sStart = topDown ? path.length - 1 : 0;
-        const sEnd = topDown ? -1 : path.length;
-        const sStep = topDown ? -1 : 1;
-        let sQueued: Array<{ readonly node: Element; readonly fn: DomEventHandler }> | null = null;
-        for (let i = sStart; i !== sEnd; i += sStep) {
-          const node = path[i];
-          if (node === undefined) continue;
-          const fn = handlersByElement.get(node)?.get(sName);
-          if (fn === undefined) continue;
-          if (related instanceof Node && node.contains(related)) continue;
-          if (sQueued === null) sQueued = [];
-          sQueued.push({ node, fn });
+      if (!capture) {
+        const out = eventName === "mouseout" || eventName === "pointerout";
+        if (out || eventName === "mouseover" || eventName === "pointerover") {
+          dispatchEnterLeave(nativeEvent as MouseEvent, path, out);
         }
-        if (sQueued !== null) {
-          Object.defineProperty(nativeEvent, "type", { value: sName, configurable: true });
-          try {
-            for (const entry of sQueued) {
-              Object.defineProperty(nativeEvent, "currentTarget", {
-                value: entry.node,
-                configurable: true,
-              });
-              entry.fn(nativeEvent);
-            }
-          } finally {
-            Reflect.deleteProperty(nativeEvent, "type");
-          }
-        }
-      }
-      if (
-        !capture &&
-        eventName === "keydown" &&
-        (targetEl.tagName === "INPUT" || targetEl.tagName === "TEXTAREA") &&
-        doc?.activeElement === targetEl &&
-        isNearestRoot(targetEl)
-      ) {
-        Object.defineProperty(nativeEvent, "type", { value: "select", configurable: true });
-        try {
-          for (const cap of [true, false]) {
-            const sKey = handlerKey("select", cap);
-            for (
-              let i = cap ? path.length - 1 : 0;
-              i !== (cap ? -1 : path.length);
-              i += cap ? -1 : 1
-            ) {
-              const node = path[i];
-              const fn = node !== undefined ? handlersByElement.get(node)?.get(sKey) : undefined;
-              if (fn !== undefined && node !== undefined) {
-                Object.defineProperty(nativeEvent, "currentTarget", {
-                  value: node,
-                  configurable: true,
-                });
-                fn(nativeEvent);
-              }
-            }
-          }
-        } finally {
-          Reflect.deleteProperty(nativeEvent, "type");
+        if (
+          selectionListener !== null &&
+          (SELECT_SOURCES as readonly string[]).includes(eventName)
+        ) {
+          trackSelection(eventName, nativeEvent);
         }
       }
     } finally {
@@ -305,10 +388,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     const capKey = `${eventName}:cap`;
     if (!map.has(capKey)) {
       const capListener: EventListener = (evt: Event): void => {
+        if (!owns(container, evt.target)) return;
         dispatchDelegated(eventName, evt, true);
-        if (isCaptureOnly(eventName)) {
-          dispatchDelegated(eventName, evt, false);
-        } else if (!evt.bubbles && !evt.cancelBubble) {
+        if (!evt.bubbles && !evt.cancelBubble) {
           const target = evt.target;
           if (target instanceof Element && isNearestRoot(target)) {
             target.addEventListener(
@@ -324,13 +406,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       container.addEventListener(eventName, capListener, true);
       map.set(capKey, capListener);
     }
-    if (!isCaptureOnly(eventName) && !NON_BUBBLING_ROOT.test(eventName) && !map.has(eventName)) {
+    if (!NON_BUBBLING_ROOT.test(eventName) && !map.has(eventName)) {
       const bubbleListener: EventListener = (evt: Event): void => {
-        // Prevent duplicate dispatch when a Portal container is a DOM descendant of rootContainer.
-        if (container !== rootContainer) {
-          evt.stopPropagation();
-        }
-        dispatchDelegated(eventName, evt, false);
+        if (owns(container, evt.target)) dispatchDelegated(eventName, evt, false);
       };
       container.addEventListener(eventName, bubbleListener, false);
       map.set(eventName, bubbleListener);
@@ -384,7 +462,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       capture: boolean,
       handler: DomEventHandler | undefined,
     ): void {
-      const nativeName = normalizeEventName(el, eventName);
+      // Kept apart from `input`, so one element can have both `onInput` and `onChange`.
+      const nativeName = eventName === "change" ? eventName : normalizeEventName(el, eventName);
       let map = handlersByElement.get(el);
       const key = handlerKey(nativeName, capture);
 
@@ -398,9 +477,30 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         handlersByElement.set(el, map);
       }
       map.set(key, handler);
+      if (isEnterLeave(nativeName)) {
+        const kind = nativeName.startsWith("pointer") ? "pointer" : "mouse";
+        ensureDelegated(`${kind}over`);
+        ensureDelegated(`${kind}out`);
+        return;
+      }
+      if (nativeName === "select") {
+        for (const source of SELECT_SOURCES) ensureDelegated(source);
+        if (selectionListener === null && doc !== null) {
+          selectionListener = (event: Event): void => {
+            if (!keyHeld) dispatchSelect(event);
+          };
+          selDocs.get(doc)?.subscribers.add(selectionListener);
+        }
+        return;
+      }
+      if (nativeName === "beforeinput") {
+        ensureDelegated("textInput");
+        ensureDelegated("beforeinput");
+        return;
+      }
+      if (nativeName === "change") ensureDelegated("input");
       if (
         !capture &&
-        !isCaptureOnly(nativeName) &&
         !isTargetOnly(nativeName) &&
         (el.tagName === "VIDEO" ||
           el.tagName === "AUDIO" ||
@@ -427,8 +527,6 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         }
       }
       ensureDelegated(nativeName);
-      const source = ENTER_LEAVE_SOURCE[nativeName];
-      if (source !== undefined) ensureDelegated(source);
     },
 
     registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary {
@@ -455,6 +553,10 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
 
     dispose(): void {
       allRoots.delete(rootContainer);
+      if (selectionListener !== null && doc !== null) {
+        selDocs.get(doc)?.subscribers.delete(selectionListener);
+        selectionListener = null;
+      }
       if (doc !== null) {
         const entry = selDocs.get(doc);
         if (entry !== undefined) {

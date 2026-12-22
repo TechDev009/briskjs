@@ -12,12 +12,12 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Lint & Format (`biome check .`) | Pass (`0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
-| Prod Clone Check (`check:clones:prod`) | `31` files, `6,877` lines, `0` clones (`0%`) |
-| Unit & Integration Tests (`vitest`) | **32/32** files, **277/277** tests passed |
-| Upstream React Conformance (`test:conformance`) | **250** pass across 28 upstream files (`100%` pass on 4 public-API files) |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `52,267 B` raw / `18,752 B` gzipped (budget: `18,944 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `61,258 B` raw / `21,982 B` gzipped (budget: `22,272 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `14,306 B` raw / `5,871 B` gzipped (budget: `12,288 B`) |
+| Prod Clone Check (`check:clones:prod`) | `32` files, `10,177` lines, `0` clones (`0%`) |
+| Unit & Integration Tests (`vitest`) | **41/41** files, **358/358** tests passed (with the stock React baseline installed) |
+| Upstream React Conformance (`test:conformance`) | **429** pass, **342** fail across 28 upstream files (`100%` pass on 4 public-API files) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `58,402 B` raw / `21,154 B` gzipped (budget: `22,016 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `67,769 B` raw / `24,525 B` gzipped (budget: `25,600 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `19,106 B` raw / `7,540 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -25,7 +25,7 @@ Verified via `npm run bench` (1,000 rows, `happy-dom`, production minified, medi
 
 | Benchmark | React 19 | Preact | @reactant VDOM | @reactant Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `18.31 KB` | `18.31 KB` | **3.68x smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `20.66 KB` | `20.66 KB` | **3.26x smaller** |
 | Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46x (Block) / 1.64x (List)** |
 | Update every 10th row | `0.91 ms` | `1.98 ms` | `0.92 ms` | `0.20 ms` | **4.45x (Block) / 10.28x (List)** |
 | Swap 2 rows (1 <-> 998) | `7.31 ms` | `1.98 ms` | `0.87 ms` | `0.19 ms` | **39.30x (Block) / 101.27x (List)** |
@@ -49,7 +49,7 @@ Scripts: `scripts/oss-shadow-test.mjs` (SSR parity vs stock React 19.3.1 + `happ
 | `calcom` | `ErrorBoundary` (normal + caught throw) | EXACT (`44 B`) | PASS (hydrated + caught error cleanly) |
 | `calcom` | `Alert` (`cva` variants + `forwardRef`) | EXACT (`878 B`) | PASS (hydrated, 0 errs, clean unmount) |
 | `shadcn-ui/ui` (v4) | `Badge + Button + Card + Separator` | EXACT (`2,085 B`) | PASS (hydrated, 0 errs, clean unmount) |
-| `shadcn-ui/ui` (v4) | `Tabs + Switch + Checkbox` | Same byte length (`7,572 B` id-norm; attr order differs) | PASS (0 errs, tabs + switch + checkbox toggled) |
+| `shadcn-ui/ui` (v4) | `Tabs + Switch + Checkbox` | EXACT (id-norm) | PASS (0 errs, tabs + switch + checkbox toggled) |
 | `shadcn-ui/ui` (v4) | `Accordion` (collapsible) | EXACT (id-norm) | PASS (0 errs, expand/swap/collapse) |
 | `shadcn-ui/ui` (v4) | `Dialog` (portal open + `Escape` close) | — | PASS (portal opened & closed on `Escape`) |
 | `shadcn-ui/ui` (v4) | `Popover` (portal open + `Escape` close) | — | PASS (portal opened & closed on `Escape`) |
@@ -75,20 +75,20 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **250 pass / 195 fail / 0 skip / 9 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **429 pass / 342 fail / 0 skip / 2 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
 - **100% pass** on 4 public-API files:
   - `ReactDOMNativeEventHeuristic-test.js` (`8/0`)
   - `ReactDOMHooks-test.js` (`2/0`)
   - `ReactDOMNestedEvents-test.js` (`1/0`)
   - `ReactErrorBoundariesHooks-test.internal.js` (`1/0`)
 - High-coverage suites:
-  - `ReactDOMEventPropagation-test.js` (`87/5`)
-  - `ReactDOMSelect-test.js` (`58/3`)
+  - `ReactDOMEventPropagation-test.js` (`88/4`)
+  - `ReactDOMSelect-test.js` (`60/1`)
   - `ReactDOMHydrationDiff-test.js` (`36/3`)
   - `ReactDOMEventListener-test.js` (`20/4`)
   - `ReactServerRenderingHydration-test.js` (`18/6`)
   - `ReactBrowserEventEmitter-test.js` (`9/1`)
-- Remaining `195` failures break down cleanly into non-goal React internals/shims (`114` `react-reconciler/constants`, `37` `react-dom/unstable_testing`, `12` `jsdom`, `2` `ReactDOMSelection`, `3` `ReactDOM.browser`/`unstable_SuspenseList`), intentional fail-closed `dangerouslySetInnerHTML` (`5`), removed legacy `findDOMNode` (`2`), standard DOM-order propagation for `onBeforeInput`/`onComposition*` (`4`), omitted Fiber pre-warming render (`2`), and `happy-dom`/runner quirks.
+- The 342 failures include real gaps in public behaviour (selective and partial hydration, form actions, `SuspenseList`, `react-dom/unstable_testing`) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
 
 ## Real-World Compatibility Fixes Found by Public OSS & Conformance Testing
 

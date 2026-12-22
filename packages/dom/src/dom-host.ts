@@ -213,7 +213,8 @@ export function createDomHostConfig(
           }
         }
       }
-      if (anchor === null) {
+      // An anchor another library owns can be removed mid-commit, as a focus guard is.
+      if (anchor === null || anchor.parentNode !== parent) {
         parent.appendChild(child);
       } else {
         parent.insertBefore(child, anchor);
@@ -230,6 +231,10 @@ export function createDomHostConfig(
 
     firstChild(parent: Element): Element | Text | null {
       return findNextHydratable(parent.firstChild);
+    },
+
+    siblingAfter(node: Element | Text): Element | Text | null {
+      return node.nextSibling as Element | Text | null;
     },
 
     nextSibling(node: Element | Text): Element | Text | null {

@@ -6,6 +6,9 @@ export {
   isClassComponent,
   PureComponent,
   shallowEqualRecords,
+  mergeStatePartials,
+  resolveDefaultProps,
+  type SetStatePartial,
 } from "./class-component.ts";
 export {
   type Context,

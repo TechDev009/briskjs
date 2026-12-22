@@ -526,6 +526,47 @@ export function useOptimistic<TState, TAction = TState>(
   return [current, addOptimistic];
 }
 
+interface ActionQueue<TState, TPayload> {
+  /** The latest result, which may be ahead of what has rendered. */
+  state: TState;
+  action: (state: TState, payload: TPayload) => TState | Promise<TState>;
+  /** Each dispatch keeps the action that was current when it was made. */
+  readonly pending: [ActionQueue<TState, TPayload>["action"], TPayload][];
+}
+
+function drainActions<TState, TPayload>(
+  queue: ActionQueue<TState, TPayload>,
+  done: (state: TState) => void,
+  fail: (error: unknown) => void,
+): void {
+  const stop = (error: unknown): void => {
+    queue.pending.length = 0;
+    fail(error);
+  };
+  let entry = queue.pending[0];
+  while (entry !== undefined) {
+    let result: TState | Promise<TState>;
+    try {
+      result = entry[0](queue.state, entry[1]);
+    } catch (error) {
+      stop(error);
+      return;
+    }
+    if (isHookThenable(result)) {
+      result.then((next) => {
+        queue.state = next as TState;
+        queue.pending.shift();
+        drainActions(queue, done, fail);
+      }, stop);
+      return;
+    }
+    queue.state = result;
+    queue.pending.shift();
+    entry = queue.pending[0];
+  }
+  done(queue.state);
+}
+
 /**
  * React 19 `useActionState`: manages sync or async form/action transitions with pending state.
  */
@@ -537,9 +578,8 @@ export function useActionState<TState, TPayload = void>(
   const [state, setState] = useState<TState>(initialState);
   const [isPending, setIsPending] = useState<boolean>(false);
   const [thrown, setThrown] = useState<{ readonly value: unknown } | null>(null);
-  const box = useMemo(() => ({ state, action }), []);
-  box.state = state;
-  box.action = action;
+  const queue = useMemo<ActionQueue<TState, TPayload>>(() => ({ state, action, pending: [] }), []);
+  queue.action = action;
 
   if (thrown !== null) {
     throw thrown.value;
@@ -547,30 +587,26 @@ export function useActionState<TState, TPayload = void>(
 
   const dispatch = useCallback(
     (payload: TPayload): void => {
-      setIsPending(true);
-      try {
-        const res = box.action(box.state, payload);
-        if (isHookThenable(res)) {
-          res.then(
-            (next) => {
-              setState(next as TState);
-              setIsPending(false);
-            },
-            (err: unknown) => {
-              setIsPending(false);
-              setThrown({ value: err });
-            },
-          );
-        } else {
-          setState(res as TState);
-          setIsPending(false);
-        }
-      } catch (err: unknown) {
-        setIsPending(false);
-        setThrown({ value: err });
+      // An async action dispatched by every render would loop without ever blocking a frame.
+      if (activeContext !== null) {
+        throw new EngineInvariantError("Cannot update action state while rendering.");
       }
+      // Anything already queued is being drained and will reach this entry.
+      if (queue.pending.push([queue.action, payload]) > 1) return;
+      setIsPending(true);
+      drainActions(
+        queue,
+        (next) => {
+          setState(() => next);
+          setIsPending(false);
+        },
+        (error) => {
+          setIsPending(false);
+          setThrown({ value: error });
+        },
+      );
     },
-    [box],
+    [queue],
   );
 
   return [state, dispatch, isPending];

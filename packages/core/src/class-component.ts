@@ -1,4 +1,3 @@
-import { EngineInvariantError } from "@reactant/shared";
 import { castCtor } from "./unsafe.ts";
 
 export interface ClassComponentStatic {
@@ -22,6 +21,7 @@ export interface ClassComponentUpdater {
   enqueueSetState(
     instance: Component<Record<string, unknown>, Record<string, unknown>>,
     partial: SetStatePartial,
+    callback?: () => void,
   ): void;
   enqueueForceUpdate(
     instance: Component<Record<string, unknown>, Record<string, unknown>>,
@@ -44,6 +44,7 @@ export interface Component<
       | Partial<TState>
       | ((prevState: Readonly<TState>, props: Readonly<TProps>) => Partial<TState> | null)
       | null,
+    callback?: () => void,
   ): void;
   forceUpdate(callback?: () => void): void;
   shouldComponentUpdate?(nextProps: Readonly<TProps>, nextState: Readonly<TState>): boolean;
@@ -110,11 +111,10 @@ ComponentFn.prototype.isReactComponent = COMPONENT_PROTO_MARKER;
 ComponentFn.prototype.setState = function setState(
   this: Component<Record<string, unknown>, Record<string, unknown>>,
   partial: SetStatePartial,
+  callback?: () => void,
 ): void {
-  if (this._updater === null) {
-    throw new EngineInvariantError("Cannot call setState on an unmounted class component.");
-  }
-  this._updater.enqueueSetState(this, partial);
+  // As in React, a late response calling setState after unmount is ignored.
+  this._updater?.enqueueSetState(this, partial, callback);
 };
 ComponentFn.prototype.forceUpdate = function forceUpdate(
   this: Component<Record<string, unknown>, Record<string, unknown>>,
@@ -177,4 +177,34 @@ export function isClassComponent(value: unknown): value is ClassComponentCtor {
     (value as ClassComponentCtor).isReactComponent === COMPONENT_PROTO_MARKER ||
     proto?.isReactComponent === COMPONENT_PROTO_MARKER
   );
+}
+
+export function resolveDefaultProps(
+  ctor: ClassComponentCtor,
+  props: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const defaults = (ctor as { readonly defaultProps?: Readonly<Record<string, unknown>> })
+    .defaultProps;
+  if (defaults === undefined) return props;
+  const merged: Record<string, unknown> = { ...props };
+  for (const key in defaults) {
+    if (Object.hasOwn(defaults, key) && merged[key] === undefined) {
+      merged[key] = defaults[key];
+    }
+  }
+  return merged;
+}
+
+/** Applies queued `setState` arguments in order, each updater seeing the one before. */
+export function mergeStatePartials(
+  state: Readonly<Record<string, unknown>>,
+  partials: readonly SetStatePartial[],
+  props: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  let next = state;
+  for (const partial of partials) {
+    const value = typeof partial === "function" ? partial(next, props) : partial;
+    if (value !== null && value !== undefined) next = Object.assign({}, next, value);
+  }
+  return next;
 }

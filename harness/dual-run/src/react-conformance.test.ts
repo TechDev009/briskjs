@@ -1360,8 +1360,8 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     inner.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null }));
     // Leaving inner to outer fires only inner (relatedTarget is inside outer)
     inner.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: outer }));
-    // Entering inner from outer fires only inner
-    inner.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: outer }));
+    // Entering inner from outer fires only inner, reported by the `out` of what was left
+    outer.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: inner }));
     // Leaving inner to outside fires inner then outer bottom-up
     inner.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null }));
 

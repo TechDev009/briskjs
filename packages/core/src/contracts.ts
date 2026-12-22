@@ -69,6 +69,8 @@ export interface HostConfig<THostNode, TTextNode = THostNode> {
   setTrustedHtml(node: THostNode, html: TrustedHtml): void;
   firstChild?(parent: THostNode): THostNode | TTextNode | null;
   nextSibling?(node: THostNode | TTextNode): THostNode | TTextNode | null;
+  /** The very next node, skipping nothing: where a component that updates itself inserts. */
+  siblingAfter?(node: THostNode | TTextNode): THostNode | TTextNode | null;
   isMatchingElement?(node: THostNode | TTextNode, tag: string): node is THostNode;
   isTextNode?(node: THostNode | TTextNode): node is TTextNode;
 }

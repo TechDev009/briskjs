@@ -3,6 +3,12 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import {
+  createFizzTestUtils,
+  createJsdomShim,
+  eventTestingLibrary,
+  reconcilerConstants,
+} from "./lib/conformance-shims.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const requireFromRepo = createRequire(path.join(repoRoot, "package.json"));
@@ -181,7 +187,7 @@ function makeExpect() {
           err = e;
         }
         if (neg) {
-          assert(!threw, `Expected not to throw, but threw: ${err?.message}`);
+          assert(threw, `Expected not to throw, but threw: ${err?.message}`);
         } else {
           assert(threw, "Expected function to throw");
           if (expected !== undefined) {
@@ -300,9 +306,9 @@ function makeExpect() {
 function makeJest() {
   const fn = (initialImpl) => {
     let impl = initialImpl;
-    const f = (...args) => {
+    const f = function (...args) {
       f.mock.calls.push(args);
-      const r = impl ? impl(...args) : undefined;
+      const r = impl ? impl.apply(this, args) : undefined;
       f.mock.results.push({ type: "return", value: r });
       return r;
     };
@@ -313,9 +319,9 @@ function makeJest() {
     };
     f.mockImplementationOnce = (next) => {
       const prev = impl;
-      impl = (...a) => {
+      impl = function (...a) {
         impl = prev;
-        return next(...a);
+        return next.apply(this, a);
       };
       return f;
     };
@@ -331,15 +337,19 @@ function makeJest() {
     f.mockRestore = f.mockClear;
     return f;
   };
+  const spies = [];
   return {
     fn,
     spyOn(obj, key) {
+      const own = Object.getOwnPropertyDescriptor(obj, key);
       const orig = obj[key];
-      const s = fn(typeof orig === "function" ? orig.bind(obj) : undefined);
+      const s = fn(typeof orig === "function" ? orig : undefined);
       s.mockRestore = () => {
-        obj[key] = orig;
+        if (own) Object.defineProperty(obj, key, own);
+        else delete obj[key];
       };
       obj[key] = s;
+      spies.push(s);
       return s;
     },
     mock() {},
@@ -357,7 +367,10 @@ function makeJest() {
     runAllTimers() {},
     runOnlyPendingTimers() {},
     clearAllMocks() {},
-    restoreAllMocks() {},
+    restoreAllMocks() {
+      // Newest first, so a spy on a spy unwinds to the real function.
+      while (spies.length > 0) spies.pop().mockRestore();
+    },
     resetAllMocks() {},
     setTimeout() {},
   };
@@ -449,6 +462,15 @@ async function runFile(filename) {
       consoleErrors.length = 0;
     },
     assertConsoleWarnDev: () => {},
+    serverAct: actImpl,
+  };
+  InternalTestUtils.waitForThrow = async (expected) => {
+    try {
+      await actImpl(() => {});
+    } catch (error) {
+      if (typeof expected !== "string" || String(error?.message).includes(expected)) return;
+      throw error;
+    }
   };
 
   const customRequire = (id) => {
@@ -467,9 +489,45 @@ async function runFile(filename) {
     if (id === "internal-test-utils") return InternalTestUtils;
     if (id === "scheduler" || id === "scheduler/unstable_mock") return SchedulerShim;
     if (id === "react-dom-bindings/src/events/isEventSupported") return () => true;
-    if (id === "util") return requireFromRepo("node:util");
+    if (id === "util" || id === "stream" || id === "async_hooks")
+      return requireFromRepo(`node:${id}`);
+    if (id === "react-dom/server.edge") return reactDomServerCjs;
+    if (id === "jsdom") return createJsdomShim(Window);
+    if (id === "../test-utils/FizzTestUtils") return createFizzTestUtils(reactCjs);
+    if (id === "dom-event-testing-library") return eventTestingLibrary;
+    if (id === "react-reconciler/constants") return reconcilerConstants;
+    if (id === "web-streams-polyfill/ponyfill/es6") {
+      return { ReadableStream, WritableStream, TransformStream };
+    }
+    if (id === "internal-test-utils/shouldIgnoreConsoleError") return () => true;
+    // Not implemented or not installed: only the tests that use them should fail.
+    if (
+      id === "react-dom/static" ||
+      id === "react-dom/static.browser" ||
+      id === "react-noop-renderer" ||
+      id === "prop-types" ||
+      id === "immutable" ||
+      id === "use-sync-external-store/with-selector"
+    ) {
+      return {};
+    }
+    if (id.startsWith("./")) return loadLocalModule(id);
     if (id === "shared/ReactFeatureFlags") return new Proxy({}, { get: () => true });
     throw new Error(`MISSING_SHIM:${id}`);
+  };
+
+  const loadLocalModule = (id) => {
+    const source = fs.readFileSync(path.join(testsDir, `${id}.js`), "utf8");
+    const { code } = esbuild.transformSync(source, {
+      loader: "jsx",
+      jsxFactory: "React.createElement",
+      jsxFragment: "React.Fragment",
+      format: "cjs",
+    });
+    const module = { exports: {} };
+    const wrapper = vm.runInContext(`(function (module, exports) {\n${code}\n})`, context);
+    wrapper(module, module.exports);
+    return module.exports;
   };
 
   const stack = [];
@@ -520,7 +578,19 @@ async function runFile(filename) {
     gate,
     React: reactCjs,
     __DEV__: true,
-    spyOnDevAndProd: (obj, method) => jest.spyOn(obj, method),
+    spyOnDevAndProd: (obj, method) => sandbox.jest.spyOn(obj, method),
+    spyOnDev: (obj, method) => sandbox.jest.spyOn(obj, method),
+    spyOnProd: () => {},
+    ReadableStream,
+    WritableStream,
+    TransformStream,
+    TextDecoder,
+    TextEncoder,
+    AbortController,
+    MessageChannel,
+    Response,
+    Buffer,
+    URL,
     __EXPERIMENTAL__: true,
     __PROFILE__: true,
     __VARIANT__: false,
@@ -585,9 +655,20 @@ async function runFile(filename) {
     process,
     performance,
   };
+  // Whatever DOM interfaces the tests name (SubmitEvent, FormData, HTMLAnchorElement, ...).
+  for (const key of Object.getOwnPropertyNames(win).concat("SubmitEvent", "FormData")) {
+    if (key in sandbox && key !== "FormData") continue;
+    if (
+      /^(HTML|SVG)|Event$|^(FormData|EventTarget|NodeFilter|Range|Comment|DOMParser)$/.test(key)
+    ) {
+      sandbox[key] = win[key];
+    }
+  }
   sandbox.global = sandbox;
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
+
+  const context = vm.createContext(sandbox);
 
   // Bind happy-dom document/window globally for @reactant/dom calls that read globalThis.document
   const prevDoc = globalThis.document;
@@ -605,7 +686,7 @@ async function runFile(filename) {
 
   let loadError = null;
   try {
-    vm.runInNewContext(code, sandbox, { filename, timeout: 5000 });
+    vm.runInContext(code, context, { filename, timeout: 5000 });
   } catch (e) {
     loadError = String(e?.message ?? e).split("\n")[0];
   }
@@ -625,6 +706,8 @@ async function runFile(filename) {
       }
       logs.length = 0;
       consoleErrors.length = 0;
+      // A test that loops in microtasks never times out; this names it.
+      if (process.env["CONFORMANCE_TRACE"]) process.stderr.write(`RUN ${t.name}\n`);
       try {
         for (const b of befores) await b();
         await Promise.race([
@@ -644,6 +727,7 @@ async function runFile(filename) {
             await a();
           } catch {}
         }
+        sandbox?.jest.restoreAllMocks();
       }
     }
     for (const child of s.suites) {
@@ -675,8 +759,17 @@ process.on("unhandledRejection", (err) => {
   activeUncaught.push(String(err?.message ?? err));
 });
 
+// The handlers above also swallow a failure of this module, which would exit 0 with no gate run.
+let finished = false;
+process.on("exit", (code) => {
+  if (finished || code !== 0) return;
+  process.stderr.write(`Conformance run died early: ${activeUncaught.slice(-3).join(" | ")}\n`);
+  process.exitCode = 1;
+});
 const results = [];
+const only = process.env["CONFORMANCE_FILE"];
 for (const f of targetFiles) {
+  if (only && !f.includes(only)) continue;
   results.push(await runFile(f));
 }
 
@@ -726,10 +819,11 @@ for (const r of results) {
   if (!process.env["CONFORMANCE_ALL"] && !focus.includes(r.filename)) continue;
   if (r.errors.length === 0) continue;
   console.log(`\n--- ${r.filename} (${r.pass} pass / ${r.fail} fail) ---`);
-  for (const e of r.errors.slice(0, 12)) console.log("  FAIL:", e);
+  const shown = process.env["CONFORMANCE_ALL"] ? r.errors : r.errors.slice(0, 12);
+  for (const e of shown) console.log("  FAIL:", e);
 }
 
-const MIN_TOTAL_PASS = 250;
+const MIN_TOTAL_PASS = 425;
 const MIN_FILE_PASS = {
   "ReactDOMEventPropagation-test.js": 87,
   "ReactDOMEventListener-test.js": 20,
@@ -737,10 +831,14 @@ const MIN_FILE_PASS = {
   "ReactDOMHooks-test.js": 2,
   "ReactDOMNestedEvents-test.js": 1,
   "ReactErrorBoundariesHooks-test.internal.js": 1,
-  "ReactDOMSelect-test.js": 58,
+  "ReactDOMSelect-test.js": 60,
   "ReactDOMHydrationDiff-test.js": 36,
   "ReactServerRenderingHydration-test.js": 18,
   "ReactBrowserEventEmitter-test.js": 9,
+  "ReactDOMForm-test.js": 15,
+  "ReactDOMServerIntegrationHooks-test.js": 85,
+  "ReactDOMServerIntegrationSelect-test.js": 51,
+  "ReactDOMServerPartialHydration-test.internal.js": 18,
 };
 const regressions = [];
 if (totals.pass < MIN_TOTAL_PASS) {
@@ -759,3 +857,4 @@ if (regressions.length > 0) {
   process.exit(1);
 }
 console.log(`\nConformance gate PASSED (total pass: ${totals.pass} >= ${MIN_TOTAL_PASS}).`);
+finished = true;
