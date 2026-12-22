@@ -1,12 +1,21 @@
 import {
   Fragment,
+  Suspense,
   type VNode,
   createElement,
+  createVNode,
   isForwardRefType,
+  isLazyType,
   isMemoType,
+  isThenable,
   isVerifiedVNode,
 } from "@reactant/core";
-import { type SecurityPolicy, createSecuritySink, isUrlAttribute } from "@reactant/security";
+import {
+  type SecurityPolicy,
+  SecurityViolationError,
+  createSecuritySink,
+  needsUrlSanitizing,
+} from "@reactant/security";
 import { VNodeFlag, isInlineEventAttr } from "@reactant/shared";
 
 export interface FlightRenderOptions {
@@ -29,6 +38,18 @@ type SerializedNode =
       readonly k: string | number | null;
     }
   | { readonly $: "fr"; readonly c: unknown; readonly k: string | number | null }
+  | {
+      readonly $: "client";
+      readonly id: string;
+      readonly p: unknown;
+      readonly k: string | number | null;
+    }
+  | {
+      readonly $: "sus";
+      readonly f: unknown;
+      readonly c: unknown;
+      readonly k: string | number | null;
+    }
   | SerializedNode[];
 
 function mapArray(
@@ -52,6 +73,9 @@ function serializeValue(input: unknown, security: ReturnType<typeof createSecuri
   if (isVerifiedVNode(input)) {
     return serializeVNode(input, security);
   }
+  if (isThenable(input)) {
+    throw new TypeError("Cannot encode a pending promise.");
+  }
   if (typeof input === "object") {
     const record = input as Readonly<Record<string, unknown>>;
     const out: Record<string, unknown> = {};
@@ -61,7 +85,8 @@ function serializeValue(input: unknown, security: ReturnType<typeof createSecuri
       if (safeKey === null) continue;
       const val = record[key];
       if (typeof val === "function" || typeof val === "symbol") continue;
-      out[safeKey] = serializeValue(val, security);
+      // Only real elements may carry the `$` marker; data keys starting with `$` are escaped.
+      out[safeKey.startsWith("$") ? `$${safeKey}` : safeKey] = serializeValue(val, security);
     }
     return out;
   }
@@ -73,6 +98,18 @@ function serializeVNode(
   security: ReturnType<typeof createSecuritySink>,
 ): SerializedNode {
   const flags = vnode.flags;
+  if (isClientReference(vnode.type)) {
+    const props = serializeValue(vnode.props, security);
+    return { $: "client", id: vnode.type.$$id, p: props, k: vnode.key };
+  }
+  if ((flags & VNodeFlag.Suspense) !== 0) {
+    return {
+      $: "sus",
+      f: serializeValue(vnode.props["fallback"], security),
+      c: serializeValue(vnode.props["children"], security),
+      k: vnode.key,
+    };
+  }
   if ((flags & VNodeFlag.Element) !== 0) {
     const tag = vnode.type as string;
     const props: Record<string, unknown> = {};
@@ -84,7 +121,7 @@ function serializeVNode(
       if (safeKey === null) continue;
       const val = vnode.props[rawKey];
       if (typeof val === "function" || typeof val === "symbol") continue;
-      if (isUrlAttribute(safeKey) && typeof val === "string") {
+      if (needsUrlSanitizing(safeKey, val, tag)) {
         props[safeKey] = security.sanitizeUrl(val, safeKey);
       } else {
         props[safeKey] = serializeValue(val, security);
@@ -111,13 +148,53 @@ function serializeVNode(
     }
   }
 
-  return null;
+  throw new TypeError("This element type cannot be sent over RSC.");
+}
+
+function isClientReference(value: unknown): value is ClientReference {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { readonly $$typeof?: unknown }).$$typeof === CLIENT_REFERENCE_SYMBOL
+  );
+}
+
+/** Runs server components, awaiting async ones, until only encodable nodes are left. */
+async function renderServerTree(input: unknown): Promise<unknown> {
+  if (isThenable(input)) return renderServerTree(await input);
+  if (Array.isArray(input)) return Promise.all(input.map(renderServerTree));
+  if (typeof input !== "object" || input === null) return input;
+  if (!isVerifiedVNode(input)) {
+    const entries = await Promise.all(
+      Object.entries(input).map(async ([key, value]) => [key, await renderServerTree(value)]),
+    );
+    // `fromEntries` defines own properties, so a `__proto__` key still reaches validation.
+    return Object.fromEntries(entries);
+  }
+
+  let type: unknown = input.type;
+  while (isMemoType(type) || isLazyType(type)) {
+    type = isMemoType(type) ? type.type : type._init(type._payload);
+  }
+  if (isForwardRefType(type)) return renderServerTree(type.render(input.props, null));
+  if (typeof type === "function") {
+    if ((input.flags & VNodeFlag.ClassComponent) !== 0) {
+      throw new TypeError("Class components cannot run in a server component tree.");
+    }
+    return renderServerTree((type as (props: unknown) => unknown)(input.props));
+  }
+  const props = (await renderServerTree({ ...input.props })) as Record<string, unknown>;
+  return createVNode(input.type, props, input.key, null, input.flags);
 }
 
 function deserializeValue(
   input: unknown,
   security: ReturnType<typeof createSecuritySink>,
+  allowElements: boolean,
+  resolveClientReference?: (id: string) => unknown,
 ): unknown {
+  const decode = (value: unknown): unknown =>
+    deserializeValue(value, security, allowElements, resolveClientReference);
   if (input === null || input === undefined || typeof input === "boolean") {
     return input;
   }
@@ -125,11 +202,15 @@ function deserializeValue(
     return input;
   }
   if (Array.isArray(input)) {
-    return mapArray(input, security, deserializeValue);
+    return input.map(decode);
   }
   if (typeof input === "object") {
     const rec = input as Readonly<Record<string, unknown>>;
     const marker = rec["$"];
+    const isElement = marker === "el" || marker === "fr" || marker === "sus" || marker === "client";
+    if (!allowElements && isElement) {
+      throw new SecurityViolationError("forged_element", "Refused an element in a client reply.");
+    }
     if (marker === "el" && typeof rec["t"] === "string") {
       const rawProps = (rec["p"] ?? {}) as Readonly<Record<string, unknown>>;
       const cleanProps: Record<string, unknown> = {};
@@ -139,10 +220,10 @@ function deserializeValue(
         if (safeKey === null) continue;
         if (isInlineEventAttr(safeKey)) continue;
         const val = rawProps[rawKey];
-        if (isUrlAttribute(safeKey) && typeof val === "string") {
+        if (needsUrlSanitizing(safeKey, val, rec["t"])) {
           cleanProps[safeKey] = security.sanitizeUrl(val, safeKey);
         } else {
-          cleanProps[safeKey] = deserializeValue(val, security);
+          cleanProps[safeKey] = decode(val);
         }
       }
       const key = rec["k"];
@@ -152,18 +233,36 @@ function deserializeValue(
       return createElement(rec["t"], cleanProps);
     }
     if (marker === "fr") {
-      const children = deserializeValue(rec["c"], security);
+      const children = decode(rec["c"]);
       const key = rec["k"];
       const props =
         typeof key === "string" || typeof key === "number" ? { key, children } : { children };
       return createElement(Fragment, props);
+    }
+    if (marker === "sus" || marker === "client") {
+      const key = rec["k"];
+      const keyProps = typeof key === "string" || typeof key === "number" ? { key } : {};
+      if (marker === "sus") {
+        const props = { ...keyProps, fallback: decode(rec["f"]), children: decode(rec["c"]) };
+        return createElement(Suspense as never, props);
+      }
+      const id = String(rec["id"]);
+      const component = resolveClientReference?.(id);
+      if (component === null || component === undefined) {
+        throw new Error(`Unresolved client reference: ${id}`);
+      }
+      return createElement(component as never, {
+        ...(decode(rec["p"]) as Record<string, unknown>),
+        ...keyProps,
+      });
     }
     const out: Record<string, unknown> = {};
     for (const rawKey in rec) {
       if (!Object.hasOwn(rec, rawKey)) continue;
       const safeKey = security.validatePropKey(rawKey);
       if (safeKey === null) continue;
-      out[safeKey] = deserializeValue(rec[rawKey], security);
+      const name = safeKey.startsWith("$$") ? safeKey.slice(1) : safeKey;
+      out[name] = decode(rec[rawKey]);
     }
     return out;
   }
@@ -181,25 +280,38 @@ export function renderToReadableStream(
   const security = createSecuritySink(options.securityPolicy);
   const encoder = new TextEncoder();
 
+  let closed = false;
   return new ReadableStream<Uint8Array>({
-    start(controller): void {
-      if (options.signal?.aborted) {
-        controller.error(options.signal.reason ?? new Error("aborted"));
+    async start(controller): Promise<void> {
+      const { signal } = options;
+      const abortError = (): unknown => signal?.reason ?? new Error("aborted");
+      if (signal?.aborted) {
+        controller.error(abortError());
         return;
       }
-      try {
-        const serialized = serializeValue(tree, security);
-        controller.enqueue(encoder.encode(`0:${JSON.stringify(serialized)}\n`));
+      const onAbort = (): void => {
+        closed = true;
+        controller.error(abortError());
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const send = (payload: unknown): void => {
+        controller.enqueue(encoder.encode(`0:${JSON.stringify(payload)}\n`));
         controller.close();
+      };
+      try {
+        const resolved = await renderServerTree(tree);
+        if (!closed) send(serializeValue(resolved, security));
       } catch (err) {
+        if (closed) return;
         const digest = options.onError?.(err);
-        if (digest !== undefined) {
-          controller.enqueue(encoder.encode(`0:${JSON.stringify({ $: "err", d: digest })}\n`));
-          controller.close();
-        } else {
-          controller.error(err);
-        }
+        if (digest !== undefined) send({ $: "err", d: digest });
+        else controller.error(err);
+      } finally {
+        signal?.removeEventListener("abort", onAbort);
       }
+    },
+    cancel(): void {
+      closed = true;
     },
   });
 }
@@ -210,7 +322,11 @@ export function renderToReadableStream(
  */
 export async function createFromReadableStream<T = unknown>(
   stream: ReadableStream<Uint8Array>,
-  options: { readonly securityPolicy?: SecurityPolicy } = {},
+  options: {
+    readonly securityPolicy?: SecurityPolicy;
+    /** Maps a client reference id (`module#export`) to the component to render. */
+    readonly resolveClientReference?: (id: string) => unknown;
+  } = {},
 ): Promise<T> {
   const security = createSecuritySink(options.securityPolicy);
   const reader = stream.getReader();
@@ -238,7 +354,7 @@ export async function createFromReadableStream<T = unknown>(
     ) {
       throw new Error(String((parsed as { readonly d?: unknown }).d ?? "component_failed"));
     }
-    return deserializeValue(parsed, security) as T;
+    return deserializeValue(parsed, security, true, options.resolveClientReference) as T;
   }
 
   return null as T;
@@ -313,5 +429,6 @@ export function decodeReply<T = unknown>(
 ): T {
   const security = createSecuritySink(options.securityPolicy);
   const parsed = JSON.parse(encoded) as unknown;
-  return deserializeValue(parsed, security) as T;
+  // Replies come from the client, which must never be able to construct server elements.
+  return deserializeValue(parsed, security, false) as T;
 }

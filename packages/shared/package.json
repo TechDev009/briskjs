@@ -9,5 +9,6 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"]
+  "files": ["dist", "!dist/**/*.test.*"],
+  "license": "MIT"
 }

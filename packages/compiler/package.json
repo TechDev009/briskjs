@@ -10,8 +10,10 @@
     }
   },
   "dependencies": {
-    "@reactant/core": "*",
-    "@reactant/shared": "*"
+    "@babel/parser": "^7.29.21",
+    "@reactant/core": "0.0.1",
+    "@reactant/shared": "0.0.1"
   },
-  "files": ["dist"]
+  "files": ["dist", "!dist/**/*.test.*"],
+  "license": "MIT"
 }

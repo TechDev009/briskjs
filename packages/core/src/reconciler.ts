@@ -1,4 +1,4 @@
-import { type SafePropKey, isUrlAttribute } from "@reactant/security";
+import { type SafePropKey, needsUrlSanitizing } from "@reactant/security";
 import { EngineInvariantError, VNodeFlag, isEventPropName } from "@reactant/shared";
 import type { ClassComponentCtor, Component } from "./class-component.ts";
 import { type Context, isContextConsumer, isContextProvider } from "./context.ts";
@@ -21,6 +21,7 @@ import {
   cleanupHooks,
   createFormStatusChannel,
   resumeHooks,
+  rootTreePath,
   runWithHookContext,
 } from "./hooks.ts";
 import { ERROR_BOUNDARY_SYMBOL, type ErrorBoundaryProps, type PortalVNode } from "./jsx-runtime.ts";
@@ -157,6 +158,9 @@ interface MountedComponent<THostNode, TTextNode> {
   errorCaught: boolean;
   caughtError: unknown;
   readsContext?: boolean;
+  provided?: ProvidedContext;
+  /** The last render threw, so `props` are ahead of what is on screen. */
+  stale?: boolean;
 }
 
 type MountedNode<THostNode, TTextNode> =
@@ -170,6 +174,30 @@ type MountedNode<THostNode, TTextNode> =
   | MountedComponent<THostNode, TTextNode>;
 
 type NormalizedChild = string | VNode | null;
+
+interface ProvidedContext {
+  readonly base: ReadonlyMap<symbol, unknown>;
+  readonly value: unknown;
+  readonly map: ReadonlyMap<symbol, unknown>;
+}
+
+/**
+ * A provider hands down the same map until its value or the outer context changes, so that
+ * re-rendering it does not re-render every consumer below.
+ */
+function provideContext(
+  provider: { contextMap: ReadonlyMap<symbol, unknown>; provided?: ProvidedContext },
+  id: symbol,
+  value: unknown,
+): ReadonlyMap<symbol, unknown> {
+  const last = provider.provided;
+  if (last !== undefined && last.base === provider.contextMap && Object.is(last.value, value)) {
+    return last.map;
+  }
+  const map = new Map(provider.contextMap).set(id, value);
+  provider.provided = { base: provider.contextMap, value, map };
+  return map;
+}
 
 export interface ReconcilerHostHooks<THostNode> {
   readonly attachEventBoundary?: (hostNode: THostNode, boundary: EventBoundary | null) => void;
@@ -186,6 +214,7 @@ export interface ReconcilerHostHooks<THostNode> {
   readonly onCaughtError?: (error: unknown, info?: unknown) => void;
   readonly onUncaughtError?: (error: unknown, info?: unknown) => void;
   readonly isContinuousUpdate?: () => boolean;
+  readonly identifierPrefix?: string | undefined;
 }
 
 const MAX_RENDER_PASSES = 25;
@@ -205,6 +234,7 @@ export function createReconciler<THostNode, TTextNode>(
   hostHooks: ReconcilerHostHooks<THostNode> = {},
 ): { createRoot(container: THostNode): ReconcilerRoot } {
   let nextComponentId = 1;
+  const rootPath = rootTreePath(hostHooks);
 
   function flattenChildren(input: unknown, out: NormalizedChild[]): void {
     if (input === null || input === undefined || typeof input === "boolean") {
@@ -349,7 +379,7 @@ export function createReconciler<THostNode, TTextNode>(
         continue;
       }
 
-      if (isUrlAttribute(rawKey) && typeof nextValue === "string") {
+      if (needsUrlSanitizing(rawKey, nextValue, tag)) {
         const safeUrl = host.security.sanitizeUrl(nextValue, rawKey);
         host.setUrlProp(hostNode, safeKey, safeUrl);
         continue;
@@ -666,6 +696,7 @@ export function createReconciler<THostNode, TTextNode>(
         hookIndex: 0,
         idCounter: 0,
         isServer: hydrationCursors !== null,
+        idPrefix: hostHooks.identifierPrefix,
         readContext<T>(ctx: Context<T>): T {
           comp.readsContext = true;
           if (comp.contextMap.has(ctx._id)) {
@@ -870,10 +901,19 @@ export function createReconciler<THostNode, TTextNode>(
       comp: MountedComponent<THostNode, TTextNode>,
       anchor: THostNode | TTextNode | null,
     ): MountedNode<THostNode, TTextNode> | null {
+      comp.stale = true;
+      const child = renderComponentBody(comp, anchor);
+      comp.stale = false;
+      return child;
+    }
+
+    function renderComponentBody(
+      comp: MountedComponent<THostNode, TTextNode>,
+      anchor: THostNode | TTextNode | null,
+    ): MountedNode<THostNode, TTextNode> | null {
       if (isContextProvider(comp.type)) {
         const ctx = comp.type._context;
-        const nextMap = new Map(comp.contextMap);
-        nextMap.set(ctx._id, comp.props["value"]);
+        const nextMap = provideContext(comp, ctx._id, comp.props["value"]);
         return patchSingleChild(
           comp.parentHost,
           comp.child,
@@ -1045,12 +1085,13 @@ export function createReconciler<THostNode, TTextNode>(
       if (typeof item === "string") {
         if (hydrationCursors !== null && host.isTextNode !== undefined) {
           const cur = hydrationCursors.get(parentHost) ?? null;
-          if (cur !== null && host.isTextNode(cur)) {
+          // The server writes nothing for "": it neither adopts a node nor mismatches.
+          if (item !== "" && cur !== null && host.isTextNode(cur)) {
             hydrationCursors.set(parentHost, host.nextSibling?.(cur) ?? null);
             host.setText(cur, item);
             return { kind: K_TEXT, key: null, text: item, hostNode: cur };
           }
-          if (item.length > 0) reportHydrationMismatch("Expected text.");
+          if (item !== "") reportHydrationMismatch("Expected text.");
           const textNode = host.createText(item);
           host.insertBefore(parentHost, textNode, (cur ?? anchor) as THostNode | null);
           return { kind: K_TEXT, key: null, text: item, hostNode: textNode };
@@ -1138,7 +1179,8 @@ export function createReconciler<THostNode, TTextNode>(
 
         const rawChildren = vnode.props["children"];
         let mountedChildren: MountedNode<THostNode, TTextNode>[];
-        if (adopted && tag === "noscript") {
+        // Scripting is on, so the client never builds <noscript> content (its images would load).
+        if (tag === "noscript") {
           mountedChildren = [];
         } else {
           const savedHydration = wrapperMode === 2 ? hydrationCursors : undefined;
@@ -1202,7 +1244,13 @@ export function createReconciler<THostNode, TTextNode>(
         }
         let hoisted = false;
         if (adopted) {
-          if (vnode.props["dangerouslySetInnerHTML"] === undefined && tag !== "noscript") {
+          const textIsValue =
+            tag === "textarea" && (rawChildren === null || rawChildren === undefined);
+          if (
+            vnode.props["dangerouslySetInnerHTML"] === undefined &&
+            tag !== "noscript" &&
+            !textIsValue
+          ) {
             trimHydrationSiblings(el);
           } else {
             hydrationCursors?.delete(el);
@@ -1389,7 +1437,8 @@ export function createReconciler<THostNode, TTextNode>(
         return comp;
       }
 
-      throw new EngineInvariantError(`Bad flags: ${flags}`);
+      const got = vnode.type === null ? "null" : typeof vnode.type;
+      throw new EngineInvariantError(`Element type is invalid: got ${got}.`);
     }
 
     function canReuseNode(prev: MountedNode<THostNode, TTextNode>, next: NormalizedChild): boolean {
@@ -1469,7 +1518,7 @@ export function createReconciler<THostNode, TTextNode>(
           const prevMultiple = isSelect && Boolean(prev.props["multiple"]);
           applyElementProps(prev.hostNode, prev.props, nextPropsToApply, prev.tag);
           prev.props = nextPropsToApply;
-          const rawChildren = vnode.props["children"];
+          const rawChildren = prev.tag === "noscript" ? null : vnode.props["children"];
           const prevNs = currentNamespace;
           currentNamespace = resolveChildNs(prev.tag, resolveElementNs(prev.tag, prevNs));
           try {
@@ -1652,20 +1701,13 @@ export function createReconciler<THostNode, TTextNode>(
         if (prev.kind === K_COMPONENT) {
           const prevMap = prev.contextMap;
           if (
-            isMemoType(prev.type) &&
             prev.ref === vnode.ref &&
-            prev.type.compare(prev.props, vnode.props)
+            !prev.stale &&
+            ((prev.props === vnode.props && !prev.dirty) ||
+              (isMemoType(prev.type) && prev.type.compare(prev.props, vnode.props)))
           ) {
-            if (prevMap !== contextMap) {
-              prev.contextMap = contextMap;
-              syncActivityEffects(prev, prevMap, contextMap, queueEffect);
-              if (prev.readsContext) {
-                prev.dirty = false;
-                prev.child = renderComponentChild(prev, anchor);
-              } else if (prev.child !== null) {
-                propagateContext(prev.child, contextMap, anchor);
-              }
-            }
+            // Context can still reach consumers below a skipped component.
+            if (prevMap !== contextMap) propagateContext(prev, contextMap, anchor);
             return prev;
           }
           prev.props = vnode.props;
@@ -1914,6 +1956,8 @@ export function createReconciler<THostNode, TTextNode>(
         const oldChild = prevChildren[k];
         if (oldChild === undefined) continue;
         if (oldChild.key !== null) {
+          const shadowed = keyedOld.get(oldChild.key);
+          if (shadowed !== undefined) unkeyedOld.push(shadowed);
           keyedOld.set(oldChild.key, k);
         } else {
           const nextSame = nextChildren[k];
@@ -2055,8 +2099,7 @@ export function createReconciler<THostNode, TTextNode>(
       const prevMap = node.contextMap;
       node.contextMap = contextMap;
       if (isContextProvider(node.type)) {
-        const nextMap = new Map(contextMap);
-        nextMap.set(node.type._context._id, node.props["value"]);
+        const nextMap = provideContext(node, node.type._context._id, node.props["value"]);
         if (node.child !== null) propagateContext(node.child, nextMap, anchor);
         return;
       }
@@ -2075,6 +2118,7 @@ export function createReconciler<THostNode, TTextNode>(
       } else if (node.kind === K_COMPILED) {
         if (removeHost) node.block.unmount();
       } else if (node.kind === K_ELEMENT || node.kind === K_FRAGMENT || node.kind === K_PORTAL) {
+        if (node.kind === K_PORTAL) node.boundary.release?.();
         if (node.kind === K_ELEMENT && (node.ref !== null || node.refCleanup !== undefined)) {
           detachRef(node.ref, node.refCleanup);
         }
@@ -2142,7 +2186,7 @@ export function createReconciler<THostNode, TTextNode>(
             null,
             EMPTY_CONTEXT_MAP,
             null,
-            "0",
+            rootPath,
           );
           commitEffects();
         } catch (err) {
@@ -2167,7 +2211,7 @@ export function createReconciler<THostNode, TTextNode>(
             null,
             EMPTY_CONTEXT_MAP,
             null,
-            "0",
+            rootPath,
           );
           trimHydrationSiblings(container);
         } catch (err) {

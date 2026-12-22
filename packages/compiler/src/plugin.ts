@@ -2,11 +2,13 @@ import { type CompileOptions, compileJsxFastPath } from "./transform.ts";
 
 export interface EnginePluginOptions {
   readonly aliasReact?: boolean;
+  /** Lower provably safe JSX into template blocks. Client rendering only; off by default. */
   readonly optimize?: boolean;
   readonly optimizeNodeModules?: boolean;
 }
 
-export interface BundlerAliasMap {
+/** A type alias: Vite's `alias` has an index signature, which an interface cannot satisfy. */
+export type BundlerAliasMap = {
   readonly react: string;
   readonly "react/jsx-runtime": string;
   readonly "react/jsx-dev-runtime": string;
@@ -20,7 +22,7 @@ export interface BundlerAliasMap {
   readonly "@vitejs/plugin-rsc/browser": string;
   readonly "react-server-dom-webpack/server.edge": string;
   readonly "react-server-dom-webpack/client.edge": string;
-}
+};
 
 export function createEngineBundlerAliases(): BundlerAliasMap {
   return {
@@ -42,8 +44,14 @@ export function createEngineBundlerAliases(): BundlerAliasMap {
 
 export interface ViteCompatiblePlugin {
   readonly name: string;
+  /** Must see JSX before the bundler's own JSX transform does. */
+  readonly enforce: "pre";
   config(): { readonly resolve: { readonly alias: BundlerAliasMap } } | undefined;
-  transform(code: string, id: string): { readonly code: string } | null;
+  transform(
+    code: string,
+    id: string,
+    options?: { readonly ssr?: boolean | undefined },
+  ): { readonly code: string } | null;
 }
 
 /**
@@ -52,11 +60,12 @@ export interface ViteCompatiblePlugin {
  */
 export function createVitePlugin(options: EnginePluginOptions = {}): ViteCompatiblePlugin {
   const aliasReact = options.aliasReact ?? true;
-  const optimize = options.optimize ?? true;
+  const optimize = options.optimize ?? false;
   const optimizeNodeModules = options.optimizeNodeModules ?? false;
 
   return {
     name: "engine-compiler",
+    enforce: "pre",
 
     config(): { readonly resolve: { readonly alias: BundlerAliasMap } } | undefined {
       if (!aliasReact) return undefined;
@@ -67,12 +76,14 @@ export function createVitePlugin(options: EnginePluginOptions = {}): ViteCompati
       };
     },
 
-    transform(code: string, id: string): { readonly code: string } | null {
-      if (!optimize) return null;
-      if (!id.endsWith(".tsx") && !id.endsWith(".jsx")) return null;
+    transform(code, id, transformOptions): { readonly code: string } | null {
+      // Blocks clone live DOM templates, which a server render does not have.
+      if (!optimize || transformOptions?.ssr === true) return null;
+      const filename = id.split("?")[0] ?? id;
+      if (!filename.endsWith(".tsx") && !filename.endsWith(".jsx")) return null;
 
       const compileOpts: CompileOptions = {
-        filename: id,
+        filename,
         dev: false,
         optimizeNodeModules,
       };

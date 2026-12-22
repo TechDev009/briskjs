@@ -63,6 +63,7 @@ function createInternalRoot(
     ...(options.onCaughtError !== undefined ? { onCaughtError: options.onCaughtError } : {}),
     ...(options.onUncaughtError !== undefined ? { onUncaughtError: options.onUncaughtError } : {}),
     isContinuousUpdate: isContinuous,
+    identifierPrefix: options.identifierPrefix,
     createPortalBoundary(portalContainer: Element, reactParentHost: Element): EventBoundary {
       return eventBridge.registerPortal(portalContainer, reactParentHost);
     },

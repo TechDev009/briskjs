@@ -25,6 +25,7 @@ const OPTS = {
   filename: "src/Fuzz.tsx",
   dev: false,
   optimizeNodeModules: false,
+  trustPrimitiveSlots: true,
 } as const;
 
 describe("@reactant/compiler fuzzing & invariants", () => {

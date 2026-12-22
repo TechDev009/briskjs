@@ -13,14 +13,16 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
       filename: "src/Card.tsx",
       dev: false,
       optimizeNodeModules: false,
+      trustPrimitiveSlots: true,
     });
 
     expect(res.fellBackToVdom).toBe(false);
     expect(res.blocks).toHaveLength(1);
-    expect(res.blocks[0]?.staticHtmlTemplate).toBe('<div class="card">Hello  </div>');
+    // The comment keeps the parser from merging the two text nodes into one.
+    expect(res.blocks[0]?.staticHtmlTemplate).toBe('<div class="card">Hello <!----> </div>');
     expect(res.blocks[0]?.slots).toEqual([
       { kind: "attr", attrName: "title", expression: "label", path: [] },
-      { kind: "text", expression: "name", path: [1] },
+      { kind: "text", expression: "name", path: [2] },
     ]);
     expect(res.code).toContain("createCompiledBlockVNode(__block_0, [label, name])");
   });
@@ -30,6 +32,7 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
       filename: "src/A.tsx",
       dev: false,
       optimizeNodeModules: false,
+      trustPrimitiveSlots: true,
     });
     expect(withSpread.fellBackToVdom).toBe(false);
     expect(withSpread.blocks[0]?.slots).toEqual([
@@ -41,6 +44,7 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
       filename: "src/H.tsx",
       dev: false,
       optimizeNodeModules: false,
+      trustPrimitiveSlots: true,
     });
     expect(withHtml.fellBackToVdom).toBe(false);
     expect(withHtml.blocks[0]?.slots).toEqual([
@@ -51,6 +55,7 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
       filename: "src/C.tsx",
       dev: false,
       optimizeNodeModules: false,
+      trustPrimitiveSlots: true,
     });
     expect(withClone.fellBackToVdom).toBe(true);
 
@@ -58,6 +63,7 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
       filename: "node_modules/some-lib/index.tsx",
       dev: false,
       optimizeNodeModules: false,
+      trustPrimitiveSlots: true,
     });
     expect(inNodeModules.fellBackToVdom).toBe(true);
   });
@@ -68,6 +74,7 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
       filename: "src/Form.tsx",
       dev: false,
       optimizeNodeModules: false,
+      trustPrimitiveSlots: true,
     });
     expect(res.fellBackToVdom).toBe(false);
     expect(res.count).toBe(1);
@@ -77,6 +84,7 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
       filename: "src/Form.tsx",
       dev: false,
       optimizeNodeModules: false,
+      trustPrimitiveSlots: true,
     });
     expect(member.fellBackToVdom).toBe(false);
     expect(member.code).toBe(`createElement(Card.Header, { title: "Hi" })`);
@@ -86,7 +94,12 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
     const { compileAllFastPaths } = await import("./transform.ts");
     const res = compileAllFastPaths(
       "const l = rows.map((r) => <li key={r.id}>{r.name}</li>); const b = ok ? <span>{a}</span> : <em>{c}</em>; const x = <Badge count={n} />;",
-      { filename: "src/Page.tsx", dev: false, optimizeNodeModules: false },
+      {
+        filename: "src/Page.tsx",
+        dev: false,
+        optimizeNodeModules: false,
+        trustPrimitiveSlots: true,
+      },
     );
     expect(res.fellBackToVdom).toBe(false);
     expect(res.lists).toHaveLength(1);
@@ -109,11 +122,12 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
     expect(aliases["react-server-dom-webpack/server.edge"]).toBe("@reactant/compat/rsc");
     expect(aliases["react-server-dom-webpack/client.edge"]).toBe("@reactant/compat/rsc");
 
-    const plugin = createVitePlugin();
+    const app = "export function App() { return <span id={id}>{String(txt)}</span>; }";
+    expect(createVitePlugin().transform(app, "src/App.tsx")).toBeNull();
+    const plugin = createVitePlugin({ optimize: true });
     expect(plugin.config()?.resolve.alias).toEqual(aliases);
-    expect(plugin.transform("<span id={id}>{txt}</span>", "src/App.tsx")?.code).toContain(
-      "createCompiledBlockVNode",
-    );
+    expect(plugin.transform(app, "src/App.tsx")?.code).toContain("createCompiledBlockVNode");
+    expect(plugin.transform(app, "src/App.tsx", { ssr: true })).toBeNull();
     expect(plugin.transform("const x = 1;", "src/util.ts")).toBeNull();
   });
 
@@ -124,6 +138,7 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
       filename: "src/List.tsx",
       dev: false,
       optimizeNodeModules: false,
+      trustPrimitiveSlots: true,
     });
     expect(res.fellBackToVdom).toBe(false);
     expect(res.lists).toHaveLength(1);
@@ -136,6 +151,7 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
       filename: "src/List.tsx",
       dev: false,
       optimizeNodeModules: false,
+      trustPrimitiveSlots: true,
     });
     expect(unkeyed.fellBackToVdom).toBe(true);
   });
@@ -143,7 +159,12 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
   it("compiles nested HTML element trees and keyed nested rows with exact DOM childNodes paths", () => {
     const nested = compileJsxFastPath(
       `const row = <tr><td className="id">{id}</td><td><a href={url}>{label}</a></td></tr>;`,
-      { filename: "src/Row.tsx", dev: false, optimizeNodeModules: false },
+      {
+        filename: "src/Row.tsx",
+        dev: false,
+        optimizeNodeModules: false,
+        trustPrimitiveSlots: true,
+      },
     );
     expect(nested.fellBackToVdom).toBe(false);
     expect(nested.blocks[0]?.staticHtmlTemplate).toBe(
@@ -157,7 +178,12 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
 
     const nestedList = compileListMapFastPath(
       "rows.map((r) => (<tr key={r.id}><td>{r.id}</td><td><button onClick={r.onRemove}>{r.label}</button></td></tr>))",
-      { filename: "src/Table.tsx", dev: false, optimizeNodeModules: false },
+      {
+        filename: "src/Table.tsx",
+        dev: false,
+        optimizeNodeModules: false,
+        trustPrimitiveSlots: true,
+      },
     );
     expect(nestedList.fellBackToVdom).toBe(false);
     expect(nestedList.lists[0]?.keyExpression).toBe("r.id");
@@ -169,7 +195,12 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
   it("compiles SVG element trees preserving camelCase attributes and marking isSvg", () => {
     const svg = compileJsxFastPath(
       `const icon = <svg viewBox="0 0 24 24" className="ico"><path d={d} /></svg>;`,
-      { filename: "src/Icon.tsx", dev: false, optimizeNodeModules: false },
+      {
+        filename: "src/Icon.tsx",
+        dev: false,
+        optimizeNodeModules: false,
+        trustPrimitiveSlots: true,
+      },
     );
     expect(svg.fellBackToVdom).toBe(false);
     expect(svg.blocks[0]?.isSvg).toBe(true);
@@ -185,7 +216,12 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
     const { compileConditionalFastPath } = await import("./transform.ts");
     const res = compileConditionalFastPath(
       `const out = ok ? <span className="yes">{a}</span> : <span className="no">{b}</span>;`,
-      { filename: "src/Toggle.tsx", dev: false, optimizeNodeModules: false },
+      {
+        filename: "src/Toggle.tsx",
+        dev: false,
+        optimizeNodeModules: false,
+        trustPrimitiveSlots: true,
+      },
     );
     expect(res.fellBackToVdom).toBe(false);
     expect(res.blocks).toHaveLength(2);

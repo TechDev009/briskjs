@@ -1,9 +1,14 @@
 export {
+  acceptsBoolean,
   BOOLEAN_ATTRIBUTES,
+  cssPropertyName,
   DOM_PROPERTY_ATTRIBUTES,
   extractEventSpec,
+  isBooleanAttr,
   isEventPropName,
   isInlineEventAttr,
+  isSafeAttributeName,
+  isSafeTagName,
   isStringBooleanAttr,
   normalizeHtmlAttrName,
 } from "./dom-props.ts";

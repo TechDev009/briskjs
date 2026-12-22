@@ -19,6 +19,32 @@ export interface ErrorBoundaryProps extends Record<string, unknown> {
   readonly children?: unknown;
 }
 
+type HostProps = Record<string, unknown> & {
+  // biome-ignore lint/suspicious/noExplicitAny: handlers name the event type they expect.
+  [handler: `on${string}`]: ((event: any) => void) | null | undefined;
+};
+
+/** Lets TypeScript check TSX under `jsxImportSource`. Host props are deliberately loose. */
+export declare namespace JSX {
+  type Element = VNode;
+  type ElementType = VNodeType;
+  interface ElementAttributesProperty {
+    props: object;
+  }
+  interface ElementChildrenAttribute {
+    children: object;
+  }
+  interface IntrinsicAttributes {
+    key?: string | number | null | undefined;
+  }
+  interface IntrinsicClassAttributes<T> {
+    ref?: RefTarget<T> | null | undefined;
+  }
+  interface IntrinsicElements {
+    [tag: string]: HostProps;
+  }
+}
+
 export const ERROR_BOUNDARY_SYMBOL: symbol = Symbol.for("engine.errorBoundary");
 
 export function ErrorBoundary(props: ErrorBoundaryProps): VNode {

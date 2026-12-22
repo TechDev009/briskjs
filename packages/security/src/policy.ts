@@ -1,7 +1,11 @@
 import { EngineInvariantError } from "@reactant/shared";
 import type { SafePropKey, SafeUrl, TrustedHtml } from "./brands.ts";
 
-export type SecurityViolationKind = "dangerous_url" | "forbidden_prop_key" | "untrusted_html";
+export type SecurityViolationKind =
+  | "dangerous_url"
+  | "forbidden_prop_key"
+  | "forged_element"
+  | "untrusted_html";
 
 export class SecurityViolationError extends EngineInvariantError {
   public override readonly name: string = "SecurityViolationError";
@@ -21,19 +25,21 @@ export interface SecurityPolicy {
 }
 
 export interface SecuritySink {
-  sanitizeUrl(rawUrl: string, attrName: string): SafeUrl;
+  sanitizeUrl(rawUrl: unknown, attrName: string): SafeUrl;
   validatePropKey(key: string): SafePropKey | null;
   sanitizeHtml(rawHtml: string): TrustedHtml;
 }
 
 const FORBIDDEN_PROP_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
+// Lowercase: the DOM treats `HREF` and `formaction` the same as `href` and `formAction`.
 const URL_ATTRS: ReadonlySet<string> = new Set([
   "href",
   "src",
   "action",
-  "formAction",
-  "xlinkHref",
+  "formaction",
+  "xlinkhref",
+  "xlink:href",
 ]);
 
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
@@ -55,7 +61,16 @@ export const DEFAULT_SECURITY_POLICY: SecurityPolicy = {
 };
 
 export function isUrlAttribute(attrName: string): boolean {
-  return URL_ATTRS.has(attrName);
+  return URL_ATTRS.has(attrName.toLowerCase());
+}
+
+/** Objects and arrays stringify into the attribute, so they need the same check as strings. */
+export function needsUrlSanitizing(attrName: string, value: unknown, tag?: string): boolean {
+  return (
+    (typeof value === "string" || (typeof value === "object" && value !== null)) &&
+    // `data` is only a URL on <object>; elsewhere it is an ordinary attribute.
+    (isUrlAttribute(attrName) || (tag === "object" && attrName.toLowerCase() === "data"))
+  );
 }
 
 export function isSafePropKey(key: string): key is SafePropKey {
@@ -64,7 +79,9 @@ export function isSafePropKey(key: string): key is SafePropKey {
 
 export function createSecuritySink(policy: SecurityPolicy = DEFAULT_SECURITY_POLICY): SecuritySink {
   return {
-    sanitizeUrl(rawUrl: string, attrName: string): SafeUrl {
+    sanitizeUrl(input: unknown, attrName: string): SafeUrl {
+      // Stringify once: a second `toString()` could return something else.
+      const rawUrl = String(input);
       // Strip control characters and whitespace before scheme inspection
       // to defeat obfuscated payloads like "  ja\tvAscript:alert(1)".
       const normalized = stripControlAndWhitespace(rawUrl);

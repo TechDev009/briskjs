@@ -6,23 +6,31 @@ import {
   ERROR_BOUNDARY_SYMBOL,
   type ErrorBoundaryProps,
   type VNode,
+  isContextConsumer,
   isContextProvider,
   isForwardRefType,
+  isLazyType,
   isMemoType,
   isThenable,
   isVerifiedVNode,
+  rootTreePath,
   runWithHookContext,
+  use,
 } from "@reactant/core";
 import {
   type SecurityPolicy,
   type SecuritySink,
   createSecuritySink,
-  isUrlAttribute,
+  needsUrlSanitizing,
 } from "@reactant/security";
 import {
-  BOOLEAN_ATTRIBUTES,
   VNodeFlag,
+  acceptsBoolean,
+  cssPropertyName,
+  isBooleanAttr,
   isInlineEventAttr,
+  isSafeAttributeName,
+  isSafeTagName,
   isStringBooleanAttr,
   normalizeHtmlAttrName,
 } from "@reactant/shared";
@@ -122,9 +130,9 @@ function serializeStyle(style: Readonly<Record<string, unknown>>): string {
   for (const key in style) {
     if (!Object.hasOwn(style, key)) continue;
     const val = style[key];
-    if (val === null || val === undefined || val === false) continue;
+    if (val === null || val === undefined || typeof val === "boolean" || val === "") continue;
     const isCustom = key.startsWith("--");
-    const prop = isCustom ? key : key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+    const prop = cssPropertyName(key);
     const str =
       typeof val === "number" && val !== 0 && !isCustom && !UNITLESS_CSS_PROPS.has(key)
         ? `${val}px`
@@ -145,6 +153,7 @@ export interface ServerRenderOptions {
 
 export interface NodeWritableLike {
   write(chunk: Uint8Array | string): boolean;
+  once?(event: "drain" | "close", listener: () => void): unknown;
   end(): void;
   destroy?(error?: Error): void;
 }
@@ -170,11 +179,37 @@ interface PendingSuspenseBoundary {
   readonly children: unknown;
   readonly contextMap: ReadonlyMap<symbol, unknown>;
   readonly treePath: string;
+  readonly attempts: number;
 }
+
+const MAX_SUSPEND_RETRIES = 1000;
 
 interface SuspenseStreamCollector {
   nextId: number;
   readonly pending: PendingSuspenseBoundary[];
+}
+
+/** State shared by one synchronous render pass. */
+interface RenderPass {
+  readonly security: SecuritySink;
+  readonly collector: SuspenseStreamCollector | null;
+  readonly staticMarkup: boolean;
+  /** Where hoisted `<title>` / `<meta>` / `<link>` go, or `null` to leave them in place. */
+  readonly head: string[] | null;
+  /** Depth inside `<svg>` / `<noscript>`, where those tags are not document metadata. */
+  noHoist: number;
+  selectValue: unknown;
+}
+
+const HOISTABLE_TAGS: ReadonlySet<string> = new Set(["title", "meta", "link"]);
+
+function createPass(
+  security: SecuritySink,
+  collector: SuspenseStreamCollector | null,
+  staticMarkup: boolean,
+  head: string[] | null,
+): RenderPass {
+  return { security, collector, staticMarkup, head, noHoist: 0, selectValue: undefined };
 }
 
 function createServerHookContext(
@@ -207,431 +242,453 @@ interface TextCursor {
   prevWasText: boolean;
 }
 
-let activeSelectValue: unknown;
-
-function renderNodeToString(
-  input: unknown,
-  security: SecuritySink,
-  contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
-  collector: SuspenseStreamCollector | null,
-  cursor?: TextCursor,
-  staticMarkup = false,
-): string {
-  if (input === null || input === undefined || typeof input === "boolean") {
-    return "";
-  }
-  if (typeof input === "string") {
-    if (cursor !== undefined) {
-      const prefix = !staticMarkup && cursor.prevWasText ? "<!-- -->" : "";
-      cursor.prevWasText = true;
-      return prefix + escapeHtml(input);
-    }
-    return escapeHtml(input);
-  }
-  if (typeof input === "number") {
-    if (cursor !== undefined) {
-      const prefix = !staticMarkup && cursor.prevWasText ? "<!-- -->" : "";
-      cursor.prevWasText = true;
-      return `${prefix}${input}`;
-    }
-    return String(input);
-  }
+/*
+ * Tree paths feed `useId`, so they must follow the client reconciler exactly: a lone child
+ * keeps its parent's path, while list, element and fragment children are indexed.
+ */
+function flattenChildren(input: unknown, out: unknown[]): unknown[] {
   if (Array.isArray(input)) {
-    let out = "";
-    const state = cursor ?? { prevWasText: false };
-    const len = input.length;
-    for (let i = 0; i < len; i += 1) {
-      const item = input[i];
-      if (typeof item === "string") {
-        if (!staticMarkup && state.prevWasText) out += "<!-- -->";
-        out += escapeHtml(item);
-        state.prevWasText = true;
-      } else if (isVerifiedVNode(item)) {
-        out += renderVNodeToString(
-          item,
-          security,
-          contextMap,
-          treePath,
-          collector,
-          state,
-          staticMarkup,
-        );
-      } else if (typeof item === "number") {
-        if (!staticMarkup && state.prevWasText) out += "<!-- -->";
-        out += String(item);
-        state.prevWasText = true;
-      } else if (item !== null && item !== undefined && typeof item !== "boolean") {
-        out += renderNodeToString(
-          item,
-          security,
-          contextMap,
-          `${treePath}.${i}`,
-          collector,
-          state,
-          staticMarkup,
-        );
-      }
-    }
+    for (let i = 0; i < input.length; i += 1) flattenChildren(input[i], out);
     return out;
   }
-  if (isVerifiedVNode(input)) {
-    return renderVNodeToString(
-      input,
-      security,
-      contextMap,
-      treePath,
-      collector,
-      cursor,
-      staticMarkup,
-    );
+  if (isLazyType(input)) return flattenChildren(input._init(input._payload), out);
+  if (isThenable(input)) return flattenChildren(use(input), out);
+  // As on the client, data is never a child; passed through, it would recurse forever.
+  if (typeof input === "object" && input !== null && !isVerifiedVNode(input)) {
+    throw new Error("Objects are not valid as a child: only elements, strings and numbers are.");
   }
+  out.push(input);
+  return out;
+}
+
+function renderText(text: string, pass: RenderPass, cursor?: TextCursor): string {
+  // An empty string leaves no node, so it must not count as the previous text.
+  if (cursor === undefined || text === "") return escapeHtml(text);
+  const separator = !pass.staticMarkup && cursor.prevWasText ? "<!-- -->" : "";
+  cursor.prevWasText = true;
+  return separator + escapeHtml(text);
+}
+
+function renderChild(
+  input: unknown,
+  pass: RenderPass,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  treePath: string,
+  cursor?: TextCursor,
+): string {
+  if (typeof input === "string") return renderText(input, pass, cursor);
+  if (typeof input === "number") return renderText(String(input), pass, cursor);
+  if (isVerifiedVNode(input)) {
+    return renderVNodeToString(input, pass, contextMap, treePath, cursor);
+  }
+  if (input === null || input === undefined || typeof input !== "object") return "";
+  const flat = flattenChildren(input, []);
+  if (flat.length === 1) return renderChild(flat[0], pass, contextMap, treePath, cursor);
+  return renderItems(flat, pass, contextMap, treePath, cursor);
+}
+
+function renderItems(
+  items: readonly unknown[],
+  pass: RenderPass,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  treePath: string,
+  cursor: TextCursor = { prevWasText: false },
+): string {
+  let out = "";
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (typeof item === "string") out += renderText(item, pass, cursor);
+    else if (typeof item === "number") out += renderText(String(item), pass, cursor);
+    else if (isVerifiedVNode(item)) {
+      out += renderVNodeToString(item, pass, contextMap, `${treePath}.${i}`, cursor);
+    }
+  }
+  return out;
+}
+
+function renderList(
+  input: unknown,
+  pass: RenderPass,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  treePath: string,
+  cursor?: TextCursor,
+): string {
+  return renderItems(flattenChildren(input, []), pass, contextMap, treePath, cursor);
+}
+
+/** `<style>` and `<script>` are raw text: escaping entities corrupts them. */
+function escapeRawText(tag: "style" | "script", text: string): string {
+  // Break up the tag name so the content can neither close nor reopen the element.
+  return tag === "script"
+    ? text.replace(/(<\/?)(s)(?=cript)/gi, (_, open, s) => `${open}\\u00${s === "s" ? "73" : "53"}`)
+    : text.replace(/(<\/?)(s)(?=tyle)/gi, (_, open, s) => `${open}\\${s === "s" ? "73" : "53"} `);
+}
+
+function isUnwritable(value: unknown): boolean {
+  return typeof value === "boolean" || typeof value === "function" || typeof value === "symbol";
+}
+
+function renderAttributes(tag: string, props: VNode["props"], pass: RenderPass): string {
+  let out = "";
+  for (const rawKey in props) {
+    if (
+      rawKey === "children" ||
+      rawKey === "key" ||
+      rawKey === "ref" ||
+      rawKey === "dangerouslySetInnerHTML" ||
+      rawKey === "suppressHydrationWarning" ||
+      rawKey === "suppressContentEditableWarning"
+    ) {
+      continue;
+    }
+
+    const val = props[rawKey];
+    if (rawKey === "className") {
+      if (val !== null && val !== undefined && !isUnwritable(val)) {
+        out += ` class="${escapeHtml(String(val))}"`;
+      }
+      continue;
+    }
+
+    if (!Object.hasOwn(props, rawKey)) continue;
+    if (isInlineEventAttr(rawKey)) continue;
+
+    const safeKey = pass.security.validatePropKey(rawKey);
+    if (safeKey === null) continue;
+
+    if (rawKey === "style" && typeof val === "object" && val !== null) {
+      const css = serializeStyle(val as Readonly<Record<string, unknown>>);
+      if (css.length > 0) out += ` style="${escapeHtml(css)}"`;
+      continue;
+    }
+
+    if (val === null || val === undefined) continue;
+    const valType = typeof val;
+    if (
+      valType === "function" ||
+      valType === "symbol" ||
+      (valType === "object" && tag.includes("-"))
+    ) {
+      continue;
+    }
+
+    // A textarea's value is its content, and a select's is carried by its options.
+    if (
+      (safeKey === "value" || safeKey === "defaultValue") &&
+      (tag === "select" || tag === "textarea")
+    ) {
+      continue;
+    }
+
+    // A controlled prop wins over its default, and each attribute is written once.
+    if (safeKey === "defaultChecked") {
+      if (val && props["checked"] === undefined) out += ' checked=""';
+      continue;
+    }
+
+    if (safeKey === "defaultValue" && tag === "input") {
+      if ((props["value"] ?? null) === null) out += ` value="${escapeHtml(String(val))}"`;
+      continue;
+    }
+
+    const attrName = normalizeHtmlAttrName(safeKey);
+    if (!isSafeAttributeName(attrName)) continue;
+    if (isStringBooleanAttr(attrName)) {
+      out += ` ${attrName}="${escapeHtml(String(val))}"`;
+      continue;
+    }
+
+    if (typeof val === "boolean" && !acceptsBoolean(attrName, tag)) continue;
+    if (val === false) continue;
+
+    const boolean = isBooleanAttr(attrName);
+    if (boolean && !val) continue;
+    if (boolean || val === true) {
+      out += ` ${attrName}=""`;
+      continue;
+    }
+
+    if (needsUrlSanitizing(safeKey, val, tag)) {
+      out += ` ${attrName}="${escapeHtml(pass.security.sanitizeUrl(val, safeKey))}"`;
+      continue;
+    }
+
+    if (rawKey === "selected" && tag === "option" && pass.selectValue !== undefined) continue;
+
+    out += ` ${attrName}="${escapeHtml(String(val))}"`;
+  }
+
+  if (tag === "option" && pass.selectValue !== undefined) {
+    const rawChild = props["children"];
+    const optVal =
+      props["value"] !== undefined
+        ? String(props["value"])
+        : typeof rawChild === "string" || typeof rawChild === "number"
+          ? String(rawChild)
+          : "";
+    const selected = pass.selectValue;
+    const isSelected = Array.isArray(selected)
+      ? selected.some((v) => String(v) === optVal)
+      : String(selected) === optVal;
+    if (isSelected) out += ' selected=""';
+  }
+
+  return out;
+}
+
+/** The markup between the open and close tags, or `null` when there is none. */
+function renderElementContent(
+  tag: string,
+  props: VNode["props"],
+  pass: RenderPass,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  treePath: string,
+): string | null {
+  const html = props["dangerouslySetInnerHTML"];
+  if (html !== null && html !== undefined) {
+    const inner = (html as { readonly __html?: unknown }).__html;
+    const raw = typeof inner === "string" ? inner : "";
+    return tag === "style" ? escapeRawText(tag, raw) : pass.security.sanitizeHtml(raw);
+  }
+
+  const children = props["children"];
+  if (tag === "textarea") {
+    const value = props["value"] ?? props["defaultValue"] ?? children;
+    if (value === null || value === undefined) return null;
+    const text = String(value);
+    // The HTML parser drops one leading newline, so add one for it to drop.
+    return escapeHtml(text.startsWith("\n") ? `\n${text}` : text);
+  }
+  if (children === null || children === undefined || typeof children === "boolean") return null;
+
+  if (tag === "style" || tag === "script") {
+    const parts = flattenChildren(children, []).filter(
+      (part) => typeof part === "string" || typeof part === "number",
+    );
+    return escapeRawText(tag, parts.join(""));
+  }
+
+  if (typeof children === "string") return escapeHtml(children);
+  if (typeof children === "number") return String(children);
+  return renderList(children, pass, contextMap, treePath);
+}
+
+function renderElement(
+  vnode: VNode,
+  pass: RenderPass,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  treePath: string,
+  cursor?: TextCursor,
+): string {
+  const tag = vnode.type as string;
+  if (!isSafeTagName(tag)) throw new Error(`Invalid tag: ${tag}`);
+  const props = vnode.props;
+  const hoisted =
+    pass.head !== null &&
+    pass.noHoist === 0 &&
+    HOISTABLE_TAGS.has(tag) &&
+    props["itemProp"] === undefined;
+  // A hoisted tag leaves no markup behind, so the surrounding text stays adjacent.
+  if (!hoisted && cursor !== undefined) cursor.prevWasText = false;
+
+  const open = `<${tag}${renderAttributes(tag, props, pass)}`;
+  const previousSelect = pass.selectValue;
+  const blocksHoist = tag === "svg" || tag === "noscript";
+  if (tag === "select") {
+    pass.selectValue = props["value"] ?? props["defaultValue"] ?? previousSelect;
+  }
+  if (blocksHoist) pass.noHoist += 1;
+  let content: string | null;
+  try {
+    content = renderElementContent(tag, props, pass, contextMap, treePath);
+  } finally {
+    pass.selectValue = previousSelect;
+    if (blocksHoist) pass.noHoist -= 1;
+  }
+
+  const markup =
+    content === null && VOID_ELEMENTS_RE.test(tag)
+      ? `${open}/>`
+      : `${open}>${content ?? ""}</${tag}>`;
+  if (!hoisted) return markup;
+  pass.head?.push(markup);
   return "";
+}
+
+/** Runs `render`, discarding anything it hoisted if it throws. */
+function attempt(pass: RenderPass, render: () => string): string {
+  const mark = pass.head?.length ?? 0;
+  try {
+    return render();
+  } catch (err) {
+    if (pass.head !== null) pass.head.length = mark;
+    throw err;
+  }
+}
+
+function renderSuspense(
+  vnode: VNode,
+  pass: RenderPass,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  treePath: string,
+  cursor?: TextCursor,
+): string {
+  const children = vnode.props["children"];
+  // The markers delimit the boundary for streaming swaps and hydration, as React does.
+  const [open, close] = pass.staticMarkup ? ["", ""] : ["<!--$-->", "<!--/$-->"];
+  if (cursor !== undefined) cursor.prevWasText = false;
+  try {
+    const content = attempt(pass, () =>
+      renderChild(children, pass, contextMap, `${treePath}.s`, cursor),
+    );
+    if (cursor !== undefined) cursor.prevWasText = false;
+    return `${open}${content}${close}`;
+  } catch (thrown) {
+    if (!isThenable(thrown)) throw thrown;
+    const fallback = renderChild(vnode.props["fallback"], pass, contextMap, `${treePath}.sf`);
+    if (pass.collector !== null) {
+      const id = pass.collector.nextId++;
+      pass.collector.pending.push({
+        id,
+        promise: thrown,
+        children,
+        contextMap,
+        treePath: `${treePath}.s`,
+        attempts: 0,
+      });
+      return `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
+    }
+    return pass.staticMarkup ? fallback : `<!--$!--><template></template>${fallback}<!--/$-->`;
+  }
+}
+
+function renderComponent(
+  vnode: VNode,
+  type: VNode["type"],
+  pass: RenderPass,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  treePath: string,
+  cursor?: TextCursor,
+): string {
+  if (isContextProvider(type)) {
+    const nextMap = new Map(contextMap);
+    nextMap.set(type._context._id, vnode.props["value"]);
+    return renderChild(vnode.props["children"], pass, nextMap, `${treePath}.p`, cursor);
+  }
+  if (isContextConsumer(type)) {
+    const context = type._consumerContext;
+    const value = contextMap.has(context._id) ? contextMap.get(context._id) : context._defaultValue;
+    const render = vnode.props["children"] as (value: unknown) => unknown;
+    return renderChild(render(value), pass, contextMap, `${treePath}.cn`, cursor);
+  }
+  if (isMemoType(type)) {
+    return renderComponent(vnode, type.type, pass, contextMap, treePath, cursor);
+  }
+
+  let fn: () => unknown;
+  if (isForwardRefType(type)) fn = () => type.render(vnode.props, null);
+  else if (typeof type === "function") fn = () => (type as ComponentFn)(vnode.props);
+  else return "";
+
+  const output = runWithHookContext(createServerHookContext(treePath, contextMap), fn);
+  // A returned error boundary takes the component's own place in the tree.
+  const isBoundary = isVerifiedVNode(output) && output.type === ERROR_BOUNDARY_SYMBOL;
+  return renderChild(output, pass, contextMap, isBoundary ? treePath : `${treePath}.0`, cursor);
+}
+
+function renderClass(
+  vnode: VNode,
+  pass: RenderPass,
+  contextMap: ReadonlyMap<symbol, unknown>,
+  treePath: string,
+  cursor?: TextCursor,
+): string {
+  const Ctor = vnode.type as ClassComponentCtor;
+  const ctxType = Ctor.contextType;
+  const ctxVal =
+    ctxType !== undefined
+      ? contextMap.has(ctxType._id)
+        ? contextMap.get(ctxType._id)
+        : ctxType._defaultValue
+      : undefined;
+  const inst = new Ctor(vnode.props, ctxVal);
+  if (ctxVal !== undefined && inst.context === undefined) {
+    inst.context = ctxVal;
+  }
+  try {
+    return attempt(pass, () =>
+      renderChild(inst.render(), pass, contextMap, `${treePath}.c`, cursor),
+    );
+  } catch (err) {
+    const gds = Ctor.getDerivedStateFromError;
+    if (isThenable(err) || typeof gds !== "function") throw err;
+    const derived = gds(err);
+    if (derived !== null) inst.state = Object.assign({}, inst.state, derived);
+    return renderChild(inst.render(), pass, contextMap, `${treePath}.cfb`, cursor);
+  }
 }
 
 function renderVNodeToString(
   vnode: VNode,
-  security: SecuritySink,
+  pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
   treePath: string,
-  collector: SuspenseStreamCollector | null,
   cursor?: TextCursor,
-  staticMarkup = false,
 ): string {
   const flags = vnode.flags;
   if ((flags & VNodeFlag.Element) !== 0) {
-    if (cursor !== undefined) cursor.prevWasText = false;
-    const tag = vnode.type as string;
-    const props = vnode.props;
-    let out = `<${tag}`;
-    let innerHtmlOverride: string | null = null;
-
-    for (const rawKey in props) {
-      if (
-        rawKey === "children" ||
-        rawKey === "key" ||
-        rawKey === "ref" ||
-        rawKey === "suppressHydrationWarning" ||
-        rawKey === "suppressContentEditableWarning"
-      ) {
-        continue;
-      }
-
-      const val = props[rawKey];
-      if (rawKey === "className") {
-        if (val !== null && val !== undefined && val !== false) {
-          out += ` class="${escapeHtml(String(val))}"`;
-        }
-        continue;
-      }
-
-      if (!Object.hasOwn(props, rawKey)) continue;
-      if (isInlineEventAttr(rawKey)) continue;
-
-      const safeKey = security.validatePropKey(rawKey);
-      if (safeKey === null) continue;
-
-      if (rawKey === "dangerouslySetInnerHTML") {
-        if (val === null || val === undefined) continue;
-        const htmlObj = val as { readonly __html?: unknown };
-        const rawHtml = typeof htmlObj.__html === "string" ? htmlObj.__html : "";
-        innerHtmlOverride = security.sanitizeHtml(rawHtml);
-        continue;
-      }
-
-      if (rawKey === "style" && typeof val === "object" && val !== null) {
-        const css = serializeStyle(val as Readonly<Record<string, unknown>>);
-        if (css.length > 0) out += ` style="${escapeHtml(css)}"`;
-        continue;
-      }
-
-      if (val === null || val === undefined) continue;
-      const valType = typeof val;
-      if (
-        valType === "function" ||
-        valType === "symbol" ||
-        (valType === "object" && tag.includes("-"))
-      ) {
-        continue;
-      }
-
-      if (safeKey === "defaultChecked") {
-        if (val) out += ' checked=""';
-        continue;
-      }
-
-      if (safeKey === "defaultValue" && tag === "input") {
-        out += ` value="${escapeHtml(String(val))}"`;
-        continue;
-      }
-
-      if ((safeKey === "value" || safeKey === "defaultValue") && tag === "select") {
-        continue;
-      }
-
-      const attrName = normalizeHtmlAttrName(safeKey);
-      if (isStringBooleanAttr(attrName)) {
-        out += ` ${attrName}="${escapeHtml(String(val))}"`;
-        continue;
-      }
-
-      if (val === false) continue;
-
-      if (BOOLEAN_ATTRIBUTES.has(attrName) || val === true) {
-        out += ` ${attrName}=""`;
-        continue;
-      }
-
-      if (isUrlAttribute(safeKey) && typeof val === "string") {
-        const safeUrl = security.sanitizeUrl(val, safeKey);
-        out += ` ${attrName}="${escapeHtml(safeUrl)}"`;
-        continue;
-      }
-
-      if (rawKey === "selected" && tag === "option" && activeSelectValue !== undefined) {
-        continue;
-      }
-
-      out += ` ${attrName}="${escapeHtml(String(val))}"`;
-    }
-
-    if (tag === "option" && activeSelectValue !== undefined) {
-      const rawChild = props["children"];
-      const optVal =
-        props["value"] !== undefined
-          ? String(props["value"])
-          : typeof rawChild === "string" || typeof rawChild === "number"
-            ? String(rawChild)
-            : "";
-      const isSelected = Array.isArray(activeSelectValue)
-        ? activeSelectValue.some((v) => String(v) === optVal)
-        : String(activeSelectValue) === optVal;
-      if (isSelected) out += ' selected=""';
-    }
-
-    if (innerHtmlOverride !== null) {
-      return `${out}>${innerHtmlOverride}</${tag}>`;
-    }
-
-    const prevSelectValue = activeSelectValue;
-    if (tag === "select") {
-      const selVal = props["value"] ?? props["defaultValue"];
-      if (selVal !== undefined) activeSelectValue = selVal;
-    }
-    try {
-      const children = props["children"];
-      if (children === null || children === undefined || typeof children === "boolean") {
-        if (VOID_ELEMENTS_RE.test(tag)) {
-          return `${out}/>`;
-        }
-        return `${out}></${tag}>`;
-      }
-      if (typeof children === "string") {
-        return `${out}>${escapeHtml(children)}</${tag}>`;
-      }
-      if (typeof children === "number") {
-        return `${out}>${children}</${tag}>`;
-      }
-      if (isVerifiedVNode(children)) {
-        return `${out}>${renderVNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
-      }
-      if (Array.isArray(children)) {
-        return `${out}>${renderNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
-      }
-      return `${out}>${renderNodeToString(children, security, contextMap, treePath, collector, undefined, staticMarkup)}</${tag}>`;
-    } finally {
-      activeSelectValue = prevSelectValue;
-    }
+    return renderElement(vnode, pass, contextMap, treePath, cursor);
   }
 
   if ((flags & VNodeFlag.Fragment) !== 0) {
-    if (vnode.type === ERROR_BOUNDARY_SYMBOL) {
-      const eb = vnode.props as ErrorBoundaryProps;
-      try {
-        return renderNodeToString(
-          eb.children,
-          security,
-          contextMap,
-          `${treePath}.eb`,
-          collector,
-          cursor,
-          staticMarkup,
-        );
-      } catch (err) {
-        if (isThenable(err)) throw err;
-        eb.onError?.(err);
-        const fb = typeof eb.fallback === "function" ? eb.fallback(err) : eb.fallback;
-        return renderNodeToString(
-          fb,
-          security,
-          contextMap,
-          `${treePath}.fb`,
-          collector,
-          cursor,
-          staticMarkup,
-        );
-      }
+    if (vnode.type !== ERROR_BOUNDARY_SYMBOL) {
+      return renderList(vnode.props["children"], pass, contextMap, treePath, cursor);
     }
-    return renderNodeToString(
-      vnode.props["children"],
-      security,
-      contextMap,
-      treePath,
-      collector,
-      cursor,
-      staticMarkup,
-    );
+    const boundary = vnode.props as ErrorBoundaryProps;
+    try {
+      return attempt(pass, () =>
+        renderChild(boundary.children, pass, contextMap, `${treePath}.eb`, cursor),
+      );
+    } catch (err) {
+      if (isThenable(err)) throw err;
+      boundary.onError?.(err);
+      const fallback =
+        typeof boundary.fallback === "function" ? boundary.fallback(err) : boundary.fallback;
+      return renderChild(fallback, pass, contextMap, `${treePath}.fb`, cursor);
+    }
   }
 
   if ((flags & VNodeFlag.Suspense) !== 0) {
-    try {
-      return renderNodeToString(
-        vnode.props["children"],
-        security,
-        contextMap,
-        `${treePath}.s`,
-        collector,
-        cursor,
-        staticMarkup,
-      );
-    } catch (thrown) {
-      if (isThenable(thrown)) {
-        const fallbackHtml = renderNodeToString(
-          vnode.props["fallback"],
-          security,
-          contextMap,
-          `${treePath}.sf`,
-          collector,
-          undefined,
-          staticMarkup,
-        );
-        if (collector !== null) {
-          const id = collector.nextId++;
-          collector.pending.push({
-            id,
-            promise: thrown,
-            children: vnode.props["children"],
-            contextMap,
-            treePath: `${treePath}.s`,
-          });
-          return `<!--$?--><template id="B:${id}"></template>${fallbackHtml}<!--/$-->`;
-        }
-        return staticMarkup
-          ? fallbackHtml
-          : `<!--$!--><template></template>${fallbackHtml}<!--/$-->`;
-      }
-      throw thrown;
-    }
+    return renderSuspense(vnode, pass, contextMap, treePath, cursor);
   }
-
   if ((flags & VNodeFlag.ClassComponent) !== 0) {
-    const Ctor = vnode.type as ClassComponentCtor;
-    const ctxType = Ctor.contextType;
-    const ctxVal =
-      ctxType !== undefined
-        ? contextMap.has(ctxType._id)
-          ? contextMap.get(ctxType._id)
-          : ctxType._defaultValue
-        : undefined;
-    const inst = new Ctor(vnode.props, ctxVal);
-    if (ctxVal !== undefined && inst.context === undefined) {
-      inst.context = ctxVal;
-    }
-    try {
-      return renderNodeToString(
-        inst.render(),
-        security,
-        contextMap,
-        `${treePath}.c`,
-        collector,
-        cursor,
-        staticMarkup,
-      );
-    } catch (err) {
-      const gds = Ctor.getDerivedStateFromError;
-      if (isThenable(err) || typeof gds !== "function") throw err;
-      const derived = gds(err);
-      if (derived !== null) inst.state = Object.assign({}, inst.state, derived);
-      return renderNodeToString(
-        inst.render(),
-        security,
-        contextMap,
-        `${treePath}.cfb`,
-        collector,
-        cursor,
-        staticMarkup,
-      );
-    }
+    return renderClass(vnode, pass, contextMap, treePath, cursor);
   }
-
   if ((flags & VNodeFlag.FunctionComponent) !== 0) {
-    const t = vnode.type;
-    if (isContextProvider(t)) {
-      const nextMap = new Map(contextMap);
-      nextMap.set(t._context._id, vnode.props["value"]);
-      return renderNodeToString(
-        vnode.props["children"],
-        security,
-        nextMap,
-        `${treePath}.p`,
-        collector,
-        cursor,
-        staticMarkup,
-      );
-    }
-    if (isMemoType(t)) {
-      return renderVNodeToString(
-        { ...vnode, type: t.type } as VNode,
-        security,
-        contextMap,
-        treePath,
-        collector,
-        cursor,
-        staticMarkup,
-      );
-    }
-    const fn = isForwardRefType(t)
-      ? () => t.render(vnode.props, null)
-      : typeof t === "function"
-        ? () => (t as ComponentFn)(vnode.props)
-        : null;
-    if (fn !== null) {
-      return renderNodeToString(
-        runWithHookContext(createServerHookContext(treePath, contextMap), fn),
-        security,
-        contextMap,
-        `${treePath}.0`,
-        collector,
-        cursor,
-        staticMarkup,
-      );
-    }
+    return renderComponent(vnode, vnode.type, pass, contextMap, treePath, cursor);
   }
-
   if ((flags & VNodeFlag.Portal) !== 0) {
     throw new Error(
       "Portals are not currently supported by the server renderer. Render them conditionally so that they only appear on the client render.",
     );
   }
-
-  return "";
+  if ((flags & VNodeFlag.CompiledBlock) === 0) {
+    const got = vnode.type === null ? "null" : typeof vnode.type;
+    throw new Error(`Element type is invalid: got ${got}.`);
+  }
+  // Compiled blocks clone live DOM templates; rendering nothing here would blank the page.
+  throw new Error("Compiled blocks cannot be server rendered. Compile without `optimize` for SSR.");
 }
 
 function renderRootToString(
   element: unknown,
   options: ServerRenderOptions,
   staticMarkup: boolean,
+  head: string[] | null = null,
 ): string {
+  const pass = createPass(createSecuritySink(options.securityPolicy), null, staticMarkup, head);
   try {
-    return renderNodeToString(
-      element,
-      createSecuritySink(options.securityPolicy),
-      EMPTY_SERVER_CONTEXT,
-      options.identifierPrefix ? `${options.identifierPrefix}0` : "0",
-      null,
-      undefined,
-      staticMarkup,
-    );
+    return renderChild(element, pass, EMPTY_SERVER_CONTEXT, rootTreePath(options));
   } catch (err) {
     if (isThenable(err)) {
       throw new Error(
@@ -652,23 +709,14 @@ export function renderToStaticMarkup(element: unknown, options: ServerRenderOpti
   return renderRootToString(element, options, true);
 }
 
+// Removes the fallback up to this boundary's own closing marker (nested ones are counted),
+// then moves the streamed content into its place.
 const STREAM_SWAP_RUNTIME =
-  'function $RC(b,s){var d=document,t=d.getElementById(b),c=d.getElementById(s),p,n;if(!t||!c)return;p=t.parentNode;while((n=t.nextSibling)&&(n.nodeType!=8||n.data!="/$"))p.removeChild(n);while(n=c.firstChild)p.insertBefore(n,t);t.remove();c.remove()}';
-
-const HEAD_TAG_RE = /<(?:title\b[^>]*>[\s\S]*?<\/title>|(?:meta|link)\b[^>]*\/?>)/gi;
+  'function $RC(b,s){var d=document,t=d.getElementById(b),c=d.getElementById(s),p,n,k=0;if(!t||!c)return;p=t.parentNode;while(n=t.nextSibling){if(n.nodeType==8){if(n.data=="/$"){if(!k)break;k--}else if(n.data.charAt(0)=="$")k++}p.removeChild(n)}while(n=c.firstChild)p.insertBefore(n,t);t.remove();c.remove()}';
 
 export interface ServerRenderWithHeadResult {
   readonly html: string;
   readonly head: string;
-}
-
-function extractHead(rawHtml: string): ServerRenderWithHeadResult {
-  const headParts: string[] = [];
-  const html = rawHtml.replace(HEAD_TAG_RE, (match) => {
-    headParts.push(match);
-    return "";
-  });
-  return { html, head: headParts.join("") };
 }
 
 /**
@@ -686,17 +734,19 @@ export function renderToReadableStream(
   }
 
   const security = createSecuritySink(options.securityPolicy);
-  const rootPath = options.identifierPrefix ? `${options.identifierPrefix}0` : "0";
   const collector: SuspenseStreamCollector = { nextId: 0, pending: [] };
   const nonceAttr = options.nonce ? ` nonce="${escapeHtml(options.nonce)}"` : "";
 
+  const head: string[] | null = options.hoistHead === true ? [] : null;
   let shellHtml: string;
   try {
-    shellHtml = renderNodeToString(element, security, EMPTY_SERVER_CONTEXT, rootPath, collector);
+    const pass = createPass(security, collector, false, head);
+    shellHtml = renderChild(element, pass, EMPTY_SERVER_CONTEXT, rootTreePath(options));
   } catch (err) {
     const digest = options.onError?.(err);
     if (digest === undefined) return Promise.reject(err);
     shellHtml = `<!--${escapeHtml(digest)}-->`;
+    if (head !== null) head.length = 0;
   }
 
   const encoder = new TextEncoder();
@@ -705,54 +755,56 @@ export function renderToReadableStream(
     resolveAllReady = resolve;
   });
 
+  let closed = false;
+  let stopWatchingAbort: () => void = () => {};
+
   const stream = new ReadableStream<Uint8Array>({
     start(controller): void {
-      if (options.hoistHead === true) {
-        const hoisted = extractHead(shellHtml);
-        if (hoisted.head.length > 0) controller.enqueue(encoder.encode(hoisted.head));
-        controller.enqueue(encoder.encode(hoisted.html));
-      } else {
-        controller.enqueue(encoder.encode(shellHtml));
-      }
+      if (head !== null && head.length > 0) controller.enqueue(encoder.encode(head.join("")));
+      controller.enqueue(encoder.encode(shellHtml));
 
-      if (collector.pending.length === 0) {
+      const close = (): void => {
+        closed = true;
+        stopWatchingAbort();
         controller.close();
         resolveAllReady();
+      };
+
+      if (collector.pending.length === 0) {
+        close();
         return;
       }
 
       controller.enqueue(encoder.encode(`<script${nonceAttr}>${STREAM_SWAP_RUNTIME}</script>`));
 
       let activeCount = 0;
-      let closed = false;
 
       const finishIfDone = (): void => {
-        if (!closed && activeCount === 0) {
-          closed = true;
-          controller.close();
-          resolveAllReady();
-        }
+        if (!closed && activeCount === 0) close();
       };
+
+      // Pending promises may never settle, so abort has to end the stream itself.
+      const onAbort = (): void => {
+        options.onError?.(options.signal?.reason);
+        close();
+      };
+      options.signal?.addEventListener("abort", onAbort, { once: true });
+      stopWatchingAbort = () => options.signal?.removeEventListener("abort", onAbort);
 
       const scheduleBoundary = (boundary: PendingSuspenseBoundary): void => {
         activeCount += 1;
         const onSettled = (): void => {
-          if (closed || options.signal?.aborted) {
-            activeCount -= 1;
-            finishIfDone();
-            return;
-          }
+          if (closed) return;
           const nestedCollector: SuspenseStreamCollector = {
             nextId: collector.nextId,
             pending: [],
           };
           try {
-            const resolvedHtml = renderNodeToString(
+            const resolvedHtml = renderChild(
               boundary.children,
-              security,
+              createPass(security, nestedCollector, false, null),
               boundary.contextMap,
               boundary.treePath,
-              nestedCollector,
             );
             collector.nextId = nestedCollector.nextId;
             const chunk = `<div hidden id="S:${boundary.id}">${resolvedHtml}</div><script${nonceAttr}>$RC("B:${boundary.id}","S:${boundary.id}")</script>`;
@@ -761,7 +813,15 @@ export function renderToReadableStream(
               scheduleBoundary(nested);
             }
           } catch (err) {
-            options.onError?.(err);
+            // The component suspended again: wait for the next promise and retry. The cap
+            // stops a promise created during render from spinning the event loop forever.
+            if (isThenable(err) && boundary.attempts < MAX_SUSPEND_RETRIES) {
+              scheduleBoundary({ ...boundary, promise: err, attempts: boundary.attempts + 1 });
+            } else {
+              options.onError?.(
+                isThenable(err) ? new Error("Suspense boundary retried too many times.") : err,
+              );
+            }
           } finally {
             activeCount -= 1;
             finishIfDone();
@@ -769,6 +829,7 @@ export function renderToReadableStream(
         };
 
         boundary.promise.then(onSettled, (err) => {
+          if (closed) return;
           options.onError?.(err);
           activeCount -= 1;
           finishIfDone();
@@ -778,6 +839,12 @@ export function renderToReadableStream(
       for (const boundary of collector.pending) {
         scheduleBoundary(boundary);
       }
+    },
+    cancel(): void {
+      // Settling promises must not touch a controller the consumer has cancelled.
+      closed = true;
+      stopWatchingAbort();
+      resolveAllReady();
     },
   }) as ReactDOMServerReadableStream;
 
@@ -822,16 +889,29 @@ export function renderToPipeableStream(
     pipe<W extends NodeWritableLike>(destination: W): W {
       if (started) return destination;
       started = true;
+      let gone = false;
+      let resume: () => void = () => {};
+      // A disconnected client never drains: stop rendering for it.
+      destination.once?.("close", () => {
+        gone = true;
+        abortController.abort();
+        resume();
+      });
       streamPromise.then(
         async (stream) => {
           const reader = stream.getReader();
           try {
-            while (!signal.aborted) {
+            // Abort closes the source, so draining to `done` still flushes the shell.
+            while (!gone) {
               const step = await reader.read();
               if (step.done) break;
-              destination.write(step.value);
+              if (destination.write(step.value) !== false || !destination.once || gone) continue;
+              await new Promise<void>((resolve) => {
+                resume = resolve;
+                destination.once?.("drain", resolve);
+              });
             }
-            destination.end();
+            if (!gone) destination.end();
           } catch (err) {
             destination.destroy?.(err instanceof Error ? err : new Error(String(err)));
           } finally {
@@ -858,5 +938,7 @@ export function renderToStringWithHead(
   element: unknown,
   options: ServerRenderOptions = {},
 ): ServerRenderWithHeadResult {
-  return extractHead(renderToString(element, options));
+  const head: string[] = [];
+  const html = renderRootToString(element, options, false, head);
+  return { html, head: head.join("") };
 }

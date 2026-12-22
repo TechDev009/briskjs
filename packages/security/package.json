@@ -10,7 +10,8 @@
     }
   },
   "dependencies": {
-    "@reactant/shared": "*"
+    "@reactant/shared": "0.0.1"
   },
-  "files": ["dist"]
+  "files": ["dist", "!dist/**/*.test.*"],
+  "license": "MIT"
 }

@@ -183,7 +183,8 @@ export function createVNode(
     $$typeof: REACT_TRANSITIONAL_ELEMENT_SYMBOL,
     flags: explicitFlags ?? resolveFlags(type),
     type,
-    props: props ?? EMPTY_PROPS,
+    // A component needs its own object: "same props" is how an unchanged element is recognised.
+    props: props ?? (typeof type === "string" ? EMPTY_PROPS : {}),
     key,
     ref,
   } as VNode;

@@ -101,61 +101,12 @@ export function isValidElement(value: unknown): value is VNode {
   return isVerifiedVNode(value);
 }
 
-interface CacheNode<T> {
-  hasValue: boolean;
-  value: T | undefined;
-  primitives: Map<unknown, CacheNode<T>> | undefined;
-  objects: WeakMap<object, CacheNode<T>> | undefined;
-}
-
-function createCacheNode<T>(): CacheNode<T> {
-  return { hasValue: false, value: undefined, primitives: undefined, objects: undefined };
-}
-
 /**
- * React 19 `cache(fn)` memoizer backed by a hybrid WeakMap (object args) + Map (primitive args)
- * trie so object references are never leaked while repeated lookups run in O(args.length).
+ * React `cache(fn)`. Deliberately does not memoize, like React's non-server build: without a
+ * per-request scope, a stored result would be served to later requests and other users.
  */
 export function cache<A extends readonly unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
-  const root = createCacheNode<R>();
-  return (...args: A): R => {
-    let node = root;
-    for (let i = 0; i < args.length; i += 1) {
-      const arg = args[i];
-      if ((typeof arg === "object" && arg !== null) || typeof arg === "function") {
-        let map = node.objects;
-        if (map === undefined) {
-          map = new WeakMap();
-          node.objects = map;
-        }
-        let next = map.get(arg);
-        if (next === undefined) {
-          next = createCacheNode<R>();
-          map.set(arg, next);
-        }
-        node = next;
-      } else {
-        let map = node.primitives;
-        if (map === undefined) {
-          map = new Map();
-          node.primitives = map;
-        }
-        let next = map.get(arg);
-        if (next === undefined) {
-          next = createCacheNode<R>();
-          map.set(arg, next);
-        }
-        node = next;
-      }
-    }
-    if (node.hasValue) {
-      return node.value as R;
-    }
-    const result = fn(...args);
-    node.hasValue = true;
-    node.value = result;
-    return result;
-  };
+  return (...args: A): R => fn(...args);
 }
 
 /**

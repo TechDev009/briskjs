@@ -6,7 +6,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const NIFRA_ROOT = process.env["NIFRA_ROOT"] ?? resolve(ROOT, "../nifra");
+const NIFRA_ROOT = process.env["NIFRA_ROOT"];
+if (!NIFRA_ROOT) {
+  console.error("Set NIFRA_ROOT to a nifra checkout.");
+  process.exit(1);
+}
 const SITE_ROOT = join(NIFRA_ROOT, "site");
 const ROUTES_DIR = join(SITE_ROOT, "routes");
 

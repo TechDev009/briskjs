@@ -13,6 +13,8 @@ export const BOOLEAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   "default",
   "defer",
   "disabled",
+  "disablepictureinpicture",
+  "disableremoteplayback",
   "formnovalidate",
   "hidden",
   "inert",
@@ -28,8 +30,35 @@ export const BOOLEAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   "readonly",
   "required",
   "reversed",
+  "scoped",
+  "seamless",
   "selected",
 ]);
+
+/** Boolean attributes are present when truthy and absent otherwise, whatever their casing. */
+export function isBooleanAttr(attrName: string): boolean {
+  return BOOLEAN_ATTRIBUTES.has(attrName.toLowerCase());
+}
+
+/** `msTransition` is `-ms-transition`: the one vendor prefix written in lowercase. */
+export function cssPropertyName(key: string): string {
+  if (key.startsWith("--")) return key;
+  return key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`).replace(/^ms-/, "-ms-");
+}
+
+/**
+ * Whether a `true` / `false` value means anything on this attribute. Elsewhere React writes
+ * nothing, so `name={true}` does not become `name=""`.
+ */
+export function acceptsBoolean(attrName: string, tag: string): boolean {
+  return (
+    isBooleanAttr(attrName) ||
+    isStringBooleanAttr(attrName) ||
+    attrName === "capture" ||
+    attrName === "download" ||
+    tag.includes("-")
+  );
+}
 
 export const DOM_PROPERTY_ATTRIBUTES: ReadonlySet<string> = new Set([
   "value",
@@ -41,7 +70,9 @@ export const DOM_PROPERTY_ATTRIBUTES: ReadonlySet<string> = new Set([
 ]);
 
 const REACT_TO_HTML_ATTR: Readonly<Record<string, string>> = {
+  acceptCharset: "accept-charset",
   className: "class",
+  httpEquiv: "http-equiv",
   htmlFor: "for",
   tabIndex: "tabindex",
   readOnly: "readonly",
@@ -89,9 +120,17 @@ export function isEventPropName(propName: string): boolean {
  * SSR and RSC Flight sanitization.
  */
 export function isInlineEventAttr(propName: string): boolean {
-  if (propName.length < 3 || !propName.startsWith("on")) return false;
-  const third = propName.charCodeAt(2);
-  return (third >= 65 && third <= 90) || (third >= 97 && third <= 122);
+  // HTML attribute names are case-insensitive: `ONCLICK` is a live handler too.
+  return /^on[a-z]/i.test(propName);
+}
+
+/** Names that cannot break out of the tag being serialized. */
+export function isSafeAttributeName(name: string): boolean {
+  return /^[A-Za-z_:\u00C0-\uFFFD][\w.:\-\u00B7\u00C0-\uFFFD]*$/.test(name);
+}
+
+export function isSafeTagName(tag: string): boolean {
+  return /^[A-Za-z][\w.:-]*$/.test(tag);
 }
 
 export function extractEventSpec(propName: string): {
@@ -127,6 +166,8 @@ export function isStringBooleanAttr(attrName: string): boolean {
     attrName.startsWith("data-") ||
     attrName === "draggable" ||
     attrName === "spellcheck" ||
-    attrName === "contenteditable"
+    attrName === "contenteditable" ||
+    attrName === "focusable" ||
+    attrName === "value"
   );
 }

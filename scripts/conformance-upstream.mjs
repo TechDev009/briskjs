@@ -636,7 +636,7 @@ async function runFile(filename) {
         fail++;
         const msg = String(e?.message ?? e)
           .split("\n")[0]
-          .slice(0, 120);
+          .slice(0, Number(process.env["CONFORMANCE_WIDTH"] ?? 120));
         errors.push(`${s.name ? `${s.name} > ` : ""}${t.name}: ${msg}`);
       } finally {
         for (const a of afters) {
@@ -723,7 +723,7 @@ const focus = [
 ];
 console.log("\nDETAILED FAILURES (FOCUS PUBLIC-API FILES):");
 for (const r of results) {
-  if (!focus.includes(r.filename)) continue;
+  if (!process.env["CONFORMANCE_ALL"] && !focus.includes(r.filename)) continue;
   if (r.errors.length === 0) continue;
   console.log(`\n--- ${r.filename} (${r.pass} pass / ${r.fail} fail) ---`);
   for (const e of r.errors.slice(0, 12)) console.log("  FAIL:", e);

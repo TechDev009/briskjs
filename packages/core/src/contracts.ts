@@ -31,6 +31,8 @@ export type RefTarget<T> = RefObject<T> | RefCallback<T>;
 export interface EventBoundary {
   readonly parentBoundary: EventBoundary | null;
   dispatchSynthetic(eventType: string, nativeEvent: unknown): void;
+  /** Called once the portal that asked for this boundary unmounts. */
+  release?(): void;
 }
 
 export interface HookOwner {

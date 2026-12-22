@@ -1,0 +1,171 @@
+// @vitest-environment happy-dom
+/** Server render, then hydrate: any recoverable error, replaced node or changed id fails. */
+import {
+  Suspense,
+  createContext,
+  createElement,
+  use,
+  useContext,
+  useId,
+  useState,
+} from "@reactant/core";
+import { createRoot, flushSync, hydrateRoot } from "@reactant/dom/client";
+import { renderToReadableStream, renderToString } from "@reactant/dom/server";
+import { afterEach, describe, expect, it } from "vitest";
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+const Theme = createContext("light");
+const Field = ({ label }: { label: string }): unknown => {
+  const id = useId();
+  return createElement(
+    "p",
+    null,
+    createElement("label", { htmlFor: id }, label),
+    createElement("input", { id, defaultValue: label }),
+  );
+};
+const Themed = (): unknown => createElement("em", null, useContext(Theme));
+
+let bump: () => void = () => {};
+function App(): unknown {
+  const [n, setN] = useState(0);
+  bump = () => setN((value) => value + 1);
+  return createElement(
+    Theme.Provider,
+    { value: "dark" },
+    createElement(
+      "form",
+      null,
+      createElement(Field, { label: "name" }),
+      ["a", "b"].map((label) => createElement(Field, { key: label, label })),
+      createElement("textarea", { defaultValue: "\nnotes" }),
+      createElement("textarea", { value: "fixed", onChange() {} }),
+      createElement(
+        "select",
+        { defaultValue: "b" },
+        createElement("option", { value: "a" }, "A"),
+        createElement("option", { value: "b" }, "B"),
+      ),
+      createElement("input", { type: "checkbox", defaultChecked: true }),
+    ),
+    createElement(Themed, null),
+    createElement(Theme.Consumer, null, (value: string) => createElement("strong", null, value)),
+    createElement("p", null, "", "a", "b", n, "", createElement("br", null), "tail"),
+    createElement(
+      Suspense,
+      { fallback: "…" },
+      createElement(Field, { label: "inside" }),
+      createElement(Suspense, { fallback: "…" }, createElement("i", null, "nested")),
+    ),
+  );
+}
+
+const snapshot = (root: ParentNode): string[] =>
+  [...root.querySelectorAll("*")].map((el) => `${el.tagName}#${el.id}`);
+
+function hydrate(host: Element, element: unknown, identifierPrefix?: string): unknown[] {
+  const errors: unknown[] = [];
+  hydrateRoot(host, element, {
+    ...(identifierPrefix === undefined ? {} : { identifierPrefix }),
+    onRecoverableError: (error) => errors.push(error),
+  });
+  return errors;
+}
+
+describe("SSR then hydrate", () => {
+  for (const identifierPrefix of [undefined, "app-"]) {
+    it(`adopts the server DOM with matching ids (prefix: ${identifierPrefix})`, () => {
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const element = createElement(App, null);
+      host.innerHTML = renderToString(
+        element,
+        identifierPrefix === undefined ? {} : { identifierPrefix },
+      );
+      // A browser drops the first newline while parsing; happy-dom keeps it, so drop it here.
+      // (scripts/browser-security-e2e.mjs checks the same thing in a real browser.)
+      const notes = host.querySelector("textarea") as HTMLTextAreaElement;
+      expect(notes.textContent).toBe("\n\nnotes");
+      notes.textContent = "\nnotes";
+      const nodes = [...host.querySelectorAll("*")];
+      const before = snapshot(host);
+
+      expect(hydrate(host, element, identifierPrefix)).toEqual([]);
+      expect(snapshot(host)).toEqual(before);
+      expect([...host.querySelectorAll("*")]).toEqual(nodes);
+      expect([...host.querySelectorAll("textarea")].map((el) => el.value)).toEqual([
+        "\nnotes",
+        "fixed",
+      ]);
+      expect(host.querySelector("select")?.value).toBe("b");
+
+      flushSync(bump);
+      expect(host.querySelector("p:has(br)")?.textContent).toBe("ab1tail");
+      expect(snapshot(host)).toEqual(before);
+    });
+  }
+
+  it("matches what a client-only render produces", () => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(createElement(App, null));
+    const clientHost = document.createElement("div");
+    createRoot(clientHost).render(createElement(App, null));
+    const shape = (root: Element): string[] =>
+      [...root.querySelectorAll("*")].map((el) => el.tagName);
+    expect(shape(host)).toEqual(shape(clientHost));
+  });
+
+  it("hydrates content streamed into Suspense boundaries", async () => {
+    const data = new Map<string, Promise<string>>();
+    const load = (key: string): string => {
+      let promise = data.get(key);
+      if (promise === undefined) {
+        promise = new Promise((resolve) => setTimeout(() => resolve(key), 1));
+        data.set(key, promise);
+      }
+      return use(promise);
+    };
+    const Late = ({ name }: { name: string }): unknown =>
+      createElement("b", { id: useId() }, load(name));
+    const element = createElement(
+      "main",
+      null,
+      createElement(
+        Suspense,
+        { fallback: createElement(Suspense, { fallback: "x" }, "outer fallback") },
+        createElement(Late, { name: "one" }),
+        createElement(
+          Suspense,
+          { fallback: "inner fallback" },
+          createElement(Late, { name: "two" }),
+        ),
+      ),
+    );
+
+    const stream = await renderToReadableStream(element);
+    let html = "";
+    const decoder = new TextDecoder();
+    for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
+      html += decoder.decode(chunk, { stream: true });
+    }
+
+    // Run the streamed scripts the way a browser would, in order.
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    host.innerHTML = html.replace(/<script>[\s\S]*?<\/script>/g, "");
+    new Function(`${scripts.join(";\n")}`)();
+    expect(host.querySelector("main")?.textContent).toBe("onetwo");
+    const before = snapshot(host);
+
+    // The client has the same data by the time it hydrates.
+    for (const [key, promise] of data) {
+      Object.assign(promise, { status: "fulfilled", value: key });
+    }
+    expect(hydrate(host, element)).toEqual([]);
+    expect(snapshot(host)).toEqual(before);
+  });
+});

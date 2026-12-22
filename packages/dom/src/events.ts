@@ -39,7 +39,7 @@ const SYNTHETIC_FROM_NATIVE: Readonly<Record<string, readonly [name: string, top
   pointerout: ["pointerleave", false],
 };
 
-function normalizeEventName(el: Element, name: string): string {
+export function normalizeEventName(el: Element, name: string): string {
   if (name === "doubleclick") return "dblclick";
   if (name === "focus") return "focusin";
   if (name === "blur") return "focusout";
@@ -102,6 +102,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   const directListeners = new WeakMap<Element, Set<string>>();
   const directBubbleEvents = new WeakSet<Event>();
   const attachedContainers = new Set<Element | Document>();
+  const portalCounts = new Map<Element | Document, number>();
   const delegatedEvents = new Set<string>();
   const containerListeners = new Map<Element | Document, Map<string, EventListener>>();
   let composingTarget: Element | null = null;
@@ -349,6 +350,23 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     }
   }
 
+  function releaseContainer(container: Element): void {
+    const count = (portalCounts.get(container) ?? 0) - 1;
+    if (count > 0) {
+      portalCounts.set(container, count);
+      return;
+    }
+    portalCounts.delete(container);
+    portalReactParent.delete(container);
+    if (container === rootContainer) return;
+    for (const [key, listener] of containerListeners.get(container) ?? []) {
+      const capture = key.endsWith(":cap");
+      container.removeEventListener(capture ? key.slice(0, -4) : key, listener, capture);
+    }
+    containerListeners.delete(container);
+    attachedContainers.delete(container);
+  }
+
   function registerContainer(container: Element | Document): void {
     if (attachedContainers.has(container)) return;
     attachedContainers.add(container);
@@ -415,9 +433,13 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
 
     registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary {
       portalReactParent.set(portalContainer, reactParentHost);
+      portalCounts.set(portalContainer, (portalCounts.get(portalContainer) ?? 0) + 1);
       registerContainer(portalContainer);
       return {
         parentBoundary: null,
+        release(): void {
+          releaseContainer(portalContainer);
+        },
         dispatchSynthetic(eventType: string, nativeEvent: unknown): void {
           if (nativeEvent instanceof Event) {
             dispatchDelegated(eventType, nativeEvent, true);

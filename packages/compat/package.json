@@ -14,9 +14,10 @@
     }
   },
   "dependencies": {
-    "@reactant/core": "*",
-    "@reactant/security": "*",
-    "@reactant/shared": "*"
+    "@reactant/core": "0.0.1",
+    "@reactant/security": "0.0.1",
+    "@reactant/shared": "0.0.1"
   },
-  "files": ["dist"]
+  "files": ["dist", "!dist/**/*.test.*"],
+  "license": "MIT"
 }

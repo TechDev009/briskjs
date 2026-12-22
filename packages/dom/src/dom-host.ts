@@ -1,20 +1,19 @@
 import type { HostConfig } from "@reactant/core";
 import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@reactant/security";
 import {
-  BOOLEAN_ATTRIBUTES,
   DOM_PROPERTY_ATTRIBUTES,
+  acceptsBoolean,
+  cssPropertyName,
   extractEventSpec,
+  isBooleanAttr,
   isEventPropName,
+  isInlineEventAttr,
   isStringBooleanAttr,
   normalizeHtmlAttrName,
 } from "@reactant/shared";
 import type { DomEventBridge, DomEventHandler } from "./events.ts";
 
 export type DomHostConfig = HostConfig<Element, Text>;
-
-function toKebabCase(prop: string): string {
-  return prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
-}
 
 function applyStyleObject(
   el: Element,
@@ -24,14 +23,13 @@ function applyStyleObject(
   const style = (el as HTMLElement).style;
   if (style === undefined) return;
 
-  const cssProp = (k: string): string => (k.startsWith("--") ? k : toKebabCase(k));
   if (prevStyle !== undefined) {
     for (const key in prevStyle) {
       if (
         Object.hasOwn(prevStyle, key) &&
         (nextStyle === undefined || !Object.hasOwn(nextStyle, key))
       ) {
-        style.removeProperty(cssProp(key));
+        style.removeProperty(cssPropertyName(key));
       }
     }
   }
@@ -40,8 +38,9 @@ function applyStyleObject(
       if (!Object.hasOwn(nextStyle, key)) continue;
       const val = nextStyle[key];
       if (prevStyle !== undefined && Object.is(prevStyle[key], val)) continue;
-      if (val === null || val === undefined || val === false) style.removeProperty(cssProp(key));
-      else style.setProperty(cssProp(key), String(val));
+      if (val === null || val === undefined || typeof val === "boolean" || val === "")
+        style.removeProperty(cssPropertyName(key));
+      else style.setProperty(cssPropertyName(key), String(val));
     }
   }
 }
@@ -247,10 +246,16 @@ export function createDomHostConfig(
 
     setProp(node: Element, key: SafePropKey, prevValue: unknown, nextValue: unknown): void {
       if (key === "className") {
-        if (nextValue === null || nextValue === undefined || nextValue === false) {
+        const type = typeof nextValue;
+        if (
+          nextValue === null ||
+          nextValue === undefined ||
+          type === "boolean" ||
+          type === "function"
+        ) {
           node.removeAttribute("class");
         } else {
-          node.setAttribute("class", nextValue === true ? "" : String(nextValue));
+          node.setAttribute("class", String(nextValue));
         }
         return;
       }
@@ -270,6 +275,9 @@ export function createDomHostConfig(
         eventBridge.setHandler(node, eventName, capture, fn);
         return;
       }
+
+      // `onclick` / `ONCLICK` as attributes would execute their string value.
+      if (isInlineEventAttr(key)) return;
 
       const isFormAction =
         key === "action" && node.tagName === "FORM"
@@ -343,12 +351,20 @@ export function createDomHostConfig(
         return;
       }
 
-      if (nextValue === false) {
+      const boolean = isBooleanAttr(attrName);
+      const type = typeof nextValue;
+      if (
+        nextValue === false ||
+        (boolean && !nextValue) ||
+        type === "function" ||
+        type === "symbol" ||
+        (type === "boolean" && !acceptsBoolean(attrName, node.localName))
+      ) {
         node.removeAttribute(attrName);
         return;
       }
 
-      if (BOOLEAN_ATTRIBUTES.has(attrName) || nextValue === true) {
+      if (boolean || nextValue === true) {
         node.setAttribute(attrName, "");
         return;
       }

@@ -1,6 +1,7 @@
 import type { CompiledBlockFactory, RenderNode } from "@reactant/core";
-import { type SecuritySink, createSecuritySink, isUrlAttribute } from "@reactant/security";
-import { normalizeHtmlAttrName } from "@reactant/shared";
+import { type SecuritySink, createSecuritySink, needsUrlSanitizing } from "@reactant/security";
+import { isInlineEventAttr, isStringBooleanAttr, normalizeHtmlAttrName } from "@reactant/shared";
+import { normalizeEventName } from "./events.ts";
 
 export type BlockSlotTarget =
   | { readonly kind: "text"; readonly path: readonly number[] }
@@ -51,15 +52,22 @@ function applyAttrValue(
   val: unknown,
   security: SecuritySink,
 ): boolean {
-  if (val === null || val === undefined || val === false) {
+  // `aria-expanded={false}` is a value, not a removal.
+  const removes = val === false && !isStringBooleanAttr(htmlAttr);
+  if (val === null || val === undefined || removes || isInlineEventAttr(htmlAttr)) {
     el.removeAttribute(htmlAttr);
     return false;
   }
-  if (htmlAttr === "class") {
-    el.className = val === true ? "" : String(val);
+  if (isStringBooleanAttr(htmlAttr)) {
+    el.setAttribute(htmlAttr, String(val));
     return true;
   }
-  if (isUrlAttribute(safeKey) && typeof val === "string") {
+  if (htmlAttr === "class") {
+    // Not `el.className`: on SVG elements it is a read-only object.
+    el.setAttribute("class", val === true ? "" : String(val));
+    return true;
+  }
+  if (needsUrlSanitizing(safeKey, val, el.localName)) {
     el.setAttribute(htmlAttr, security.sanitizeUrl(val, safeKey));
     return true;
   }
@@ -81,13 +89,36 @@ function createTemplateCache(templateHtml: string): (doc: Document) => Element |
   };
 }
 
-function compileSetter(target: BlockSlotTarget, security: SecuritySink): SlotSetter {
+/** One listener per element, swapped when the handler changes. */
+function compileEventSetter(eventName: string): SlotSetter {
+  const bound = new WeakMap<Node, readonly [string, EventListener]>();
+  return (node, val) => {
+    const previous = bound.get(node);
+    if (previous !== undefined) node.removeEventListener(previous[0], previous[1]);
+    if (typeof val !== "function") {
+      bound.delete(node);
+      return;
+    }
+    const name = normalizeEventName(node as Element, eventName.toLowerCase());
+    node.addEventListener(name, val as EventListener);
+    bound.set(node, [name, val as EventListener]);
+  };
+}
+
+function compileSetter(
+  target: BlockSlotTarget,
+  security: SecuritySink,
+  listen: boolean,
+): SlotSetter {
+  // Block lists delegate events from their container instead of binding per element.
   if (target.kind === "event") {
-    return () => {};
+    return listen ? compileEventSetter(target.eventName) : () => {};
   }
   if (target.kind === "text") {
     return (node, val) => {
-      node.nodeValue = val === null || val === undefined ? "" : String(val);
+      // Booleans render nothing, as they do in the VDOM.
+      node.nodeValue =
+        val === null || val === undefined || typeof val === "boolean" ? "" : String(val);
     };
   }
   if (target.kind === "html") {
@@ -164,7 +195,7 @@ export function createDomCompiledBlockFactory(
     if (b === undefined) continue;
     slots[i] = {
       resolve: compileResolver(b.path),
-      set: compileSetter(b, security),
+      set: compileSetter(b, security, true),
     };
   }
 
@@ -255,7 +286,7 @@ export function createDomCompiledBlockListFactory<T>(
     }
     slots[i] = {
       resolve: compileResolver(b.path),
-      set: compileSetter(b, security),
+      set: compileSetter(b, security, false),
     };
   }
   const hasEvents = eventSlots.length > 0;
@@ -498,7 +529,11 @@ export function createDomCompiledBlockListFactory<T>(
       const oldMap = new Map<string | number, number>();
       for (let k = start; k <= prevEnd; k += 1) {
         const key = keys[k];
-        if (key !== undefined) oldMap.set(key, k);
+        if (key === undefined) continue;
+        // A later duplicate key shadows this row, so nothing else would remove it.
+        const shadowed = oldMap.get(key);
+        if (shadowed !== undefined) els[shadowed]?.remove();
+        oldMap.set(key, k);
       }
 
       const nextKeys = new Array<string | number>(nextLen);

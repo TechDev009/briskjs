@@ -19,6 +19,8 @@ type StateHook = {
   readonly tag: "state";
   value: unknown;
   dispatch: (action: unknown) => void;
+  /** The latest render's reducer: it may close over newer props than the first one. */
+  reduce: (prev: unknown, action: unknown) => unknown;
 };
 
 type RefHook = {
@@ -46,8 +48,8 @@ type SyncStoreHook = {
   readonly tag: "syncStore";
   snapshot: unknown;
   getSnapshot: () => unknown;
-  unsubscribe: (() => void) | undefined;
-  record?: EffectRecord;
+  subscribe: (onStoreChange: () => void) => () => void;
+  record: EffectRecord;
 };
 
 export type HookSlot = StateHook | RefHook | MemoHook | EffectHook | IdHook | SyncStoreHook;
@@ -59,6 +61,7 @@ export interface ActiveComponentContext {
   hookIndex: number;
   idCounter: number;
   readonly isServer?: boolean;
+  readonly idPrefix?: string | undefined;
   readContext<T>(ctx: Context<T>): T;
   queueEffect(record: EffectRecord): void;
 }
@@ -116,8 +119,9 @@ function createStateSlot<TState, TAction>(
   const slot: StateHook = {
     tag: "state",
     value: initial,
+    reduce: reduce as (prev: unknown, action: unknown) => unknown,
     dispatch(action: unknown): void {
-      const next = reduce(slot.value as TState, action as TAction);
+      const next = slot.reduce(slot.value, action);
       if (Object.is(slot.value, next)) return;
       slot.value = next;
       owner.scheduleUpdate(inTransition ? "transition" : "default");
@@ -165,6 +169,7 @@ export function useReducer<TState, TAction, TInit>(
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, "state");
+    slot.reduce = reducer as (prev: unknown, action: unknown) => unknown;
     return [slot.value as TState, slot.dispatch as Dispatch<TAction>];
   }
 
@@ -258,6 +263,15 @@ export function useContext<T>(context: Context<T>): T {
   return ctx.readContext(context);
 }
 
+let clientIdCount = 0;
+
+/** Root of the tree paths behind `useId`; the server and hydrating client must agree on it. */
+export function rootTreePath(options: {
+  readonly identifierPrefix?: string | undefined;
+}): string {
+  return `${options.identifierPrefix ?? ""}0`;
+}
+
 export function useId(): string {
   const ctx = requireActiveContext("useId");
   const idx = ctx.hookIndex++;
@@ -267,8 +281,12 @@ export function useId(): string {
     return assertHookTag(existing, "id").value;
   }
 
-  const localSeq = ctx.idCounter++;
-  const value = `:r${ctx.treePath}-${localSeq}:`;
+  // Server and hydration derive ids from position. A client-only mount cannot: a new node can
+  // take the position of one that moved and still holds its id, so it counts instead.
+  const value =
+    ctx.isServer === true
+      ? `:r${ctx.treePath}-${ctx.idCounter++}:`
+      : `:c${ctx.idPrefix ?? ""}${(clientIdCount++).toString(36)}:`;
   ctx.hooks[idx] = { tag: "id", value };
   return value;
 }
@@ -288,6 +306,11 @@ export function useSyncExternalStore<T>(
     const slot = assertHookTag(existing, "syncStore");
     slot.snapshot = snapshot;
     slot.getSnapshot = getSnapshot;
+    if (slot.subscribe !== subscribe) {
+      slot.subscribe = subscribe;
+      slot.record.pending = true;
+      ctx.queueEffect(slot.record);
+    }
     return snapshot;
   }
 
@@ -296,33 +319,28 @@ export function useSyncExternalStore<T>(
     tag: "syncStore",
     snapshot,
     getSnapshot,
-    unsubscribe: undefined,
-  };
-  const record: EffectRecord = {
-    timing: "layout",
-    create(): EffectCleanup {
-      const checkForUpdates = (): void => {
-        const nextSnapshot = slot.getSnapshot();
-        if (!Object.is(slot.snapshot, nextSnapshot)) {
-          slot.snapshot = nextSnapshot;
-          owner.scheduleUpdate("sync" as PriorityLane);
-        }
-      };
-      const unsubscribe = subscribe(checkForUpdates);
-      slot.unsubscribe = unsubscribe;
-      checkForUpdates();
-      return (): void => {
-        unsubscribe();
-        slot.unsubscribe = undefined;
-      };
+    subscribe,
+    record: {
+      timing: "layout",
+      create(): EffectCleanup {
+        const checkForUpdates = (): void => {
+          const nextSnapshot = slot.getSnapshot();
+          if (!Object.is(slot.snapshot, nextSnapshot)) {
+            slot.snapshot = nextSnapshot;
+            owner.scheduleUpdate("sync" as PriorityLane);
+          }
+        };
+        const unsubscribe = slot.subscribe(checkForUpdates);
+        checkForUpdates();
+        return unsubscribe;
+      },
+      cleanup: undefined,
+      deps: [],
+      pending: true,
     },
-    cleanup: undefined,
-    deps: [],
-    pending: true,
   };
-  slot.record = record;
   ctx.hooks[idx] = slot;
-  ctx.queueEffect(record);
+  ctx.queueEffect(slot.record);
 
   return snapshot;
 }
@@ -609,24 +627,20 @@ export function useFormStatus(): FormStatus {
 
 export function cleanupHooks(hooks: readonly HookSlot[]): void {
   for (const slot of hooks) {
-    if (slot.tag === "effect") {
+    if (slot.tag === "effect" || slot.tag === "syncStore") {
       slot.record.pending = false;
       if (slot.record.cleanup !== undefined) {
         const fn = slot.record.cleanup;
         slot.record.cleanup = undefined;
         fn();
       }
-    } else if (slot.tag === "syncStore" && slot.unsubscribe !== undefined) {
-      const unsub = slot.unsubscribe;
-      slot.unsubscribe = undefined;
-      unsub();
     }
   }
 }
 
 export function resumeHooks(hooks: readonly HookSlot[], queue: (r: EffectRecord) => void): void {
   for (const s of hooks) {
-    if ((s.tag === "effect" || s.tag === "syncStore") && s.record !== undefined) {
+    if (s.tag === "effect" || s.tag === "syncStore") {
       s.record.pending = true;
       queue(s.record);
     }

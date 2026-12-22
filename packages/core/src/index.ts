@@ -11,6 +11,7 @@ export {
   type Context,
   type ContextProviderProps,
   createContext,
+  isContextConsumer,
   isContextProvider,
 } from "./context.ts";
 export type {
@@ -40,6 +41,7 @@ export {
   type FormStatusChannel,
   getActiveTransitionTypes,
   isInTransition,
+  rootTreePath,
   runWithHookContext,
   setDebugValueSink,
   type SetStateAction,
@@ -119,6 +121,7 @@ export {
   type ForwardRefRenderFn,
   forwardRef,
   isForwardRefType,
+  isLazyType,
   isMemoType,
   isVerifiedVNode,
   MEMO_SYMBOL,
