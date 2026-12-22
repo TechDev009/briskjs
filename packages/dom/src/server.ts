@@ -152,6 +152,7 @@ export interface ServerRenderOptions {
   readonly nonce?: string;
   readonly signal?: AbortSignal;
   readonly hoistHead?: boolean;
+  readonly unstable_suspenseThrottle?: number;
   readonly onError?: (error: unknown, errorInfo?: unknown) => string | undefined;
 }
 
@@ -184,6 +185,7 @@ interface PendingSuspenseBoundary {
   readonly contextMap: ReadonlyMap<symbol, unknown>;
   readonly treePath: string;
   readonly attempts: number;
+  readonly throttle?: number;
 }
 
 const MAX_SUSPEND_RETRIES = 1000;
@@ -578,6 +580,11 @@ function renderSuspense(
     const fallback = renderChild(vnode.props["fallback"], pass, contextMap, `${treePath}.sf`);
     if (suspended && pass.collector !== null) {
       const id = pass.collector.nextId++;
+      const rawThrottle = vnode.props["unstable_throttle"];
+      const throttle =
+        typeof rawThrottle === "number" && Number.isFinite(rawThrottle) && rawThrottle >= 0
+          ? rawThrottle
+          : undefined;
       pass.collector.pending.push({
         id,
         promise: thrown,
@@ -585,6 +592,7 @@ function renderSuspense(
         contextMap,
         treePath: `${treePath}.s`,
         attempts: 0,
+        ...(throttle !== undefined ? { throttle } : {}),
       });
       return `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
     }
@@ -768,9 +776,9 @@ export function renderToStaticMarkup(element: unknown, options: ServerRenderOpti
 }
 
 // Removes the fallback up to this boundary's own closing marker (nested ones are counted),
-// then moves the streamed content into its place.
+// then moves the streamed content into its place. Honors optional `$RG` / per-boundary throttle.
 const STREAM_SWAP_RUNTIME =
-  'function $RC(b,s){var d=document,t=d.getElementById(b),c=d.getElementById(s),p,n,k=0;if(!t||!c)return;p=t.parentNode;while(n=t.nextSibling){if(n.nodeType==8){if(n.data=="/$"){if(!k)break;k--}else if(n.data.charAt(0)=="$")k++}p.removeChild(n)}while(n=c.firstChild)p.insertBefore(n,t);t.remove();c.remove()}';
+  'var $RG=0,$RT=typeof performance!="undefined"?performance.now():0;function $RC(b,s,g){var d=document,w=typeof g=="number"?g:$RG,now=typeof performance!="undefined"?performance.now():0,run=function(){var t=d.getElementById(b),c=d.getElementById(s),p,n,k=0;if(!t||!c)return;p=t.parentNode;while(n=t.nextSibling){if(n.nodeType==8){if(n.data=="/$"){if(!k)break;k--}else if(n.data.charAt(0)=="$")k++}p.removeChild(n)}while(n=c.firstChild)p.insertBefore(n,t);t.remove();c.remove()};if(w>0){var delay=$RT+w-now;if(delay>0){setTimeout(run,delay);return}}run()}';
 
 export interface ServerRenderWithHeadResult {
   readonly html: string;
@@ -794,6 +802,13 @@ export function renderToReadableStream(
   const security = createSecuritySink(options.securityPolicy);
   const collector: SuspenseStreamCollector = { nextId: 0, pending: [], onError: options.onError };
   const nonceAttr = options.nonce ? ` nonce="${escapeHtml(options.nonce)}"` : "";
+  const throttle =
+    typeof options.unstable_suspenseThrottle === "number" &&
+    Number.isFinite(options.unstable_suspenseThrottle) &&
+    options.unstable_suspenseThrottle >= 0
+      ? options.unstable_suspenseThrottle
+      : undefined;
+  let emittedThrottle = false;
 
   const head: string[] | null = options.hoistHead === true ? [] : null;
   let shellHtml: string;
@@ -866,7 +881,11 @@ export function renderToReadableStream(
               boundary.treePath,
             );
             collector.nextId = nestedCollector.nextId;
-            const chunk = `<div hidden id="S:${boundary.id}">${resolvedHtml}</div><script${nonceAttr}>$RC("B:${boundary.id}","S:${boundary.id}")</script>`;
+            const throttlePrefix =
+              throttle !== undefined && !emittedThrottle ? `$RG=${throttle};` : "";
+            if (throttlePrefix !== "") emittedThrottle = true;
+            const throttleArg = boundary.throttle !== undefined ? `,${boundary.throttle}` : "";
+            const chunk = `<div hidden id="S:${boundary.id}">${resolvedHtml}</div><script${nonceAttr}>${throttlePrefix}$RC("B:${boundary.id}","S:${boundary.id}"${throttleArg})</script>`;
             controller.enqueue(encoder.encode(chunk));
             for (const nested of nestedCollector.pending) {
               scheduleBoundary(nested);

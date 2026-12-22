@@ -967,7 +967,8 @@ describe("@reactant/dom Phase 1 browser integration", () => {
       if (step.done) break;
       rest += decoder.decode(step.value);
     }
-    expect(rest).toContain('<script nonce="abc123">function $RC(b,s)');
+    expect(rest).toContain('<script nonce="abc123">var $RG=0,$RT=');
+    expect(rest).toContain("function $RC(b,s,g)");
     expect(rest).toContain('<div hidden id="S:0"><p>loaded</p></div>');
     expect(rest).toContain('<script nonce="abc123">$RC("B:0","S:0")</script>');
   });
@@ -1019,7 +1020,9 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     });
     flushSync();
     expect(badErrors.length).toBe(1);
-    expect(String(badErrors[0])).toContain("Expected text.");
+    expect(String(badErrors[0])).toContain(
+      "Hydration failed because the server rendered HTML didn't match the client.",
+    );
     r2.unmount();
   });
 

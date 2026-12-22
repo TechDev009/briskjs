@@ -12,12 +12,12 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Lint & Format (`biome check .`) | Pass (`0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
-| Prod Clone Check (`check:clones:prod`) | `32` files, `10,177` lines, `0` clones (`0%`) |
+| Prod Clone Check (`check:clones:prod`) | `32` files, `10,400` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **41/41** files, **358/358** tests passed (with the stock React baseline installed) |
-| Upstream React Conformance (`test:conformance`) | **440** pass, **331** fail across 28 upstream files (`100%` pass on 5 public-API files) |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `59,951 B` raw / `21,671 B` gzipped (budget: `22,016 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `67,769 B` raw / `24,525 B` gzipped (budget: `25,600 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `19,106 B` raw / `7,540 B` gzipped (budget: `12,288 B`) |
+| Upstream React Conformance (`test:conformance`) | **474** pass, **297** fail across 28 upstream files (`100%` pass on 5 public-API files) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `60,184 B` raw / `21,758 B` gzipped (budget: `22,016 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `69,728 B` raw / `25,200 B` gzipped (budget: `25,600 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `19,745 B` raw / `7,789 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -75,8 +75,9 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **440 pass / 331 fail / 0 skip / 2 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
-- **100% pass** on 4 public-API files:
+- **474 pass / 297 fail / 0 skip / 2 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **100% pass** on 5 files:
+  - `ReactBrowserEventEmitter-test.js` (`10/0`)
   - `ReactDOMNativeEventHeuristic-test.js` (`8/0`)
   - `ReactDOMHooks-test.js` (`2/0`)
   - `ReactDOMNestedEvents-test.js` (`1/0`)
@@ -85,10 +86,12 @@ Script: `scripts/conformance-upstream.mjs`
   - `ReactDOMEventPropagation-test.js` (`88/4`)
   - `ReactDOMSelect-test.js` (`60/1`)
   - `ReactDOMHydrationDiff-test.js` (`36/3`)
+  - `ReactDOMServerIntegrationSelect-test.js` (`57/14`)
+  - `ReactDOMServerIntegrationHooks-test.js` (`106/35`)
   - `ReactDOMEventListener-test.js` (`20/4`)
   - `ReactServerRenderingHydration-test.js` (`18/6`)
-  - `ReactBrowserEventEmitter-test.js` (`9/1`)
-- The 331 failures include real gaps in public behaviour (selective and partial hydration, form action transition timing, `SuspenseList`, `react-dom/unstable_testing`) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
+  - `ReactDOMFizzSuppressHydrationWarning-test.js` (`7/5`)
+- The 297 failures include real gaps in public behaviour (selective and partial hydration, 11 remaining `ReactDOMForm` transition/reset semantics, SSR `renderSuspenseList`, `react-dom/unstable_testing`) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
 
 ## Real-World Compatibility Fixes Found by Public OSS & Conformance Testing
 

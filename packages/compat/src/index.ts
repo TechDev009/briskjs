@@ -30,6 +30,10 @@ export const addTransitionType: typeof Core.addTransitionType = Core.addTransiti
 export const ViewTransition: typeof Core.ViewTransition = Core.ViewTransition;
 export const unstable_ViewTransition: typeof Core.ViewTransition = Core.ViewTransition;
 
+/** React `<SuspenseList>` and `unstable_SuspenseList` alias. */
+export const SuspenseList: typeof Core.SuspenseList = Core.SuspenseList;
+export const unstable_SuspenseList: typeof Core.SuspenseList = Core.SuspenseList;
+
 let currentCacheSignal: AbortSignal | null = null;
 
 /**
@@ -293,6 +297,8 @@ export interface ReactCompatDefaultExport {
   readonly addTransitionType: typeof addTransitionType;
   readonly ViewTransition: typeof ViewTransition;
   readonly unstable_ViewTransition: typeof unstable_ViewTransition;
+  readonly SuspenseList: typeof SuspenseList;
+  readonly unstable_SuspenseList: typeof unstable_SuspenseList;
   readonly Activity: typeof Core.Activity;
   readonly cacheSignal: typeof cacheSignal;
   readonly captureOwnerStack: typeof captureOwnerStack;
@@ -341,6 +347,8 @@ const ReactDefault: ReactCompatDefaultExport = {
   addTransitionType,
   ViewTransition,
   unstable_ViewTransition,
+  SuspenseList,
+  unstable_SuspenseList,
   Activity: Core.Activity,
   cacheSignal,
   captureOwnerStack,

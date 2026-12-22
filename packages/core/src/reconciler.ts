@@ -564,6 +564,8 @@ export function createReconciler<THostNode, TTextNode>(
     /** Set while a suspended hydration unwinds, so the server's HTML survives for the retry. */
     let keepHostNodes = false;
     let hydrationPending = false;
+    let hydrationReported = false;
+    let suppressHydration = false;
     let hydrationErrorHandler: ((error: unknown) => void) | undefined;
     type DirtyNode =
       | MountedComponent<THostNode, TTextNode>
@@ -659,8 +661,12 @@ export function createReconciler<THostNode, TTextNode>(
       });
     }
 
-    function reportHydrationMismatch(message: string): void {
-      hydrationErrorHandler?.(new Error(message));
+    function reportHydrationMismatch(): void {
+      if (hydrationReported) return;
+      hydrationReported = true;
+      hydrationErrorHandler?.(
+        new Error("Hydration failed because the server rendered HTML didn't match the client."),
+      );
     }
 
     function trimHydrationSiblings(parent: THostNode): void {
@@ -668,7 +674,7 @@ export function createReconciler<THostNode, TTextNode>(
       let leftover: THostNode | TTextNode | null = hydrationCursors.get(parent) ?? null;
       hydrationCursors.delete(parent);
       if (leftover === null) return;
-      reportHydrationMismatch("Extra nodes.");
+      reportHydrationMismatch();
       while (leftover !== null) {
         const next: THostNode | TTextNode | null = host.nextSibling?.(leftover) ?? null;
         host.removeNode(leftover);
@@ -1379,10 +1385,10 @@ export function createReconciler<THostNode, TTextNode>(
           // The server writes nothing for "": it neither adopts a node nor mismatches.
           if (item !== "" && cur !== null && host.isTextNode(cur)) {
             hydrationCursors.set(parentHost, host.nextSibling?.(cur) ?? null);
-            host.setText(cur, item);
+            if (!suppressHydration) host.setText(cur, item);
             return { kind: K_TEXT, key: null, text: item, hostNode: cur };
           }
-          if (item !== "") reportHydrationMismatch("Expected text.");
+          if (item !== "") reportHydrationMismatch();
           const textNode = host.createText(item);
           host.insertBefore(parentHost, textNode, (cur ?? anchor) as THostNode | null);
           return { kind: K_TEXT, key: null, text: item, hostNode: textNode };
@@ -1439,7 +1445,7 @@ export function createReconciler<THostNode, TTextNode>(
           ) {
             el = host.createElement(tag, elementNs);
           } else {
-            reportHydrationMismatch(`Expected <${tag}>.`);
+            reportHydrationMismatch();
             const savedCursors = hydrationCursors;
             hydrationCursors = null;
             try {
@@ -1478,8 +1484,12 @@ export function createReconciler<THostNode, TTextNode>(
           const savedHydration = wrapperMode === 2 ? hydrationCursors : undefined;
           if (savedHydration !== undefined) hydrationCursors = null;
           const prevAdopt = adoptIntoWrapper;
+          const prevSuppress = suppressHydration;
           if (wrapperMode === 1) adoptIntoWrapper = true;
           else if (wrapperMode === 2) adoptIntoWrapper = false;
+          if (adopted && vnode.props["suppressHydrationWarning"] === true) {
+            suppressHydration = true;
+          }
           currentNamespace = childNs;
           try {
             if (
@@ -1487,6 +1497,18 @@ export function createReconciler<THostNode, TTextNode>(
               rawChildren === undefined ||
               typeof rawChildren === "boolean"
             ) {
+              mountedChildren = [];
+            } else if (
+              adopted &&
+              suppressHydration &&
+              hydrationCursors !== null &&
+              hydrationCursors.get(el) === null &&
+              (typeof rawChildren === "string" ||
+                typeof rawChildren === "number" ||
+                typeof rawChildren === "bigint")
+            ) {
+              // suppressHydrationWarning allows a single client-only text child on an empty server node;
+              // leave mountedChildren empty so a later update inserts the text normally.
               mountedChildren = [];
             } else if (
               !adopted &&
@@ -1523,6 +1545,7 @@ export function createReconciler<THostNode, TTextNode>(
           } finally {
             currentNamespace = prevNs;
             adoptIntoWrapper = prevAdopt;
+            suppressHydration = prevSuppress;
             if (savedHydration !== undefined) hydrationCursors = savedHydration;
           }
         }
@@ -2486,6 +2509,8 @@ export function createReconciler<THostNode, TTextNode>(
           return;
         }
         hydrationPending = false;
+        hydrationReported = false;
+        suppressHydration = false;
         hydrationCursors = new Map();
         hydrationCursors.set(container, host.firstChild(container));
         hydrationErrorHandler = onRecoverableError;
