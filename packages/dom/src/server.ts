@@ -189,6 +189,7 @@ interface PendingSuspenseBoundary {
   readonly attempts: number;
   readonly throttle?: number;
   readonly resolvedHtml?: string;
+  readonly flushGate?: PromiseLike<unknown>;
 }
 
 const MAX_SUSPEND_RETRIES = 1000;
@@ -699,7 +700,7 @@ function renderSuspenseList(
 
   let seenSuspended = false;
   for (let k = 0; k < len; k += 1) {
-    const i = gateOrder[k] as number;
+    const i = order[k] as number;
     const slot = slots[i] as SuspenseListSlot;
     if (!slot.isSuspense) continue;
     if (slot.suspended) {
@@ -724,7 +725,7 @@ function renderSuspenseList(
   const gateByIndex = new Map<number, PromiseLike<unknown>>();
   const priorSuspendedPromises: PromiseLike<unknown>[] = [];
   for (let k = 0; k < len; k += 1) {
-    const i = gateOrder[k] as number;
+    const i = order[k] as number;
     const slot = slots[i] as SuspenseListSlot;
     if (!slot.isSuspense || !slot.showFallback || slot.hasError) continue;
     if (slot.suspended) {
@@ -770,28 +771,33 @@ function renderSuspenseList(
         typeof rawThrottle === "number" && Number.isFinite(rawThrottle) && rawThrottle >= 0
           ? rawThrottle
           : undefined;
+      const ownPromise = slot.thrown as PromiseLike<unknown>;
+      const gate = gateByIndex.get(i);
       pass.collector.pending.push({
         id,
-        promise: gateByIndex.get(i) ?? (slot.thrown as PromiseLike<unknown>),
+        promise: ownPromise,
         children: sv.props["children"],
         contextMap,
         treePath: `${treePath}.sl${i}.s`,
         attempts: 0,
         ...(throttle !== undefined ? { throttle } : {}),
+        ...(gate !== undefined && gate !== ownPromise ? { flushGate: gate } : {}),
       });
       slot.output = `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
     } else if (slot.hasError) {
       slot.output = `<!--$!--><template></template>${fallback}<!--/$-->`;
     } else {
       const id = pass.collector.nextId++;
+      const gate = gateByIndex.get(i);
       pass.collector.pending.push({
         id,
-        promise: gateByIndex.get(i) ?? Promise.resolve(),
+        promise: Promise.resolve(),
         children: sv.props["children"],
         contextMap,
         treePath: `${treePath}.sl${i}.s`,
         attempts: 0,
         resolvedHtml: slot.html,
+        ...(gate !== undefined ? { flushGate: gate } : {}),
       });
       slot.output = `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
     }
@@ -1096,7 +1102,17 @@ export function renderToReadableStream(
             if (throttlePrefix !== "") emittedThrottle = true;
             const throttleArg = boundary.throttle !== undefined ? `,${boundary.throttle}` : "";
             const chunk = `<div hidden id="S:${boundary.id}">${resolvedHtml}</div><script${nonceAttr}>${throttlePrefix}$RC("B:${boundary.id}","S:${boundary.id}"${throttleArg})</script>`;
-            controller.enqueue(encoder.encode(chunk));
+            if (boundary.flushGate !== undefined) {
+              activeCount += 1;
+              const emit = (): void => {
+                if (!closed) controller.enqueue(encoder.encode(chunk));
+                activeCount -= 1;
+                finishIfDone();
+              };
+              boundary.flushGate.then(emit, emit);
+            } else {
+              controller.enqueue(encoder.encode(chunk));
+            }
             for (const nested of nestedCollector.pending) {
               scheduleBoundary(nested);
             }
