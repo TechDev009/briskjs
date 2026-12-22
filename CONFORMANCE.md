@@ -1,7 +1,7 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**429 pass, 342 fail, 2 files do not load.** Reproduce the full failure list with:
+**435 pass, 336 fail, 2 files do not load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
@@ -18,7 +18,7 @@ Suspense). Treat an unrun test as unknown.
 
 | Tests | Failures | What is wrong |
 | --- | --- | --- |
-| `ReactDOMForm` | 31 | Form actions are basic: no `requestFormReset` or automatic reset; submitter, `preventDefault`, pending state and `useFormStatus` timing differ |
+| `ReactDOMForm` | 25 | Submitter-aware `submit` dispatch, `preventDefault`, auto-reset on completion, and managed-form `requestFormReset` validation are implemented; remaining failures cover transition/pending state timing, `useActionState`/`useFormStatus` timing, `formdata` event details, and multi-form/external-input resets |
 | `ReactDOMServerSelectiveHydration`, `...Activity` | 43 | No selective hydration: a root waits for everything that suspends, and events are not replayed |
 | `ReactDOMServerPartialHydration`, `...Activity` | 90 | Same cause, plus per-boundary mismatch recovery and `SuspenseList` |
 | `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 18 | `SuspenseList`, `ReactDOM.browser`, sibling pre-warming |

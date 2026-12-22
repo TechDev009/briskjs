@@ -54,11 +54,16 @@ export {
 
 export const version: string = "19.0.0";
 
-/** React 19 `requestFormReset(form)` imperatively resets a form element after an action. */
+import { isManagedForm } from "./dom-host.ts";
+
+/** React 19 `requestFormReset(form)` imperatively resets a React-managed form element. */
 export function requestFormReset(form: HTMLFormElement): void {
-  if (typeof form.reset === "function") {
-    form.reset();
+  if (!isManagedForm(form)) {
+    throw new Error(
+      "Invalid form element. requestFormReset must be passed a form that was rendered by React.",
+    );
   }
+  form.reset();
 }
 
 /** Compat helper: `@reactant` already batches updates automatically. */

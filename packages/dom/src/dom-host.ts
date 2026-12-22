@@ -115,43 +115,89 @@ function setKnownDomProperty(el: Element, key: string, nextValue: unknown): void
   else if (key === "muted") (el as HTMLMediaElement).muted = b;
 }
 
+const managedForms = new WeakSet<Element>();
+const formActionFns = new WeakMap<Element, (formData: FormData) => unknown>();
+const buttonActionFns = new WeakMap<Element, (formData: FormData) => unknown>();
+
+export function isManagedForm(node: unknown): node is HTMLFormElement {
+  return (
+    typeof node === "object" &&
+    node !== null &&
+    (node as Node).nodeType === 1 &&
+    (node as Element).tagName === "FORM" &&
+    managedForms.has(node as Element)
+  );
+}
+
 export function createDomHostConfig(
   doc: Document,
   security: SecuritySink,
   eventBridge: DomEventBridge,
 ): DomHostConfig {
-  const actionListeners = new WeakMap<
-    Element,
-    { readonly event: string; readonly listener: EventListener }
-  >();
+  const submitListeners = new WeakMap<Element, EventListener>();
 
-  function clearActionListener(node: Element): void {
-    const prev = actionListeners.get(node);
+  function clearFormSubmitListener(form: Element): void {
+    const prev = submitListeners.get(form);
     if (prev !== undefined) {
-      node.removeEventListener(prev.event, prev.listener);
-      actionListeners.delete(node);
+      form.removeEventListener("submit", prev);
+      submitListeners.delete(form);
     }
   }
 
-  function bindActionListener(
-    node: Element,
-    event: "submit" | "click",
-    attrName: "action" | "formaction",
-    actionFn: (formData: FormData) => unknown,
-  ): void {
-    node.removeAttribute(attrName);
+  function ensureFormSubmitListener(form: Element): void {
+    if (submitListeners.has(form)) return;
     const listener: EventListener = (ev: Event): void => {
       if (ev.defaultPrevented) return;
+      const submitter = (ev as { readonly submitter?: Element | null }).submitter ?? null;
+      let actionFn: ((formData: FormData) => unknown) | undefined;
+      if (submitter !== null) {
+        const subFn = buttonActionFns.get(submitter);
+        if (subFn !== undefined) {
+          actionFn = subFn;
+        } else if (submitter.hasAttribute("formaction")) {
+          // Non-function formaction attribute overrides a function <form action>.
+          return;
+        }
+      }
+      if (actionFn === undefined) actionFn = formActionFns.get(form);
+      if (actionFn === undefined) return;
       ev.preventDefault();
-      const FormDataCtor = node.ownerDocument?.defaultView?.FormData ?? globalThis.FormData;
-      const form =
-        node.tagName === "FORM"
-          ? (node as HTMLFormElement)
-          : ((node as HTMLButtonElement).form ?? node.closest("form"));
-      actionFn(form !== null ? new FormDataCtor(form) : new FormDataCtor());
+      const FormDataCtor = form.ownerDocument?.defaultView?.FormData ?? globalThis.FormData;
+      let formData: FormData;
+      try {
+        formData =
+          submitter !== null
+            ? new (FormDataCtor as unknown as new (f: Element, s: Element) => FormData)(
+                form,
+                submitter,
+              )
+            : new FormDataCtor(form as HTMLFormElement);
+      } catch {
+        formData = new FormDataCtor(form as HTMLFormElement);
+      }
+      const res = actionFn(formData);
+      const resetForm = (): void => {
+        if (typeof (form as HTMLFormElement).reset === "function") {
+          (form as HTMLFormElement).reset();
+        }
+      };
+      if (
+        res !== null &&
+        (typeof res === "object" || typeof res === "function") &&
+        typeof (res as PromiseLike<unknown>).then === "function"
+      ) {
+        (res as PromiseLike<unknown>).then(resetForm, () => {});
+      } else {
+        resetForm();
+      }
     };
-    actionListeners.set(node, { event, listener });
-    node.addEventListener(event, listener);
+    submitListeners.set(form, listener);
+    form.addEventListener("submit", listener);
+  }
+
+  function attachButtonSubmitter(node: Element): void {
+    const form = (node as HTMLButtonElement).form ?? node.closest("form");
+    if (form !== null) ensureFormSubmitListener(form);
   }
 
   function findNextHydratable(node: Node | null): Element | Text | null {
@@ -185,7 +231,13 @@ export function createDomHostConfig(
     security,
 
     createElement(tag: string, namespace?: string): Element {
-      return namespace !== undefined ? doc.createElementNS(namespace, tag) : doc.createElement(tag);
+      const el =
+        namespace !== undefined ? doc.createElementNS(namespace, tag) : doc.createElement(tag);
+      if (el.tagName === "FORM") {
+        managedForms.add(el);
+        ensureFormSubmitListener(el);
+      }
+      return el;
     },
 
     createText(content: string): Text {
@@ -242,7 +294,13 @@ export function createDomHostConfig(
     },
 
     isMatchingElement(node: Element | Text, tag: string): node is Element {
-      return node.nodeType === 1 && (node as Element).tagName.toLowerCase() === tag.toLowerCase();
+      const ok =
+        node.nodeType === 1 && (node as Element).tagName.toLowerCase() === tag.toLowerCase();
+      if (ok && (node as Element).tagName === "FORM") {
+        managedForms.add(node as Element);
+        ensureFormSubmitListener(node as Element);
+      }
+      return ok;
     },
 
     isTextNode(node: Element | Text): node is Text {
@@ -291,15 +349,23 @@ export function createDomHostConfig(
             ? 2
             : 0;
       if (isFormAction !== 0) {
-        clearActionListener(node);
-        if (typeof nextValue === "function") {
-          bindActionListener(
-            node,
-            isFormAction === 1 ? "submit" : "click",
-            isFormAction === 1 ? "action" : "formaction",
-            nextValue as (formData: FormData) => unknown,
-          );
-          return;
+        if (isFormAction === 1) {
+          formActionFns.delete(node);
+          if (typeof nextValue === "function") {
+            node.removeAttribute("action");
+            formActionFns.set(node, nextValue as (formData: FormData) => unknown);
+            ensureFormSubmitListener(node);
+            return;
+          }
+          clearFormSubmitListener(node);
+        } else {
+          buttonActionFns.delete(node);
+          if (typeof nextValue === "function") {
+            node.removeAttribute("formaction");
+            buttonActionFns.set(node, nextValue as (formData: FormData) => unknown);
+            attachButtonSubmitter(node);
+            return;
+          }
         }
       }
 
@@ -378,11 +444,11 @@ export function createDomHostConfig(
     },
 
     setUrlProp(node: Element, key: SafePropKey, safeUrl: SafeUrl): void {
-      if (
-        (key === "action" && node.tagName === "FORM") ||
-        (key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT"))
-      ) {
-        clearActionListener(node);
+      if (key === "action" && node.tagName === "FORM") {
+        formActionFns.delete(node);
+        clearFormSubmitListener(node);
+      } else if (key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT")) {
+        buttonActionFns.delete(node);
       }
       if (key === "xlinkHref") {
         node.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", safeUrl);
