@@ -21,8 +21,8 @@ Suspense). Treat an unrun test as unknown.
 | `ReactDOMForm` | 20 | Down from 21 (`26/46` pass): post-bubble `submit` dispatch, submitter exclusion for button `formAction`, `startTransition` wrapping of form actions, transition-scoped `scheduleTransitionReset` for `requestFormReset`, `useActionState` sync-action pending state inside transitions, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, and auto-reset are implemented; remaining failures cover concurrent transition-lane pending interleaving, multi-form/external-input resets, 2 fail-closed security differences, and ErrorBoundary dev double-log / `happy-dom` quirks |
 | `ReactDOMServerSelectiveHydration`, `...Activity` | 43 | No selective hydration: a root waits for everything that suspends, and events are not replayed |
 | `ReactDOMServerPartialHydration`, `...Activity` | 90 | Same cause, plus per-boundary mismatch recovery and `SuspenseList` |
-| `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 11 | SSR `renderSuspenseList` with decoupled `flushGate` is implemented (`7/13` pass, including `together` and default abort reason); remaining 6 are nested `SuspenseList` coordination, legacy backwards order, and `backwards` mount-order reveal timing, plus `ReactDOM.browser` and sibling pre-warming |
-| `ReactDOMFizzSuspenseThrottle` | 9 | SSR `unstable_suspenseThrottle`, per-boundary `unstable_throttle`, `$RG` (omitted when `300`), and `$RC(b,s,g)` are implemented (`3/12` pass with sandboxed fake timers enabled by default for `ReactDOMServerIntegrationEnvironment` and inline script timer forwarding); remaining failures are batching matching sibling throttles, zero-throttle timer count (`0` vs `2`), nested default/visibility throttle timing, upstream `enableSuspenseThrottleConfig = false` assertions, and `prerenderToNodeStream` |
+| `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 16 | SSR `renderSuspenseList` with decoupled `flushGate` is implemented (`2/13` pass with default `$RG=300` because `ReactDOMFizzSuspenseList-test.js` does not advance timers past the 300 ms reveal throttle; 5 tests previously passed with `$RG=0`), plus 6 remaining failures for nested `SuspenseList` coordination, legacy backwards order, and `backwards` mount-order reveal timing, plus `ReactDOM.browser` and sibling pre-warming |
+| `ReactDOMFizzSuspenseThrottle` | 4 | SSR `unstable_suspenseThrottle`, per-boundary `unstable_throttle`, `$RG=300` default (omitted when `300`), coalesced single-timer `$RC` queue, and nested fallback visibility tracking (`$RM`) are implemented (`8/12` pass); remaining 4 are upstream `enableSuspenseThrottleConfig = false` assertions (3) and `prerenderToNodeStream` (1) |
 | `ReactDOMFizzSuppressHydrationWarning` | 1 | Down from 12 (`11/12` pass): only remaining failure is the intentional fail-closed raw HTML refusal |
 | `ReactDOMTestSelectors` | 37 | `react-dom/unstable_testing` is not implemented |
 
@@ -46,7 +46,6 @@ property, and two files that do not load (`FizzForm`: `patchMessageChannel`;
 
 - Hydration that suspends and never resolves leaves the whole root without listeners.
 - An insertion anchor owned by another library and removed mid-commit falls back to appending.
-- There is no 300 ms reveal throttle, so fallbacks are replaced sooner than in React.
 - In a portal container such as `document.body`, an event on a node React did not render still
   reaches the portal's React ancestors.
 - A checkbox's `onChange` runs after `onInput`; React runs it first.

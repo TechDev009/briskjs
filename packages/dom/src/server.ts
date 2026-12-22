@@ -988,9 +988,10 @@ export function renderToStaticMarkup(element: unknown, options: ServerRenderOpti
 }
 
 // Removes the fallback up to this boundary's own closing marker (nested ones are counted),
-// then moves the streamed content into its place. Honors optional `$RG` / per-boundary throttle.
+// then moves the streamed content into its place. Coalesces pending reveals onto one timer
+// and tracks when nested boundary templates become visible (`$RM`).
 const STREAM_SWAP_RUNTIME =
-  'var $RG=0,$RT=typeof performance!="undefined"?performance.now():0;function $RC(b,s,g){var d=document,w=typeof g=="number"?g:$RG,now=typeof performance!="undefined"?performance.now():0,run=function(){var t=d.getElementById(b),c=d.getElementById(s),p,n,k=0;if(!t||!c)return;p=t.parentNode;while(n=t.nextSibling){if(n.nodeType==8){if(n.data=="/$"){if(!k)break;k--}else if(n.data.charAt(0)=="$")k++}p.removeChild(n)}while(n=c.firstChild)p.insertBefore(n,t);t.remove();c.remove()};if(w>0){var delay=$RT+w-now;if(delay>0){setTimeout(run,delay);return}}run()}';
+  'var $RG=300,$RT=typeof performance!="undefined"?performance.now():0,$RM={},$RQ=[],$RX=0,$RD=0;function $RF(){$RX=0;var n=typeof performance!="undefined"?performance.now():0,x=1/0,i=0,j=0,e;while(i<$RQ.length){e=$RQ[i++];if(e[0]<=n)e[1](n);else{if(e[0]<x)x=e[0];$RQ[j++]=e}}$RQ.length=j;if(x<1/0){$RD=x;$RX=setTimeout($RF,x-n)}}function $RS(d,n){if($RX){if(d>=$RD)return;clearTimeout($RX)}$RD=d;$RX=setTimeout($RF,d-n)}function $RC(b,s,g){var d=document,w=typeof g=="number"?g:$RG,n=typeof performance!="undefined"?performance.now():0,r=function(u){var t=d.getElementById(b),c=d.getElementById(s),p,m,k=0,q,i;if(!t||!c)return;delete $RM[b];if(c.querySelectorAll){q=c.querySelectorAll(\'template[id^="B:"]\');for(i=0;i<q.length;i++)$RM[q[i].id]=u}p=t.parentNode;while(m=t.nextSibling){if(m.nodeType==8){if(m.data=="/$"){if(!k)break;k--}else if(m.data.charAt(0)=="$")k++}p.removeChild(m)}while(m=c.firstChild)p.insertBefore(m,t);t.remove();c.remove()};if(w>0){var a=($RM[b]!==undefined?$RM[b]:$RT)+w;if(a>n){$RQ.push([a,r]);$RS(a,n);return}}r(n)}';
 
 export interface ServerRenderWithHeadResult {
   readonly html: string;

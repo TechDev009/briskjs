@@ -967,7 +967,7 @@ describe("@reactant/dom Phase 1 browser integration", () => {
       if (step.done) break;
       rest += decoder.decode(step.value);
     }
-    expect(rest).toContain('<script nonce="abc123">var $RG=0,$RT=');
+    expect(rest).toContain('<script nonce="abc123">var $RG=300,$RT=');
     expect(rest).toContain("function $RC(b,s,g)");
     expect(rest).toContain('<div hidden id="S:0"><p>loaded</p></div>');
     expect(rest).toContain('<script nonce="abc123">$RC("B:0","S:0")</script>');
