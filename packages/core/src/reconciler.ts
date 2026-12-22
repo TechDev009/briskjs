@@ -2603,13 +2603,15 @@ function wrapActionFn(
     if (!handle(error)) throw error;
   };
   return (formData: FormData): unknown => {
-    channel.publish({ pending: true, data: formData, method, action: origAction });
     const reset = (): void => {
       channel.publish(IDLE_FORM_STATUS);
     };
     try {
+      // Invoke the action synchronously first, matching React 19 ordering,
+      // and publish pending status only if the action stays pending asynchronously.
       const result = origAction(formData);
       if (isThenable(result)) {
+        channel.publish({ pending: true, data: formData, method, action: origAction });
         return result.then((val) => {
           reset();
           return val;

@@ -85,7 +85,23 @@ const reactDomServerCjs = {
 };
 
 function makeExpect() {
+  const ANY = Symbol("expect.any");
+  const OBJ_CONTAINING = Symbol("expect.objectContaining");
   const deepEqual = (a, b) => {
+    if (b && typeof b === "object" && b[ANY] !== undefined) {
+      const cls = b[ANY];
+      if (cls === String) return typeof a === "string";
+      if (cls === Number) return typeof a === "number";
+      if (cls === Boolean) return typeof a === "boolean";
+      if (cls === Function) return typeof a === "function";
+      if (cls === Object) return typeof a === "object" && a !== null;
+      return a instanceof cls;
+    }
+    if (b && typeof b === "object" && b[OBJ_CONTAINING] !== undefined) {
+      if (a === null || (typeof a !== "object" && typeof a !== "function")) return false;
+      const expected = b[OBJ_CONTAINING];
+      return Object.keys(expected).every((k) => k in a && deepEqual(a[k], expected[k]));
+    }
     if (Object.is(a, b)) return true;
     if (typeof a !== typeof b || a === null || b === null) return false;
     if (typeof a !== "object") return false;
@@ -295,9 +311,9 @@ function makeExpect() {
     return m;
   };
   const exp = (a) => create(a, false);
-  exp.any = (c) => c;
-  exp.anything = () => ({});
-  exp.objectContaining = (o) => o;
+  exp.any = (c) => ({ [ANY]: c });
+  exp.anything = () => ({ [ANY]: Object });
+  exp.objectContaining = (o) => ({ [OBJ_CONTAINING]: o });
   exp.arrayContaining = (a) => a;
   exp.stringContaining = (s) => s;
   return exp;

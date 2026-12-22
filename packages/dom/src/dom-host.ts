@@ -144,52 +144,62 @@ export function createDomHostConfig(
     }
   }
 
+  const useDelegatedSubmit = typeof eventBridge.setFormSubmitHandler === "function";
+
+  function dispatchFormSubmit(form: Element, ev: Event): void {
+    if (ev.defaultPrevented) return;
+    const submitter = (ev as { readonly submitter?: Element | null }).submitter ?? null;
+    let actionFn: ((formData: FormData) => unknown) | undefined;
+    let isButtonAction = false;
+    if (submitter !== null) {
+      const subFn = buttonActionFns.get(submitter);
+      if (subFn !== undefined) {
+        actionFn = subFn;
+        isButtonAction = true;
+      } else if (submitter.hasAttribute("formaction")) {
+        // Non-function formaction attribute overrides a function <form action>.
+        return;
+      }
+    }
+    if (actionFn === undefined) actionFn = formActionFns.get(form);
+    if (actionFn === undefined) return;
+    ev.preventDefault();
+    const FormDataCtor: new (form?: HTMLFormElement, submitter?: HTMLElement | null) => FormData =
+      form.ownerDocument?.defaultView?.FormData ?? globalThis.FormData;
+    let formData: FormData;
+    try {
+      formData =
+        submitter !== null && !isButtonAction
+          ? new FormDataCtor(form as HTMLFormElement, submitter as HTMLElement)
+          : new FormDataCtor(form as HTMLFormElement);
+    } catch {
+      formData = new FormDataCtor(form as HTMLFormElement);
+    }
+    const res = actionFn(formData);
+    const resetForm = (): void => {
+      if (typeof (form as HTMLFormElement).reset === "function") {
+        (form as HTMLFormElement).reset();
+      }
+    };
+    if (
+      res !== null &&
+      (typeof res === "object" || typeof res === "function") &&
+      typeof (res as PromiseLike<unknown>).then === "function"
+    ) {
+      (res as PromiseLike<unknown>).then(resetForm, () => {});
+    } else {
+      resetForm();
+    }
+  }
+
+  if (useDelegatedSubmit) {
+    eventBridge.setFormSubmitHandler?.(dispatchFormSubmit);
+  }
+
   function ensureFormSubmitListener(form: Element): void {
-    if (submitListeners.has(form)) return;
+    if (useDelegatedSubmit || submitListeners.has(form)) return;
     const listener: EventListener = (ev: Event): void => {
-      if (ev.defaultPrevented) return;
-      const submitter = (ev as { readonly submitter?: Element | null }).submitter ?? null;
-      let actionFn: ((formData: FormData) => unknown) | undefined;
-      if (submitter !== null) {
-        const subFn = buttonActionFns.get(submitter);
-        if (subFn !== undefined) {
-          actionFn = subFn;
-        } else if (submitter.hasAttribute("formaction")) {
-          // Non-function formaction attribute overrides a function <form action>.
-          return;
-        }
-      }
-      if (actionFn === undefined) actionFn = formActionFns.get(form);
-      if (actionFn === undefined) return;
-      ev.preventDefault();
-      const FormDataCtor = form.ownerDocument?.defaultView?.FormData ?? globalThis.FormData;
-      let formData: FormData;
-      try {
-        formData =
-          submitter !== null
-            ? new (FormDataCtor as unknown as new (f: Element, s: Element) => FormData)(
-                form,
-                submitter,
-              )
-            : new FormDataCtor(form as HTMLFormElement);
-      } catch {
-        formData = new FormDataCtor(form as HTMLFormElement);
-      }
-      const res = actionFn(formData);
-      const resetForm = (): void => {
-        if (typeof (form as HTMLFormElement).reset === "function") {
-          (form as HTMLFormElement).reset();
-        }
-      };
-      if (
-        res !== null &&
-        (typeof res === "object" || typeof res === "function") &&
-        typeof (res as PromiseLike<unknown>).then === "function"
-      ) {
-        (res as PromiseLike<unknown>).then(resetForm, () => {});
-      } else {
-        resetForm();
-      }
+      dispatchFormSubmit(form, ev);
     };
     submitListeners.set(form, listener);
     form.addEventListener("submit", listener);

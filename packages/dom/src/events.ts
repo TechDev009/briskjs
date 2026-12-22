@@ -9,6 +9,7 @@ export interface DomEventBridge {
     capture: boolean,
     handler: DomEventHandler | undefined,
   ): void;
+  setFormSubmitHandler?(handler: ((form: Element, event: Event) => void) | undefined): void;
   registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary;
   isComposing(el: Element): boolean;
   dispose(): void;
@@ -137,6 +138,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   let selecting = false;
   let keyHeld = false;
   let selectionListener: EventListener | null = null;
+  let formSubmitHandler: ((form: Element, event: Event) => void) | undefined;
   let composingTarget: Element | null = null;
   let compositionAttached = false;
 
@@ -369,6 +371,14 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         ) {
           trackSelection(eventName, nativeEvent);
         }
+        if (
+          eventName === "submit" &&
+          formSubmitHandler !== undefined &&
+          !nativeEvent.defaultPrevented
+        ) {
+          const formEl = targetEl.tagName === "FORM" ? targetEl : targetEl.closest("form");
+          if (formEl !== null) formSubmitHandler(formEl, nativeEvent);
+        }
       }
     } finally {
       patchedEvent.stopPropagation = origStopPropagation;
@@ -527,6 +537,11 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         }
       }
       ensureDelegated(nativeName);
+    },
+
+    setFormSubmitHandler(handler: ((form: Element, event: Event) => void) | undefined): void {
+      formSubmitHandler = handler;
+      if (handler !== undefined) ensureDelegated("submit");
     },
 
     registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary {
