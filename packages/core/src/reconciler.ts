@@ -215,9 +215,9 @@ type MountedNode<THostNode, TTextNode> =
 type NormalizedChild = string | VNode | null;
 
 interface ProvidedContext {
-  readonly base: ReadonlyMap<symbol, unknown>;
-  readonly value: unknown;
-  readonly map: ReadonlyMap<symbol, unknown>;
+  readonly b: ReadonlyMap<symbol, unknown>;
+  readonly v: unknown;
+  readonly m: ReadonlyMap<symbol, unknown>;
 }
 
 /**
@@ -230,11 +230,11 @@ function provideContext(
   value: unknown,
 ): ReadonlyMap<symbol, unknown> {
   const last = provider.pv;
-  if (last !== undefined && last.base === provider.cx && Object.is(last.value, value)) {
-    return last.map;
+  if (last !== undefined && last.b === provider.cx && Object.is(last.v, value)) {
+    return last.m;
   }
   const map = new Map(provider.cx).set(id, value);
-  provider.pv = { base: provider.cx, value, map };
+  provider.pv = { b: provider.cx, v: value, m: map };
   return map;
 }
 
@@ -249,10 +249,10 @@ export interface ReconcilerHostHooks<THostNode> {
     hostNode: THostNode,
     props: Readonly<Record<string, unknown>>,
   ) => boolean;
-  readonly onCaughtError?: ((error: unknown, info?: unknown) => void) | undefined;
-  readonly onUncaughtError?: ((error: unknown, info?: unknown) => void) | undefined;
-  readonly onHydrated?: ((node: unknown) => void) | undefined;
-  readonly onDeleted?: ((node: unknown) => void) | undefined;
+  readonly oc?: ((error: unknown, info?: unknown) => void) | undefined;
+  readonly ou?: ((error: unknown, info?: unknown) => void) | undefined;
+  readonly oh?: ((node: unknown) => void) | undefined;
+  readonly od?: ((node: unknown) => void) | undefined;
   readonly isCU?: () => boolean;
   readonly identifierPrefix?: string | undefined;
   readonly setPH?: (
@@ -592,6 +592,7 @@ export function createReconciler<THostNode, TTextNode>(
     let hydrationPending = false;
     let hydrationReported = false;
     let pendingMismatch: Error | null = null;
+    let lastThrown: PromiseLike<unknown> | null = null;
     let deferMismatch = false;
     let inClientFallback = false;
     let inSuspenseHydrate = false;
@@ -636,7 +637,7 @@ export function createReconciler<THostNode, TTextNode>(
 
     function emitCaught(err: unknown, componentStack: string): void {
       recoveryCaught = true;
-      hostHooks.onCaughtError?.(err, { componentStack });
+      hostHooks.oc?.(err, { componentStack });
     }
 
     function handleClassError(
@@ -731,7 +732,7 @@ export function createReconciler<THostNode, TTextNode>(
           `Hydration failed because the server rendered ${isText ? "text" : "HTML"} didn't match the client.`,
         );
       }
-      if (inSuspenseHydrate) throw MISMATCH;
+      if (inSuspenseHydrate || pendingHydrations !== null) throw MISMATCH;
     }
 
     function trimHydrationSiblings(parent: THostNode): void {
@@ -1231,7 +1232,7 @@ export function createReconciler<THostNode, TTextNode>(
       const end = node.h1 ?? null;
       if (removeSlice && start !== null) clearBoundarySlice(start, end, removeMarkers);
       removePendingHydration(node);
-      if (start !== null) hostHooks.onDeleted?.(start);
+      if (start !== null) hostHooks.od?.(start);
     }
 
     function wakeSuspense(
@@ -1329,7 +1330,7 @@ export function createReconciler<THostNode, TTextNode>(
         deleteDehydrated(node);
         node.c = renderSuspenseChild(node, end);
         commitEffects();
-        hostHooks.onHydrated?.(start);
+        hostHooks.oh?.(start);
         return false;
       }
       const prevCursors = hydrationCursors;
@@ -1346,7 +1347,7 @@ export function createReconciler<THostNode, TTextNode>(
         removePendingHydration(node);
         restoreSuspendedElements(node);
         commitEffects();
-        hostHooks.onHydrated?.(start);
+        hostHooks.oh?.(start);
         if (pendingReplay !== null && findPendingBoundary(pendingReplay.target) === null) {
           const { replay } = pendingReplay;
           pendingReplay = null;
@@ -1459,6 +1460,7 @@ export function createReconciler<THostNode, TTextNode>(
         else pendingHydrations.push(node);
       }
       if (thrown !== undefined) {
+        lastThrown = thrown;
         attachWakeable(node.sn, thrown, scheduleDrain);
       } else {
         scheduleDrain();
@@ -1476,12 +1478,12 @@ export function createReconciler<THostNode, TTextNode>(
         ? undefined
         : (node.cx.get(SUSPENSE_LIST_CONTEXT._id) as
             | {
-                register(id: number): void;
+                rg(id: number): void;
                 ss(id: number, suspended: boolean): void;
-                canReveal(id: number): boolean;
+                cr(id: number): boolean;
               }
             | undefined);
-      listCoord?.register(node.id);
+      listCoord?.rg(node.id);
       waitingOn.delete(node);
       if (deferBoundaries && deferHydrationBoundary(node)) return node.c;
       const runClient = <T>(fn: () => T): T => {
@@ -1526,7 +1528,7 @@ export function createReconciler<THostNode, TTextNode>(
       try {
         node.sp = false;
         listCoord?.ss(node.id, false);
-        if (listCoord !== undefined && !listCoord.canReveal(node.id)) {
+        if (listCoord !== undefined && !listCoord.cr(node.id)) {
           node.fb = patchOwner(node, node.fb, node.props.fallback, at, ".sf");
           return node.c;
         }
@@ -1865,7 +1867,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
       } catch (err) {
         const prevKeep = keepHostNodes;
-        keepHostNodes = hydrationCursors !== null && isThenable(err);
+        keepHostNodes = hydrationCursors !== null && (isThenable(err) || err === MISMATCH);
         for (let j = 0; j < len; j += 1) {
           const prevMounted = out[j];
           if (prevMounted !== undefined) unmountNode(prevMounted);
@@ -2910,8 +2912,8 @@ export function createReconciler<THostNode, TTextNode>(
         attachWakeable(rootPromises, err, retry);
         return;
       }
-      if (hostHooks.onUncaughtError !== undefined) {
-        hostHooks.onUncaughtError(err, { componentStack: "0" });
+      if (hostHooks.ou !== undefined) {
+        hostHooks.ou(err, { componentStack: "0" });
         return;
       }
       throw err;
@@ -2985,6 +2987,7 @@ export function createReconciler<THostNode, TTextNode>(
           pendingErrorHandler = undefined;
           hydrationReported = false;
           pendingMismatch = null;
+          lastThrown = null;
           suppressHydration = false;
           recoveryCaught = false;
           selectiveMode = !hasCause && deferTarget !== undefined;
@@ -2992,6 +2995,8 @@ export function createReconciler<THostNode, TTextNode>(
           hydrationCursors = hasCause ? null : new Map([[container, first(container)]]);
           errHandler = onRecoverableError;
           strictHydrateEffects = hasCause ? null : [[], []];
+          const prevFb = inClientFallback;
+          if (hasCause) inClientFallback = true;
           const firstOld = hasCause ? (host.rawFirstChild?.(container) ?? first(container)) : null;
           try {
             rootNode = patchSingleChild(
@@ -3015,11 +3020,14 @@ export function createReconciler<THostNode, TTextNode>(
             }
           } catch (err) {
             resetPendingCommit();
-            if (isThenable(err)) {
+            if (isThenable(err) || (err === MISMATCH && lastThrown !== null)) {
+              const mm = err === MISMATCH ? pendingMismatch : null;
               hydrationPending = true;
               pendingErrorHandler = onRecoverableError;
-              reportUncaughtError(err, () => {
-                if (hydrationPending) run(hasCause, cause);
+              reportUncaughtError(mm !== null ? lastThrown : err, () => {
+                if (!hydrationPending) return;
+                run(mm !== null || hasCause, mm !== null ? MISMATCH : cause);
+                if (mm !== null) onRecoverableError?.(mm);
               });
               return true;
             }
@@ -3033,11 +3041,12 @@ export function createReconciler<THostNode, TTextNode>(
             reportUncaughtError(err);
             return false;
           } finally {
+            inClientFallback = prevFb;
             deferBoundaries = false;
             hydrationCursors = null;
           }
           commitEffects();
-          if (hasCause && !recoveryCaught) {
+          if (hasCause && !recoveryCaught && cause !== MISMATCH) {
             onRecoverableError?.(
               new Error(
                 "There was an error while hydrating but React was able to recover by instead client rendering the entire root.",
@@ -3203,7 +3212,7 @@ function coerceFormAction(action: unknown): FormStatus["action"] {
 
 const formChannelMaps = new WeakMap<
   FormStatusChannel,
-  { readonly base: ReadonlyMap<symbol, unknown>; readonly map: ReadonlyMap<symbol, unknown> }
+  { readonly b: ReadonlyMap<symbol, unknown>; readonly m: ReadonlyMap<symbol, unknown> }
 >();
 
 function getFormContextMap(
@@ -3211,9 +3220,9 @@ function getFormContextMap(
   base: ReadonlyMap<symbol, unknown>,
 ): ReadonlyMap<symbol, unknown> {
   const cached = formChannelMaps.get(channel);
-  if (cached !== undefined && cached.base === base) return cached.map;
+  if (cached !== undefined && cached.b === base) return cached.m;
   const map = new Map(base).set(FORM_STATUS_CONTEXT._id, channel);
-  formChannelMaps.set(channel, { base, map });
+  formChannelMaps.set(channel, { b: base, m: map });
   return map;
 }
 

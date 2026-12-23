@@ -67,10 +67,10 @@ function createInternalRoot(
   const isContinuous = (): boolean => isContinuousNativeEvent(doc.defaultView);
 
   const reconciler = createReconciler(host, scheduler, {
-    onCaughtError: options.onCaughtError,
-    onUncaughtError: options.onUncaughtError,
-    onHydrated: options.onHydrated,
-    onDeleted: options.onDeleted,
+    oc: options.onCaughtError,
+    ou: options.onUncaughtError,
+    oh: options.onHydrated,
+    od: options.onDeleted,
     isCU: isContinuous,
     identifierPrefix: options.identifierPrefix,
     setPH: (handler) => eventBridge.setPH?.(handler),

@@ -132,13 +132,9 @@ export function ViewTransition(props: ViewTransitionProps): unknown {
 }
 
 export interface SuspenseListCoordinator {
-  readonly revealOrder: "forwards" | "backwards" | "together";
-  readonly tail: "collapsed" | "hidden" | undefined;
-  readonly order: number[];
-  readonly pending: Set<number>;
-  register(id: number): void;
+  rg(id: number): void;
   ss(id: number, suspended: boolean): void;
-  canReveal(id: number): boolean;
+  cr(id: number): boolean;
 }
 
 export const SUSPENSE_LIST_CONTEXT: Context<SuspenseListCoordinator | null> =
@@ -156,22 +152,17 @@ export interface SuspenseListProps extends Record<string, unknown> {
  */
 export function SuspenseList(props: SuspenseListProps): VNode {
   const revealOrder = props.revealOrder ?? "forwards";
-  const tail = props.tail;
   const order: number[] = [];
   const pending = new Set<number>();
   const coordinator: SuspenseListCoordinator = {
-    revealOrder,
-    tail,
-    order,
-    pending,
-    register(id: number): void {
+    rg(id: number): void {
       if (!order.includes(id)) order.push(id);
     },
     ss(id: number, suspended: boolean): void {
       if (suspended) pending.add(id);
       else pending.delete(id);
     },
-    canReveal(id: number): boolean {
+    cr(id: number): boolean {
       if (pending.has(id)) return false;
       if (revealOrder === "together") return pending.size === 0;
       const idx = order.indexOf(id);
