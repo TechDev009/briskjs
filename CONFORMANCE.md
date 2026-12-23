@@ -1,7 +1,7 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**582 pass, 216 fail, 0 files fail to load.** Reproduce the full failure list with:
+**584 pass, 214 fail, 0 files fail to load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
@@ -18,7 +18,7 @@ Suspense). Treat an unrun test as unknown.
 
 | Tests | Failures | What is wrong |
 | --- | --- | --- |
-| `ReactDOMForm`, `ReactDOMFizzForm` | 16 | `ReactDOMForm` is `34/46` pass and `ReactDOMFizzForm` is `11/15` pass: post-bubble `submit` dispatch, submitter exclusion for button `formAction`, urgent-vs-transition `useFormStatus()` lane separation, deferred transition-scoped form resets, `startTransition` wrapping of form actions, `useActionState` sync-action pending state & fallback pre-warming inside transitions, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, and auto-reset are implemented; remaining failures cover 1 intentional fail-closed raw HTML sink difference, `happy-dom` `formdata` event omission, ErrorBoundary / `useActionState` double-log expectations, manual `form.submit()` error URL, pre-hydration form replay, and custom server `$$FORM_ACTION` |
+| `ReactDOMForm`, `ReactDOMFizzForm` | 14 | `ReactDOMForm` is `34/46` pass and `ReactDOMFizzForm` is `13/15` pass: custom server `$$FORM_ACTION` serialization & `$ACTION_` hidden-input hydration, post-bubble `submit` dispatch, submitter exclusion for button `formAction`, urgent-vs-transition `useFormStatus()` lane separation, deferred transition-scoped form resets, `startTransition` wrapping of form actions, `useActionState` sync-action pending state & fallback pre-warming inside transitions, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, and auto-reset are implemented; remaining failures cover 1 intentional fail-closed raw HTML sink difference, `happy-dom` `formdata` event omission, ErrorBoundary / `useActionState` double-log expectations, manual `form.submit()` error URL, and pre-hydration form replay (2) |
 | `ReactDOMServerSelectiveHydration`, `...Activity` | 19 | `ReactDOMServerSelectiveHydration` is `12/23` pass and `...Activity` is `12/20` pass (opt-in `deferHydration` prioritizes discrete, continuous hover, and `unstable_scheduleHydration` targets, blocks propagation of unhydratable discrete events, replays continuous hover events after hydration, and supports `unstable_createEventHandle`); remaining failures require concurrent render interruption/context unwinding |
 | `ReactDOMServerPartialHydration`, `...Activity` | 66 | `ReactDOMServerPartialHydration` is `34/72` pass and `...Activity` is `14/42` pass (`onHydrated`/`onDeleted` hydration callbacks, dehydrated boundary hiding on parent resuspend, dehydrated slice deletion on client updates, sibling insertion before dehydrated markers, and `unstable_createEventHandle` are implemented) |
 | `ReactDOMFizzShellHydration` | 8 | `4/12` pass after enabling TSX fallback; remaining failures cover early root update during suspended shell, deep SSR stack recovery, and hydration error-boundary recovery logs |
