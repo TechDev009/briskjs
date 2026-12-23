@@ -18,12 +18,12 @@ export type SetStatePartial =
   | null;
 
 export interface ClassComponentUpdater {
-  enqueueSetState(
+  es(
     instance: Component<Record<string, unknown>, Record<string, unknown>>,
     partial: SetStatePartial,
     callback?: () => void,
   ): void;
-  enqueueForceUpdate(
+  ef(
     instance: Component<Record<string, unknown>, Record<string, unknown>>,
     callback?: () => void,
   ): void;
@@ -114,14 +114,14 @@ ComponentFn.prototype.setState = function setState(
   callback?: () => void,
 ): void {
   // As in React, a late response calling setState after unmount is ignored.
-  this._updater?.enqueueSetState(this, partial, callback);
+  this._updater?.es(this, partial, callback);
 };
 ComponentFn.prototype.forceUpdate = function forceUpdate(
   this: Component<Record<string, unknown>, Record<string, unknown>>,
   callback?: () => void,
 ): void {
   if (this._updater === null) return;
-  this._updater.enqueueForceUpdate(this, callback);
+  this._updater.ef(this, callback);
 };
 
 export function shallowEqualRecords(

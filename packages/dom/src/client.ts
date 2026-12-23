@@ -71,17 +71,13 @@ function createInternalRoot(
     onUncaughtError: options.onUncaughtError,
     onHydrated: options.onHydrated,
     onDeleted: options.onDeleted,
-    isContinuousUpdate: isContinuous,
+    isCU: isContinuous,
     identifierPrefix: options.identifierPrefix,
     setPH: (handler) => eventBridge.setPH?.(handler),
     mkPB(portalContainer: Element, reactParentHost: Element): EventBoundary {
       return eventBridge.registerPortal(portalContainer, reactParentHost);
     },
-    mountHeadNode(
-      tag: string,
-      hostNode: Element,
-      props: Readonly<Record<string, unknown>>,
-    ): boolean {
+    mh(tag: string, hostNode: Element, props: Readonly<Record<string, unknown>>): boolean {
       const head = doc.head;
       if (head === null) return false;
       if (

@@ -137,7 +137,7 @@ export interface SuspenseListCoordinator {
   readonly order: number[];
   readonly pending: Set<number>;
   register(id: number): void;
-  setSuspended(id: number, suspended: boolean): void;
+  ss(id: number, suspended: boolean): void;
   canReveal(id: number): boolean;
 }
 
@@ -167,7 +167,7 @@ export function SuspenseList(props: SuspenseListProps): VNode {
     register(id: number): void {
       if (!order.includes(id)) order.push(id);
     },
-    setSuspended(id: number, suspended: boolean): void {
+    ss(id: number, suspended: boolean): void {
       if (suspended) pending.add(id);
       else pending.delete(id);
     },

@@ -1012,10 +1012,10 @@ function renderClass(
   }
   const queue: SetStatePartial[] = [];
   inst._updater = {
-    enqueueSetState(_instance, partial): void {
+    es(_instance, partial): void {
       queue.push(partial);
     },
-    enqueueForceUpdate(): void {},
+    ef(): void {},
   };
   const derive = Ctor.getDerivedStateFromProps;
   if (typeof derive === "function") {
