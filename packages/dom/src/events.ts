@@ -555,6 +555,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       handler: ((target: Element, eventName: string) => void) | undefined,
     ): void {
       pendingHydrationHandler = handler;
+      if (handler !== undefined) ensureDelegated("click");
     },
 
     registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary {

@@ -1505,4 +1505,71 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     root.unmount();
     expect(events).toEqual(["enter:hero", "exit:hero", "update:hero", "exit:hero"]);
   });
+
+  it("defers hydration when deferHydration is true and handles click intercept, flushSync, and unmount cancellation", async () => {
+    const { hydrateRoot } = await import("./client.ts");
+
+    // 1. Defers until microtask runs
+    const h1 = document.createElement("div");
+    h1.innerHTML = "<button>hi</button>";
+    document.body.appendChild(h1);
+    const log1: string[] = [];
+    function App1(): unknown {
+      log1.push("render");
+      return createElement("button", null, "hi");
+    }
+    const r1 = hydrateRoot(h1, createElement(App1, null), { deferHydration: true });
+    expect(log1).toEqual([]);
+    await Promise.resolve();
+    expect(log1).toEqual(["render"]);
+    r1.unmount();
+
+    // 2. Click before microtask hydrates synchronously via capture intercept
+    const h2 = document.createElement("div");
+    h2.innerHTML = "<button id='b'>tap</button>";
+    document.body.appendChild(h2);
+    const log2: string[] = [];
+    function App2(): unknown {
+      log2.push("hydrate");
+      return createElement("button", { id: "b", onClick: () => log2.push("click") }, "tap");
+    }
+    const r2 = hydrateRoot(h2, createElement(App2, null), { deferHydration: true });
+    expect(log2).toEqual([]);
+    (h2.querySelector("#b") as HTMLButtonElement).dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    expect(log2).toEqual(["hydrate", "click"]);
+    await Promise.resolve();
+    expect(log2).toEqual(["hydrate", "click"]);
+    r2.unmount();
+
+    // 3. flushSync() forces immediate hydration
+    const h3 = document.createElement("div");
+    h3.innerHTML = "<span>now</span>";
+    document.body.appendChild(h3);
+    const log3: string[] = [];
+    function App3(): unknown {
+      log3.push("flush");
+      return createElement("span", null, "now");
+    }
+    const r3 = hydrateRoot(h3, createElement(App3, null), { deferHydration: true });
+    expect(log3).toEqual([]);
+    flushSync();
+    expect(log3).toEqual(["flush"]);
+    r3.unmount();
+
+    // 4. unmount() before microtask cancels hydration cleanly
+    const h4 = document.createElement("div");
+    h4.innerHTML = "<span>gone</span>";
+    document.body.appendChild(h4);
+    const log4: string[] = [];
+    function App4(): unknown {
+      log4.push("should-not-run");
+      return createElement("span", null, "gone");
+    }
+    const r4 = hydrateRoot(h4, createElement(App4, null), { deferHydration: true });
+    r4.unmount();
+    await Promise.resolve();
+    expect(log4).toEqual([]);
+  });
 });

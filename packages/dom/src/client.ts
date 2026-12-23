@@ -15,6 +15,7 @@ export interface CreateRootOptions {
   readonly securityPolicy?: SecurityPolicy;
   readonly scheduler?: Scheduler;
   readonly identifierPrefix?: string;
+  readonly deferHydration?: boolean;
   readonly onRecoverableError?: (error: unknown, info?: unknown) => void;
   readonly onCaughtError?: (error: unknown, info?: unknown) => void;
   readonly onUncaughtError?: (error: unknown, info?: unknown) => void;
@@ -48,7 +49,10 @@ function isContinuousNativeEvent(win?: Window | null): boolean {
 function createInternalRoot(
   container: Element | Document,
   options: CreateRootOptions,
-): { readonly root: ReconcilerRoot; readonly domRoot: DomRoot } {
+  hydrateChildren?: unknown,
+  onHydrateError?: (error: unknown, info?: unknown) => void,
+  shouldHydrate = false,
+): DomRoot {
   const doc: Document =
     container.nodeType === 9
       ? (container as Document)
@@ -103,9 +107,12 @@ function createInternalRoot(
   const root = reconciler.createRoot(container as Element);
   const devtools = registerDevToolsRoot(container);
   activeRootsForFlush.add(root);
+  let cancelHydrate: (() => void) | null = null;
 
   const domRoot: DomRoot = {
     render(element: unknown): void {
+      cancelHydrate?.();
+      cancelHydrate = null;
       activeRootsForFlush.add(root);
       if (isContinuous()) {
         void Promise.resolve().then(() => {
@@ -120,6 +127,8 @@ function createInternalRoot(
       devtools.commit(performance.now() - t0);
     },
     unmount(): void {
+      cancelHydrate?.();
+      cancelHydrate = null;
       root.unmount();
       devtools.unmount();
       eventBridge.dispose();
@@ -127,11 +136,34 @@ function createInternalRoot(
     },
   };
 
-  return { root, domRoot };
+  if (shouldHydrate) {
+    if (!options.deferHydration) {
+      root.hydrate(hydrateChildren, onHydrateError);
+    } else {
+      let task: { cancel(): void } | null = null;
+      const cancel = (): void => {
+        if (cancelHydrate === null) return;
+        cancelHydrate = null;
+        task?.cancel();
+        task = null;
+        eventBridge.setPendingHydrationHandler?.(undefined);
+      };
+      const run = (): void => {
+        if (cancelHydrate === null) return;
+        cancel();
+        root.hydrate(hydrateChildren, onHydrateError);
+      };
+      cancelHydrate = cancel;
+      eventBridge.setPendingHydrationHandler?.(run);
+      task = scheduler.schedule("default", run);
+    }
+  }
+
+  return domRoot;
 }
 
 export function createRoot(container: Element, options: CreateRootOptions = {}): DomRoot {
-  return createInternalRoot(container, options).domRoot;
+  return createInternalRoot(container, options);
 }
 
 function reportServerSuspenseAborts(
@@ -174,12 +206,16 @@ export function hydrateRoot(
   initialChildren: unknown,
   options: CreateRootOptions = {},
 ): DomRoot {
-  const { root, domRoot } = createInternalRoot(container, options);
   const onRecoverableError = options.onRecoverableError;
   const reportedAbort =
     onRecoverableError !== undefined && reportServerSuspenseAborts(container, onRecoverableError);
-  root.hydrate(initialChildren, reportedAbort ? undefined : onRecoverableError);
-  return domRoot;
+  return createInternalRoot(
+    container,
+    options,
+    initialChildren,
+    reportedAbort ? undefined : onRecoverableError,
+    true,
+  );
 }
 
 export interface ReactDomClientDefaultExport {
