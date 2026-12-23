@@ -62,16 +62,12 @@ export function normalizeEventName(el: Element, name: string): string {
   if (name === "doubleclick") return "dblclick";
   if (name === "focus") return "focusin";
   if (name === "blur") return "focusout";
-  if (name === "change") {
-    const tag = el.tagName;
-    if (
-      tag === "TEXTAREA" ||
-      (tag === "INPUT" &&
-        (el as HTMLInputElement).type !== "checkbox" &&
-        (el as HTMLInputElement).type !== "radio")
-    ) {
-      return "input";
-    }
+  if (
+    name === "change" &&
+    (el.tagName === "TEXTAREA" ||
+      (el.tagName === "INPUT" && !/^(checkbox|radio)$/.test((el as HTMLInputElement).type)))
+  ) {
+    return "input";
   }
   return name;
 }
@@ -331,14 +327,16 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       persist?: () => void;
       nativeEvent?: Event;
     };
-    patchedEvent.stopPropagation = (): void => {
-      propagationStopped = true;
-      origStopPropagation();
-    };
-    patchedEvent.isPropagationStopped = (): boolean => propagationStopped;
-    patchedEvent.isDefaultPrevented = (): boolean => nativeEvent.defaultPrevented;
-    patchedEvent.persist = (): void => {};
-    patchedEvent.nativeEvent = nativeEvent;
+    Object.assign(patchedEvent, {
+      stopPropagation(): void {
+        propagationStopped = true;
+        origStopPropagation();
+      },
+      isPropagationStopped: (): boolean => propagationStopped,
+      isDefaultPrevented: (): boolean => nativeEvent.defaultPrevented,
+      persist(): void {},
+      nativeEvent,
+    });
 
     const syntheticType =
       eventName === "focusin"
@@ -473,6 +471,13 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     }
   }
 
+  const unlisten = (c: Element | Document): void => {
+    for (const [k, l] of containerListeners.get(c) ?? []) {
+      const cap = k.endsWith(":cap");
+      c.removeEventListener(cap ? k.slice(0, -4) : k, l, cap);
+    }
+  };
+
   function releaseContainer(container: Element): void {
     const count = (portalCounts.get(container) ?? 0) - 1;
     if (count > 0) {
@@ -482,10 +487,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     portalCounts.delete(container);
     portalReactParent.delete(container);
     if (container === rootContainer) return;
-    for (const [key, listener] of containerListeners.get(container) ?? []) {
-      const capture = key.endsWith(":cap");
-      container.removeEventListener(capture ? key.slice(0, -4) : key, listener, capture);
-    }
+    unlisten(container);
     containerListeners.delete(container);
     attachedContainers.delete(container);
   }
@@ -547,11 +549,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       if (
         !capture &&
         !isTargetOnly(nativeName) &&
-        (el.tagName === "VIDEO" ||
-          el.tagName === "AUDIO" ||
-          el.tagName === "DIALOG" ||
-          el.tagName === "IMG" ||
-          nativeName === "invalid")
+        (/^(VIDEO|AUDIO|DIALOG|IMG)$/.test(el.tagName) || nativeName === "invalid")
       ) {
         let attached = directListeners.get(el);
         if (attached === undefined) {
@@ -629,12 +627,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         compositionAttached = false;
       }
       composingTarget = null;
-      for (const [container, listeners] of containerListeners) {
-        for (const [key, listener] of listeners) {
-          const isCap = key.endsWith(":cap");
-          container.removeEventListener(isCap ? key.slice(0, -4) : key, listener, isCap);
-        }
-      }
+      for (const c of containerListeners.keys()) unlisten(c);
       containerListeners.clear();
       attachedContainers.clear();
       delegatedEvents.clear();

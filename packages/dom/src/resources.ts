@@ -89,7 +89,7 @@ function upsertHeadResource(
   precedence?: string,
   doc: Document | null = typeof document !== "undefined" ? document : null,
 ): void {
-  if (doc === null || doc.head === null) return;
+  if (!doc?.head) return;
   defaultResourceSink ??= createSecuritySink();
   const safeHref = defaultResourceSink.sanitizeUrl(href, "href");
   const skipAs = tag === "script" || kind === "stylesheet";
@@ -97,7 +97,7 @@ function upsertHeadResource(
   const cacheKey = `${kind}|${skipAs ? "" : (opts?.as ?? "")}|${safeHref}|${opts?.crossOrigin ?? ""}|${precedence ?? ""}`;
   headLinkCache ??= new WeakMap();
   let cache = headLinkCache.get(doc);
-  if (cache === undefined) {
+  if (!cache) {
     cache = new Set();
     headLinkCache.set(doc, cache);
   }
@@ -114,10 +114,11 @@ function upsertHeadResource(
     if (kind === "script") set("async", "");
     else set("type", "module");
   }
-  if (options !== undefined) {
+  if (options) {
     for (const [key, val] of Object.entries(options)) {
-      if (key === "precedence" || (skipAs && key === "as")) continue;
-      if (typeof val === "string") set(key.toLowerCase(), val);
+      if (key !== "precedence" && !(skipAs && key === "as") && typeof val === "string") {
+        set(key.toLowerCase(), val);
+      }
     }
   }
 

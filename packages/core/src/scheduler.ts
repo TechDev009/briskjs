@@ -106,36 +106,12 @@ export function createTimeSlicedScheduler(options: TimeSlicedSchedulerOptions = 
   const now = options.now ?? (() => performance.now());
   const postSlice = options.scheduleMacrotask ?? createMacrotaskPoster();
 
-  const defaultQueue: QueuedWork[] = [];
-  const transitionQueue: QueuedWork[] = [];
-  let defaultHead = 0;
-  let transitionHead = 0;
+  const queues: [QueuedWork[], QueuedWork[]] = [[], []];
+  const heads: [number, number] = [0, 0];
   let scheduled = false;
   let flushing = false;
 
-  const hasPending = (): boolean =>
-    defaultHead < defaultQueue.length || transitionHead < transitionQueue.length;
-
-  function compactIfEmpty(): void {
-    if (defaultHead >= defaultQueue.length) {
-      defaultQueue.length = 0;
-      defaultHead = 0;
-    }
-    if (transitionHead >= transitionQueue.length) {
-      transitionQueue.length = 0;
-      transitionHead = 0;
-    }
-  }
-
-  function nextTask(): QueuedWork | undefined {
-    if (defaultHead < defaultQueue.length) {
-      return defaultQueue[defaultHead++];
-    }
-    if (transitionHead < transitionQueue.length) {
-      return transitionQueue[transitionHead++];
-    }
-    return undefined;
-  }
+  const hasPending = (): boolean => heads[0] < queues[0].length || heads[1] < queues[1].length;
 
   function drain(respectBudget: boolean): void {
     if (flushing) return;
@@ -144,15 +120,17 @@ export function createTimeSlicedScheduler(options: TimeSlicedSchedulerOptions = 
     const start = respectBudget ? now() : 0;
     try {
       while (hasPending()) {
-        const item = nextTask();
-        if (item !== undefined && !item.c) {
-          item.w();
-        }
-        if (respectBudget && hasPending() && now() - start >= budget) {
-          break;
+        const i = heads[0] < queues[0].length ? 0 : 1;
+        const item = queues[i][heads[i]++];
+        if (item !== undefined && !item.c) item.w();
+        if (respectBudget && hasPending() && now() - start >= budget) break;
+      }
+      for (const i of [0, 1] as const) {
+        if (heads[i] >= queues[i].length) {
+          queues[i].length = 0;
+          heads[i] = 0;
         }
       }
-      compactIfEmpty();
     } finally {
       flushing = false;
       if (hasPending() && !scheduled) {
@@ -162,9 +140,7 @@ export function createTimeSlicedScheduler(options: TimeSlicedSchedulerOptions = 
     }
   }
 
-  function runSlice(): void {
-    drain(true);
-  }
+  const runSlice = (): void => drain(true);
 
   return {
     schedule(lane: PriorityLane, work: () => void): ScheduledTask {
@@ -174,8 +150,7 @@ export function createTimeSlicedScheduler(options: TimeSlicedSchedulerOptions = 
       }
 
       const item: QueuedWork = { w: work, c: false };
-      if (lane === "default") defaultQueue.push(item);
-      else transitionQueue.push(item);
+      queues[lane === "default" ? 0 : 1].push(item);
 
       if (!scheduled && !flushing) {
         scheduled = true;

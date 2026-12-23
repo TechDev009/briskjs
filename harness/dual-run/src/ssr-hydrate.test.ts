@@ -72,6 +72,7 @@ function hydrate(host: Element, element: unknown, identifierPrefix?: string): un
     ...(identifierPrefix === undefined ? {} : { identifierPrefix }),
     onRecoverableError: (error) => errors.push(error),
   });
+  flushSync();
   return errors;
 }
 

@@ -83,14 +83,12 @@ export function jsx(
   props: Readonly<Record<string, unknown>> | null,
   maybeKey?: string | number,
 ): VNode {
-  if (props === null || props === undefined) {
-    return createVNode(type, null, maybeKey !== undefined ? maybeKey : null, null);
-  }
+  if (props == null) return createVNode(type, null, maybeKey ?? null, null);
   if (!Object.hasOwn(props, "key") && !Object.hasOwn(props, "ref")) {
-    return createVNode(type, props, maybeKey !== undefined ? maybeKey : null, null);
+    return createVNode(type, props, maybeKey ?? null, null);
   }
   const [clean, propKey, ref] = extractSpecialProps(props);
-  return createVNode(type, clean, maybeKey !== undefined ? maybeKey : propKey, ref);
+  return createVNode(type, clean, maybeKey ?? propKey, ref);
 }
 
 export const jsxs: typeof jsx = jsx;
@@ -102,14 +100,12 @@ export function createElement(
   ...children: unknown[]
 ): VNode {
   const childCount = children.length;
-  const hasChildren = childCount > 0;
   const childValue = childCount === 1 ? children[0] : children;
-
-  if (rawProps === null || rawProps === undefined) {
-    return createVNode(type, hasChildren ? { children: childValue } : null, null, null);
+  if (rawProps == null) {
+    return createVNode(type, childCount > 0 ? { children: childValue } : null, null, null);
   }
   const [clean, key, ref] = extractSpecialProps(rawProps);
-  if (hasChildren) clean["children"] = childValue;
+  if (childCount > 0) clean["children"] = childValue;
   return createVNode(type, clean, key, ref);
 }
 

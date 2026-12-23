@@ -531,6 +531,7 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     const root = hydrateRoot(host, createElement(Tabs, null), {
       onRecoverableError: (e) => errors.push(e),
     });
+    flushSync();
     expect(errors).toEqual([]);
     const panelA = host.querySelector("#panel-a") as HTMLElement;
     try {

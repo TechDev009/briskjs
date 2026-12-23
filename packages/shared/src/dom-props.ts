@@ -51,9 +51,7 @@ const KEBAB_HTML_ATTRS: ReadonlySet<string> = new Set(
 );
 
 export function isEventPropName(propName: string): boolean {
-  if (propName.length < 3 || !propName.startsWith("on")) return false;
-  const third = propName.charCodeAt(2);
-  return third >= 65 && third <= 90;
+  return /^on[A-Z]/.test(propName);
 }
 
 /**
@@ -79,15 +77,13 @@ export function extractEventSpec(propName: string): {
   readonly eventName: string;
   readonly capture: boolean;
 } {
-  const isCapture =
-    propName !== "onGotPointerCapture" &&
-    propName !== "onLostPointerCapture" &&
+  const capture =
+    !/^on(Got|Lost)PointerCapture$/.test(propName) &&
     propName.endsWith("Capture") &&
     propName.length > 9;
-  const raw = isCapture ? propName.slice(2, -7) : propName.slice(2);
   return {
-    eventName: raw.toLowerCase(),
-    capture: isCapture,
+    eventName: (capture ? propName.slice(2, -7) : propName.slice(2)).toLowerCase(),
+    capture,
   };
 }
 
@@ -105,9 +101,5 @@ export function normalizeHtmlAttrName(propName: string): string {
  * removing the attribute or emitting an empty string.
  */
 export function isStringBooleanAttr(attrName: string): boolean {
-  return (
-    attrName.startsWith("aria-") ||
-    attrName.startsWith("data-") ||
-    /^(draggable|spellcheck|contenteditable|focusable|value)$/.test(attrName)
-  );
+  return /^(aria-|data-|(draggable|spellcheck|contenteditable|focusable|value)$)/.test(attrName);
 }

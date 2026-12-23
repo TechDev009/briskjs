@@ -93,12 +93,13 @@ describe("Phase 5: React 19 hooks, true in-place hydration, form actions & conte
     try {
       // Strict default policy throws on dangerous javascript: URL during hydration
       container.innerHTML = '<a id="strict" href="javascript:alert(1)">Bad</a>';
-      expect(() =>
+      expect(() => {
         hydrateRoot(
           container,
           createElement("a", { id: "strict", href: "javascript:alert(1)" }, "Bad"),
-        ),
-      ).toThrow(/Blocked disallowed URL scheme/);
+        );
+        flushSync();
+      }).toThrow(/Blocked disallowed URL scheme/);
 
       // Mismatched server markup + non-throwing sanitization policy
       container.innerHTML =
@@ -120,6 +121,7 @@ describe("Phase 5: React 19 hooks, true in-place hydration, form actions & conte
           onRecoverableError: (err) => errors.push(err),
         },
       );
+      flushSync();
 
       expect(errors.length).toBeGreaterThan(0);
       // Outer matching wrapper was still adopted in place

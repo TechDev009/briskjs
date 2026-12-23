@@ -52,12 +52,7 @@ function applyAttrValue(
 ): boolean {
   // `aria-expanded={false}` is a value, not a removal.
   const isStrBool = isStringBooleanAttr(htmlAttr);
-  if (
-    val === null ||
-    val === undefined ||
-    (val === false && !isStrBool) ||
-    isInlineEventAttr(htmlAttr)
-  ) {
+  if (val == null || (val === false && !isStrBool) || isInlineEventAttr(htmlAttr)) {
     el.removeAttribute(htmlAttr);
     return false;
   }
@@ -116,15 +111,14 @@ function compileSetter(
   if (target.kind === "text") {
     return (node, val) => {
       // Booleans render nothing, as they do in the VDOM.
-      node.nodeValue =
-        val === null || val === undefined || typeof val === "boolean" ? "" : String(val);
+      node.nodeValue = val == null || typeof val === "boolean" ? "" : String(val);
     };
   }
   if (target.kind === "html") {
     return (node, val) => {
       if (node.nodeType !== 1) return;
       const el = node as Element;
-      if (val === null || val === undefined) {
+      if (val == null) {
         el.innerHTML = "";
         return;
       }
@@ -349,8 +343,7 @@ export function createDomCompiledBlockListFactory<T>(
             cur = cur.parentNode;
           }
         };
-        const useCapture = eventName === "focus" || eventName === "blur" || eventName === "scroll";
-        container.addEventListener(eventName, listener, useCapture);
+        container.addEventListener(eventName, listener, /^(focus|blur|scroll)$/.test(eventName));
         containerListeners.set(eventName, listener);
       }
     }
@@ -386,8 +379,7 @@ export function createDomCompiledBlockListFactory<T>(
     function dispose(): void {
       clear();
       for (const [eventName, listener] of containerListeners) {
-        const useCapture = eventName === "focus" || eventName === "blur" || eventName === "scroll";
-        container.removeEventListener(eventName, listener, useCapture);
+        container.removeEventListener(eventName, listener, /^(focus|blur|scroll)$/.test(eventName));
       }
       containerListeners.clear();
     }
@@ -430,31 +422,28 @@ export function createDomCompiledBlockListFactory<T>(
       let prevEnd = prevLen - 1;
       let nextEnd = nextLen - 1;
 
-      while (start <= prevEnd && start <= nextEnd) {
-        const item = items[start] as T;
-        if (keys[start] !== getKey(item)) break;
-        const nodes = slotNodes[start];
-        const prev = prevSlots[start];
+      const patchAt = (idx: number, item: T): void => {
+        const nodes = slotNodes[idx];
+        const prev = prevSlots[idx];
         const vals = getSlots(item);
         if (nodes !== undefined && prev !== undefined) {
           patchRow(nodes, prev, vals);
           if (hasEvents) syncEventHandlers(nodes, vals);
         }
-        prevSlots[start] = vals;
+        prevSlots[idx] = vals;
+      };
+
+      while (start <= prevEnd && start <= nextEnd) {
+        const item = items[start] as T;
+        if (keys[start] !== getKey(item)) break;
+        patchAt(start, item);
         start += 1;
       }
 
       while (prevEnd >= start && nextEnd >= start) {
         const item = items[nextEnd] as T;
         if (keys[prevEnd] !== getKey(item)) break;
-        const nodes = slotNodes[prevEnd];
-        const prev = prevSlots[prevEnd];
-        const vals = getSlots(item);
-        if (nodes !== undefined && prev !== undefined) {
-          patchRow(nodes, prev, vals);
-          if (hasEvents) syncEventHandlers(nodes, vals);
-        }
-        prevSlots[prevEnd] = vals;
+        patchAt(prevEnd, item);
         prevEnd -= 1;
         nextEnd -= 1;
       }
@@ -509,17 +498,7 @@ export function createDomCompiledBlockListFactory<T>(
           prevSlots[start] = newStartVals;
           prevSlots[prevEnd] = newEndVals;
 
-          for (let k = start + 1; k < prevEnd; k += 1) {
-            const item = items[k] as T;
-            const nodes = slotNodes[k];
-            const prev = prevSlots[k];
-            const vals = getSlots(item);
-            if (nodes !== undefined && prev !== undefined) {
-              patchRow(nodes, prev, vals);
-              if (hasEvents) syncEventHandlers(nodes, vals);
-            }
-            prevSlots[k] = vals;
-          }
+          for (let k = start + 1; k < prevEnd; k += 1) patchAt(k, items[k] as T);
           return;
         }
       }
@@ -562,28 +541,24 @@ export function createDomCompiledBlockListFactory<T>(
         const key = getKey(item);
         const foundIdx = oldMap.get(key);
         nextKeys[k] = key;
+        let el: Element;
+        let nodes: (Node | null)[];
+        let vals: readonly unknown[];
         if (foundIdx !== undefined) {
           oldMap.delete(key);
-          const el = els[foundIdx] as Element;
-          const nodes = slotNodes[foundIdx] as (Node | null)[];
-          const prev = prevSlots[foundIdx] as readonly unknown[];
-          const vals = getSlots(item);
-          patchRow(nodes, prev, vals);
-          if (hasEvents) syncEventHandlers(nodes, vals);
-          container.insertBefore(el, anchor);
-          nextEls[k] = el;
-          nextNodes[k] = nodes;
-          nextVals[k] = vals;
-          anchor = el;
+          el = els[foundIdx] as Element;
+          nodes = slotNodes[foundIdx] as (Node | null)[];
+          vals = getSlots(item);
+          patchRow(nodes, prevSlots[foundIdx] as readonly unknown[], vals);
         } else {
-          const [el, nodes, vals] = mountRow(proto, item);
-          if (hasEvents) syncEventHandlers(nodes, vals);
-          container.insertBefore(el, anchor);
-          nextEls[k] = el;
-          nextNodes[k] = nodes;
-          nextVals[k] = vals;
-          anchor = el;
+          [el, nodes, vals] = mountRow(proto, item);
         }
+        if (hasEvents) syncEventHandlers(nodes, vals);
+        container.insertBefore(el, anchor);
+        nextEls[k] = el;
+        nextNodes[k] = nodes;
+        nextVals[k] = vals;
+        anchor = el;
       }
 
       for (const oldIdx of oldMap.values()) {

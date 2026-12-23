@@ -31,12 +31,19 @@ export interface DomRoot {
   unstable_scheduleHydration(target: unknown): void;
 }
 
+let inFlushSync = false;
 export function flushSync<T>(fn?: () => T): T | undefined {
-  const result = fn?.();
-  for (const root of domRoots.values()) {
-    root.flushSync();
+  const prev = inFlushSync;
+  inFlushSync = true;
+  try {
+    const result = fn?.();
+    for (const root of domRoots.values()) {
+      root.flushSync();
+    }
+    return result;
+  } finally {
+    inFlushSync = prev;
   }
-  return result;
 }
 
 const CONTINUOUS_EVENTS =
@@ -87,13 +94,11 @@ function createInternalRoot(
         typeof props["precedence"] === "string"
       ) {
         insertStylesheetByPrecedence(head, hostNode, props["precedence"]);
-        return true;
-      }
-      if (tag === "title") {
+      } else if (tag === "title") {
         head.insertBefore(hostNode, head.firstChild);
-        return true;
+      } else {
+        head.appendChild(hostNode);
       }
-      head.appendChild(hostNode);
       return true;
     },
   });
@@ -101,13 +106,13 @@ function createInternalRoot(
   const root = reconciler.createRoot(container as Element);
   const devtools = registerDevToolsRoot(container);
   domRoots.set(container, root);
-  let cancelHydrate: (() => void) | null = null;
+  let hydrateCtl: ((run?: boolean) => void) | null = null;
   const queuedExplicit: unknown[] = [];
   let queuedContinuous: { readonly t: unknown; readonly r: () => void } | null = null;
 
   const domRoot: DomRoot = {
     render(element: unknown): void {
-      cancelHydrate?.();
+      hydrateCtl?.(!inFlushSync);
       const commit = (): void => {
         const t0 = performance.now();
         root.render(element);
@@ -117,14 +122,14 @@ function createInternalRoot(
       else commit();
     },
     unmount(): void {
-      cancelHydrate?.();
+      hydrateCtl?.();
       root.unmount();
       devtools.unmount();
       domRoots.delete(container);
       eventBridge.ds();
     },
     unstable_scheduleHydration(target: unknown): void {
-      if (cancelHydrate !== null) queuedExplicit.push(target);
+      if (hydrateCtl !== null) queuedExplicit.push(target);
       else root.sh(target);
     },
   };
@@ -133,14 +138,14 @@ function createInternalRoot(
     const replayForms = (): void => {
       (doc as Document & { $rfr?: (c: Element | Document) => void }).$rfr?.(container);
     };
-    if (!options.deferHydration) {
+    if (options.deferHydration === false) {
       root.hydrate(hydrateChildren, onHydrateError);
       replayForms();
     } else {
       let task: { cancel(): void } | null = null;
       const cancel = (): void => {
-        if (cancelHydrate === null) return;
-        cancelHydrate = null;
+        if (hydrateCtl === null) return;
+        hydrateCtl = null;
         task?.cancel();
         task = null;
         eventBridge.sp?.(undefined);
@@ -150,7 +155,7 @@ function createInternalRoot(
           if (replay !== false) queuedContinuous = { t: target, r: replay };
           return true;
         }
-        if (cancelHydrate === null) return false;
+        if (hydrateCtl === null) return false;
         cancel();
         const blocked = root.hydrate(hydrateChildren, onHydrateError, target ?? true);
         replayForms();
@@ -162,7 +167,7 @@ function createInternalRoot(
         queuedContinuous = null;
         return blocked;
       };
-      cancelHydrate = cancel;
+      hydrateCtl = (go) => (go ? void run() : cancel());
       eventBridge.sp?.(run);
       task = scheduler.schedule("default", () => run());
     }
@@ -185,7 +190,7 @@ function reportServerSuspenseAborts(
   const walk = (p: Node): void => {
     for (let n = p.firstChild; n; n = n.nextSibling) {
       const d = n.nodeType === 8 ? n.nodeValue : "";
-      if (d === "$!" || d === "$" || d === "$?") {
+      if (d?.[0] === "$") {
         if (d === "$!" && abortAt < 0) {
           abortAt = depth;
           const m = (n.nextSibling as Element | null)?.getAttribute?.("data-msg");
@@ -217,14 +222,12 @@ export function hydrateRoot(
   initialChildren: unknown,
   options: CreateRootOptions = {},
 ): DomRoot {
-  const onRecoverableError = options.onRecoverableError;
-  const reportedAbort =
-    onRecoverableError !== undefined && reportServerSuspenseAborts(container, onRecoverableError);
+  const err = options.onRecoverableError;
   return createInternalRoot(
     container,
     options,
     initialChildren,
-    reportedAbort ? undefined : onRecoverableError,
+    err && reportServerSuspenseAborts(container, err) ? undefined : err,
     true,
   );
 }

@@ -108,12 +108,9 @@ function assertHookTag<T extends HookSlot["t"]>(
 }
 
 function depsChanged(prev: Deps, next: Deps): boolean {
-  if (prev === undefined || next === undefined) return true;
-  if (prev.length !== next.length) return true;
-  for (let i = 0; i < prev.length; i += 1) {
-    if (!Object.is(prev[i], next[i])) return true;
-  }
-  return false;
+  return (
+    !prev || !next || prev.length !== next.length || prev.some((v, i) => !Object.is(v, next[i]))
+  );
 }
 
 export type SetStateAction<T> = T | ((prev: T) => T);
@@ -355,13 +352,13 @@ export function useImperativeHandle<T>(
   deps?: readonly unknown[],
 ): void {
   useLayoutEffect(() => {
-    if (ref === null || ref === undefined) return undefined;
-    const handle = createHandle();
+    if (ref == null) return undefined;
+    const h = createHandle();
     if (typeof ref === "function") {
-      const cleanup = ref(handle);
-      return typeof cleanup === "function" ? cleanup : () => ref(null);
+      const c = ref(h);
+      return typeof c === "function" ? c : () => ref(null);
     }
-    ref.current = handle;
+    ref.current = h;
     return () => {
       ref.current = null;
     };
@@ -538,8 +535,7 @@ export function useTransition(): readonly [boolean, (scope: TransitionCallback) 
   const start = useCallback(
     (scope: TransitionCallback): void => {
       const settle = (): void => {
-        tracker.a -= 1;
-        if (tracker.a === 0) setIsPending(false);
+        if (--tracker.a === 0) setIsPending(false);
       };
       tracker.a += 1;
       setIsPending(true);
@@ -559,13 +555,9 @@ export function useTransition(): readonly [boolean, (scope: TransitionCallback) 
 }
 
 export function useDeferredValue<T>(value: T, initialValue?: T): T {
-  const hasInitial = initialValue !== undefined;
-  const [deferred, setDeferred] = useState<T>(hasInitial ? initialValue : value);
+  const [deferred, setDeferred] = useState<T>(initialValue !== undefined ? initialValue : value);
   useEffect(() => {
-    if (Object.is(deferred, value)) return;
-    startTransition(() => {
-      setDeferred(value);
-    });
+    if (!Object.is(deferred, value)) startTransition(() => setDeferred(value));
   }, [value, deferred]);
   return deferred;
 }
@@ -651,12 +643,7 @@ function drainActions<TState, TPayload>(
     }
     if (isThenable(result)) {
       if (warnOutsideTransition) {
-        console.error(
-          "An async function with useActionState was called outside of a transition. " +
-            "This is likely not what you intended (for example, isPending will not update " +
-            "correctly). Either call the returned function inside startTransition, or pass it " +
-            "to an `action` or `formAction` prop.",
-        );
+        console.error("An async function with useActionState was called outside of a transition.");
       }
       result.then((next) => {
         queue.s = next as TState;

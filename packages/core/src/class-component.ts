@@ -99,8 +99,7 @@ function ComponentFn(
   this._updater = null;
 }
 
-ComponentFn.isReactComponent = COMPONENT_PROTO_MARKER;
-ComponentFn.prototype.isReactComponent = COMPONENT_PROTO_MARKER;
+ComponentFn.isReactComponent = ComponentFn.prototype.isReactComponent = COMPONENT_PROTO_MARKER;
 ComponentFn.prototype.setState = function setState(
   this: Component<Record<string, unknown>, Record<string, unknown>>,
   partial: SetStatePartial,
@@ -140,8 +139,8 @@ function PureComponentFn(
 
 PureComponentFn.prototype = Object.create(ComponentFn.prototype);
 PureComponentFn.prototype.constructor = PureComponentFn;
-PureComponentFn.isReactComponent = COMPONENT_PROTO_MARKER;
-PureComponentFn.prototype.isReactComponent = COMPONENT_PROTO_MARKER;
+PureComponentFn.isReactComponent = PureComponentFn.prototype.isReactComponent =
+  COMPONENT_PROTO_MARKER;
 PureComponentFn.prototype.shouldComponentUpdate = function shouldComponentUpdate(
   this: PureComponent<Record<string, unknown>, Record<string, unknown>>,
   nextProps: Readonly<Record<string, unknown>>,
@@ -196,7 +195,7 @@ export function mergeStatePartials(
   let next = state;
   for (const partial of partials) {
     const value = typeof partial === "function" ? partial(next, props) : partial;
-    if (value !== null && value !== undefined) next = Object.assign({}, next, value);
+    if (value != null) next = Object.assign({}, next, value);
   }
   return next;
 }

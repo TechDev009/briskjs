@@ -15,24 +15,17 @@ import type { DomEventBridge, DomEventHandler } from "./events.ts";
 
 export type DomHostConfig = HostConfig<Element, Text>;
 
+const asObj = (v: unknown): Readonly<Record<string, unknown>> | undefined =>
+  typeof v === "object" && v !== null ? (v as Readonly<Record<string, unknown>>) : undefined;
+
 function applyStyleObject(el: Element, prev: unknown, next: unknown): void {
   const style = (el as HTMLElement).style;
   if (style === undefined) return;
-  const prevStyle =
-    typeof prev === "object" && prev !== null
-      ? (prev as Readonly<Record<string, unknown>>)
-      : undefined;
-  const nextStyle =
-    typeof next === "object" && next !== null
-      ? (next as Readonly<Record<string, unknown>>)
-      : undefined;
-
+  const prevStyle = asObj(prev);
+  const nextStyle = asObj(next);
   if (prevStyle !== undefined) {
     for (const key in prevStyle) {
-      if (
-        Object.hasOwn(prevStyle, key) &&
-        (nextStyle === undefined || !Object.hasOwn(nextStyle, key))
-      ) {
+      if (Object.hasOwn(prevStyle, key) && !(nextStyle && Object.hasOwn(nextStyle, key))) {
         style.removeProperty(cssPropertyName(key));
       }
     }
@@ -42,19 +35,15 @@ function applyStyleObject(el: Element, prev: unknown, next: unknown): void {
       if (!Object.hasOwn(nextStyle, key)) continue;
       const val = nextStyle[key];
       if (prevStyle !== undefined && Object.is(prevStyle[key], val)) continue;
-      if (val === null || val === undefined || typeof val === "boolean" || val === "")
-        style.removeProperty(cssPropertyName(key));
-      else style.setProperty(cssPropertyName(key), String(val));
+      const prop = cssPropertyName(key);
+      if (val == null || typeof val === "boolean" || val === "") style.removeProperty(prop);
+      else style.setProperty(prop, String(val));
     }
   }
 }
 
-/**
- * Updates controlled <input> / <textarea> value while preserving cursor selection
- * when the element currently has focus (prevents cursor jumping to the end).
- */
 function isInvalidValue(v: unknown): boolean {
-  return v === null || v === undefined || typeof v === "symbol" || typeof v === "function";
+  return v == null || typeof v === "symbol" || typeof v === "function";
 }
 
 function toFormString(v: unknown): string {
@@ -107,34 +96,21 @@ function setControlledValue(el: Element, nextValue: unknown): void {
   }
 }
 
-function setKnownDomProperty(el: Element, key: string, nextValue: unknown): void {
-  Reflect.set(
-    el,
-    key,
-    key === "selectedIndex" ? (typeof nextValue === "number" ? nextValue : -1) : Boolean(nextValue),
-  );
-}
-
 const managedForms = new WeakSet<Element>();
 const formActionFns = new WeakMap<Element, (formData: FormData) => unknown>();
 const buttonActionFns = new WeakMap<Element, (formData: FormData) => unknown>();
 
 function getActionMap(node: Element, key: string) {
-  return key === "action" && node.tagName === "FORM"
+  const t = node.tagName;
+  return key === "action" && t === "FORM"
     ? formActionFns
-    : key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT")
+    : key === "formAction" && (t === "BUTTON" || t === "INPUT")
       ? buttonActionFns
       : null;
 }
 
 export function isManagedForm(node: unknown): node is HTMLFormElement {
-  return (
-    typeof node === "object" &&
-    node !== null &&
-    (node as Node).nodeType === 1 &&
-    (node as Element).tagName === "FORM" &&
-    managedForms.has(node as Element)
-  );
+  return managedForms.has(node as Element);
 }
 
 export function createDomHostConfig(
@@ -238,11 +214,9 @@ export function createDomHostConfig(
       if (parent.nodeType === 9) {
         if (child.nodeType === 3) return;
         if (child.nodeType === 1 && (child as Element).tagName !== "HTML") {
-          const tag = (child as Element).tagName;
-          const target =
-            tag === "META" || tag === "LINK" || tag === "TITLE" || tag === "STYLE"
-              ? doc.head
-              : doc.body;
+          const target = /^(META|LINK|TITLE|STYLE)$/.test((child as Element).tagName)
+            ? doc.head
+            : doc.body;
           if (target !== null) {
             target.appendChild(child);
             return;
@@ -299,12 +273,7 @@ export function createDomHostConfig(
     setProp(node: Element, key: SafePropKey, prevValue: unknown, nextValue: unknown): void {
       if (key === "className") {
         const type = typeof nextValue;
-        if (
-          nextValue === null ||
-          nextValue === undefined ||
-          type === "boolean" ||
-          type === "function"
-        ) {
+        if (nextValue == null || type === "boolean" || type === "function") {
           node.removeAttribute("class");
         } else {
           node.setAttribute("class", String(nextValue));
@@ -317,7 +286,7 @@ export function createDomHostConfig(
         const fn =
           typeof nextValue === "function"
             ? (nextValue as DomEventHandler)
-            : nextValue === null || nextValue === undefined
+            : nextValue == null
               ? undefined
               : () => {
                   throw new TypeError(
@@ -351,14 +320,12 @@ export function createDomHostConfig(
 
       if (key === "value") {
         if (node.tagName === "SELECT" && nextValue === undefined) return;
-        if (prevValue === undefined || !eventBridge.ic(node)) {
-          setControlledValue(node, nextValue);
-        }
+        if (prevValue === undefined || !eventBridge.ic(node)) setControlledValue(node, nextValue);
         return;
       }
 
       if (key === "defaultValue") {
-        const str = nextValue === null || nextValue === undefined ? "" : toFormString(nextValue);
+        const str = nextValue == null ? "" : toFormString(nextValue);
         if (node.tagName === "INPUT" || node.tagName === "TEXTAREA") {
           (node as HTMLInputElement | HTMLTextAreaElement).defaultValue = str;
         }
@@ -374,12 +341,20 @@ export function createDomHostConfig(
       }
 
       if (DOM_PROPERTY_ATTRIBUTES.has(key)) {
-        setKnownDomProperty(node, key, nextValue);
+        Reflect.set(
+          node,
+          key,
+          key === "selectedIndex"
+            ? typeof nextValue === "number"
+              ? nextValue
+              : -1
+            : Boolean(nextValue),
+        );
         return;
       }
 
       const attrName = normalizeHtmlAttrName(key);
-      if (nextValue === null || nextValue === undefined) {
+      if (nextValue == null) {
         node.removeAttribute(attrName);
         return;
       }

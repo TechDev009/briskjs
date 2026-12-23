@@ -184,16 +184,12 @@ export function createPortalVNode<TContainer>(
   container: TContainer,
   key: VNodeKey = null,
 ): PortalVNode {
-  const raw: unknown = {
-    $$typeof: REACT_TRANSITIONAL_ELEMENT_SYMBOL,
-    flags: VNodeFlag.Portal,
-    type: REACT_PORTAL_SYMBOL,
-    props: { children },
-    key,
-    ref: null,
-    container,
-  };
-  return raw as PortalVNode;
+  return Object.assign(
+    createVNode(REACT_PORTAL_SYMBOL, { children }, key, null, VNodeFlag.Portal),
+    {
+      container,
+    },
+  );
 }
 
 export function createCompiledBlockVNode<THostNode>(
@@ -201,17 +197,10 @@ export function createCompiledBlockVNode<THostNode>(
   slots: readonly unknown[],
   key: VNodeKey = null,
 ): CompiledBlockVNode<THostNode> {
-  const raw: unknown = {
-    $$typeof: REACT_TRANSITIONAL_ELEMENT_SYMBOL,
-    flags: VNodeFlag.CompiledBlock,
-    type: REACT_FRAGMENT_SYMBOL,
-    props: EMPTY_PROPS,
-    key,
-    ref: null,
-    factory,
-    slots,
-  };
-  return raw as CompiledBlockVNode<THostNode>;
+  return Object.assign(
+    createVNode(REACT_FRAGMENT_SYMBOL, EMPTY_PROPS, key, null, VNodeFlag.CompiledBlock),
+    { factory, slots },
+  );
 }
 
 export function isVerifiedVNode(value: unknown): value is VNode {

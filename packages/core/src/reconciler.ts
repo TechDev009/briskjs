@@ -281,22 +281,16 @@ export function createReconciler<THostNode, TTextNode>(
   const rootPath = rootTreePath(hostHooks);
 
   function flattenChildren(input: unknown, out: NormalizedChild[]): void {
-    if (input === null || input === undefined || typeof input === "boolean") {
+    if (isNil(input) || typeof input === "boolean") {
       out.push(null);
       return;
     }
-    if (typeof input === "string") {
-      out.push(input);
-      return;
-    }
-    if (typeof input === "number" || typeof input === "bigint") {
+    if (isTextVal(input)) {
       out.push(String(input));
       return;
     }
     if (Array.isArray(input)) {
-      for (let i = 0; i < input.length; i += 1) {
-        flattenChildren(input[i], out);
-      }
+      for (let i = 0; i < input.length; i += 1) flattenChildren(input[i], out);
       return;
     }
     if (isLazyType(input)) {
@@ -318,11 +312,9 @@ export function createReconciler<THostNode, TTextNode>(
     // As in React, an unkeyed fragment in a child position is just its children, so `<>{a}</>`,
     // `[a]` and `a` are the same thing and switching between them keeps state.
     const input = isUnkeyedFragment(raw) ? raw.props["children"] : raw;
-    if (input === null || input === undefined || typeof input === "boolean") {
-      return EMPTY_CHILDREN;
-    }
-    if (typeof input === "string" || isVerifiedVNode(input)) return [input];
-    if (typeof input === "number" || typeof input === "bigint") return [String(input)];
+    if (isNil(input) || typeof input === "boolean") return EMPTY_CHILDREN;
+    if (isVerifiedVNode(input)) return [input];
+    if (isTextVal(input)) return [String(input)];
     const out: NormalizedChild[] = [];
     flattenChildren(input, out);
     return out;
@@ -336,7 +328,7 @@ export function createReconciler<THostNode, TTextNode>(
     node: MountedNode<THostNode, TTextNode> | null | undefined,
     last: boolean,
   ): THostNode | TTextNode | null {
-    if (node === null || node === undefined) return null;
+    if (isNil(node)) return null;
     if (node.k === K_TEXT) return node.el;
     if (node.k === K_ELEMENT) return node.h === true ? null : node.el;
     if (node.k === K_COMPILED) return node.bk.firstHostNode();
@@ -394,7 +386,7 @@ export function createReconciler<THostNode, TTextNode>(
 
   /** A component that shows nothing keeps an empty text node, so it can find its place again. */
   function holdPlace(out: unknown): unknown {
-    if (out === null || out === undefined || typeof out === "boolean") return "";
+    if (isNil(out) || typeof out === "boolean") return "";
     if (Array.isArray(out)) return out.every((item) => holdPlace(item) === "") ? "" : out;
     if (!isVerifiedVNode(out)) return out;
     if (out.type === REACT_PORTAL_SYMBOL) return [out, ""];
@@ -585,6 +577,7 @@ export function createReconciler<THostNode, TTextNode>(
     let pendingHydrations: MountedSuspense<THostNode, TTextNode>[] | null = null;
     const activeBoundaryStarts = new Set<THostNode | TTextNode>();
     let ihNode: MountedSuspense<THostNode, TTextNode> | null = null;
+    let ihFailed: MountedSuspense<THostNode, TTextNode> | null = null;
     let deferBoundaries = false;
     let selectiveMode = false;
     let drainScheduled = false;
@@ -592,7 +585,12 @@ export function createReconciler<THostNode, TTextNode>(
       const target = ihNode;
       ihNode = null;
       resetPendingCommit();
-      return target !== null && !hydrateBoundaryNow(target) && target.hs !== 1;
+      if (target === null) return false;
+      if (hydrateBoundaryNow(target)) {
+        ihFailed = target;
+        return true;
+      }
+      return target.hs !== 1;
     };
     let pendingInsertIdx = -1;
     let explicitPri = 2;
@@ -859,11 +857,11 @@ export function createReconciler<THostNode, TTextNode>(
           try {
             if (node.k === K_SUSPENSE) {
               node.c = renderSuspenseChild(node, null);
+            } else if (!node.d) {
+              continue;
             } else if (node.k === K_CLASS) {
-              if (!node.d) continue;
               updateClass(node, node.props, null);
             } else {
-              if (!node.d) continue;
               node.d = false;
               node.c = renderComponentChild(node, null);
             }
@@ -1123,7 +1121,7 @@ export function createReconciler<THostNode, TTextNode>(
     ): void {
       const save = (el: THostNode | TTextNode, val: unknown): void => {
         if (saved) saved.set(el, val);
-        else activeSuspense?.h?.delete(el);
+        if (activeSuspense?.h !== saved) activeSuspense?.h?.delete(el);
       };
       if (mounted.k === K_ELEMENT) {
         if (mounted.h) {
@@ -1273,12 +1271,16 @@ export function createReconciler<THostNode, TTextNode>(
       });
     }
 
+    const isAct = (n: MountedSuspense<THostNode, TTextNode>): boolean => n.props["_a"] === true;
+    const isHid = (p: SuspenseProps): boolean =>
+      (p.children as VNode | undefined)?.props?.["hidden"] === true;
+
     function patchSuspenseBody(
       node: MountedSuspense<THostNode, TTextNode>,
       at: THostNode | TTextNode | null,
     ): MountedNode<THostNode, TTextNode> | null {
       const prevSuspense = activeSuspense;
-      if (node.props["_a"] !== true) activeSuspense = node;
+      if (!isAct(node)) activeSuspense = node;
       try {
         const next = patchOwner(node, node.c, node.props.children, at, ".s");
         const sib = host.siblingAfter;
@@ -1287,7 +1289,7 @@ export function createReconciler<THostNode, TTextNode>(
           hydrationCursors !== null &&
           at !== null &&
           sib !== undefined &&
-          cd?.(at) === (node.props["_a"] === true ? "/&" : "/$")
+          cd?.(at) === (isAct(node) ? "/&" : "/$")
         ) {
           let cur: THostNode | TTextNode | null = hydrationCursors.get(node.pa) ?? null;
           let extra = false;
@@ -1358,7 +1360,10 @@ export function createReconciler<THostNode, TTextNode>(
     }
 
     function hydrateBoundaryNow(node: MountedSuspense<THostNode, TTextNode>): boolean {
-      if (!node.lv || node.hs !== 1 || hasHiddenAncestor(node)) return false;
+      const act = isAct(node);
+      if (!node.lv || node.hs !== 1 || (act && isHid(node.props)) || hasHiddenAncestor(node)) {
+        return false;
+      }
       const start = node.h0 ?? null;
       const end = node.h1 ?? null;
       if (start === null || host.nextSibling === undefined) {
@@ -1375,15 +1380,19 @@ export function createReconciler<THostNode, TTextNode>(
       const prevCursors = hydrationCursors;
       const prevDefer = deferBoundaries;
       const prevInsert = pendingInsertIdx;
-      pendingInsertIdx = pendingHydrations !== null ? pendingHydrations.indexOf(node) : -1;
+      const startIdx = pendingHydrations !== null ? pendingHydrations.indexOf(node) : -1;
+      pendingInsertIdx = startIdx;
       deferBoundaries = selectiveMode;
-      hydrationCursors = new Map([[node.pa, host.nextSibling(start)]]);
+      hydrationCursors = new Map([[node.pa, nextSib(start)]]);
       const prevIn = inSuspenseHydrate;
+      const prevSuspense = activeSuspense;
       inSuspenseHydrate = true;
+      if (!act) activeSuspense = node;
       activeBoundaryStarts.add(start);
       strictHydrateEffects = [[], []];
       try {
         node.c = patchSuspenseBody(node, end);
+        const added = pendingInsertIdx > startIdx;
         removePendingHydration(node);
         restoreSuspendedElements(node);
         commitEffects();
@@ -1398,27 +1407,55 @@ export function createReconciler<THostNode, TTextNode>(
           if (selectiveMode && pendingHydrations === null) setTimeout(r, 0);
           else r();
         }
+        if (added) scheduleDrain();
         return false;
       } catch (err) {
         strictHydrateEffects = null;
         if (isThenable(err)) {
+          if (pendingHydrations !== null && startIdx >= 0 && pendingInsertIdx > startIdx) {
+            pendingHydrations.splice(startIdx + 1, pendingInsertIdx - startIdx);
+          }
           lastThrown = err;
           attachWakeable(node.sn, err, scheduleDrain);
           return true;
         }
-        const nextAnchor = end !== null ? host.nextSibling(end) : null;
+        const nextAnchor = end !== null ? nextSib(end) : null;
         hydrationCursors = null;
         inSuspenseHydrate = false;
-        deleteDehydrated(node, true, err === MISMATCH);
         if (err === MISMATCH) {
+          if (!act) deleteDehydrated(node, true, true);
+          else node.hs = 0;
           inClientFallback = true;
+          let keep = false;
           try {
             node.c = renderSuspenseChild(node, nextAnchor);
+          } catch (e) {
+            const ps = act ? suspenseOf.get(node) : undefined;
+            if (isThenable(e) && ps !== undefined) {
+              keep = true;
+              node.hs = 1;
+              deferMismatch = true;
+              attachWakeable(node.sn, e, () => {
+                if (ps.lv) restoreSuspendedElements(ps);
+              });
+              showFallback(
+                ps,
+                nextAnchor !== null && host.commentData?.(nextAnchor) === "/$"
+                  ? nextSib(nextAnchor)
+                  : nextAnchor,
+              );
+            } else {
+              throw e;
+            }
           } finally {
             inClientFallback = false;
+            if (act && !keep) {
+              node.hs = 1;
+              deleteDehydrated(node, true, true);
+            }
           }
-          restoreSuspendedElements(node);
         } else {
+          deleteDehydrated(node);
           node.hs = 2;
           showFallback(node, end);
         }
@@ -1426,6 +1463,7 @@ export function createReconciler<THostNode, TTextNode>(
         return false;
       } finally {
         activeBoundaryStarts.delete(start);
+        activeSuspense = prevSuspense;
         hydrationCursors = prevCursors;
         inSuspenseHydrate = prevIn;
         deferBoundaries = prevDefer;
@@ -1466,7 +1504,7 @@ export function createReconciler<THostNode, TTextNode>(
       ) {
         return null;
       }
-      const open = node.props["_a"] === true ? "&" : "$";
+      const open = isAct(node) ? "&" : "$";
       const before = hydrationCursors.get(node.pa) ?? null;
       let cur: THostNode | TTextNode | null = rawFirst.call(host, node.pa);
       const openStack: (THostNode | TTextNode)[] = [];
@@ -1518,7 +1556,7 @@ export function createReconciler<THostNode, TTextNode>(
       if (thrown !== undefined) {
         lastThrown = thrown;
         attachWakeable(node.sn, thrown, scheduleDrain);
-      } else {
+      } else if (!inSuspenseHydrate) {
         scheduleDrain();
       }
       return true;
@@ -1529,7 +1567,7 @@ export function createReconciler<THostNode, TTextNode>(
       anchor: THostNode | TTextNode | null,
     ): MountedNode<THostNode, TTextNode> | null {
       const at = positionAfter(node, anchor);
-      const act = node.props["_a"] === true;
+      const act = isAct(node);
       const listCoord = act
         ? undefined
         : (node.cx.get(SUSPENSE_LIST_CONTEXT._id) as
@@ -1566,18 +1604,14 @@ export function createReconciler<THostNode, TTextNode>(
         return runClient(() => renderSuspenseChild(node, end));
       }
       if (hydrationCursors === null && node.hs === 1) {
-        if (hasHiddenAncestor(node)) return node.c;
-        if (
-          act &&
-          ((node.props.children as VNode | undefined)?.props?.["hidden"] === true ||
-            node.h !== null)
-        ) {
+        if (act && (isHid(node.props) || node.h !== null)) {
           if (node.h === null) {
             node.h = new Map();
             hideSuspendedElements(node, node.h);
           }
           return node.c;
         }
+        if (hasHiddenAncestor(node)) return node.c;
         deleteDehydrated(node);
       }
       const prevIn = inSuspenseHydrate;
@@ -2129,11 +2163,7 @@ export function createReconciler<THostNode, TTextNode>(
           }
           currentNamespace = childNs;
           try {
-            if (
-              rawChildren === null ||
-              rawChildren === undefined ||
-              typeof rawChildren === "boolean"
-            ) {
+            if (isNil(rawChildren) || typeof rawChildren === "boolean") {
               mountedChildren = [];
             } else if (
               adopted &&
@@ -2191,8 +2221,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
         let hoisted = false;
         if (adopted) {
-          const textIsValue =
-            tag === "textarea" && (rawChildren === null || rawChildren === undefined);
+          const textIsValue = tag === "textarea" && isNil(rawChildren);
           if (
             vnode.props["dangerouslySetInnerHTML"] === undefined &&
             tag !== "noscript" &&
@@ -2565,12 +2594,7 @@ export function createReconciler<THostNode, TTextNode>(
           prev.bd = boundary;
           prev.pa = parentHost;
           const p = vnode.props as SuspenseProps;
-          if (
-            prev.hs === 1 &&
-            hydrationCursors === null &&
-            (p.children as VNode | undefined)?.props?.["hidden"] !== true &&
-            prev.h === null
-          ) {
+          if (prev.hs === 1 && hydrationCursors === null && !isHid(p) && prev.h === null) {
             if (prev.props !== p || prev.cx !== contextMap) {
               updateDehydratedActivity(prev, p, contextMap, anchor);
             }
@@ -2908,12 +2932,14 @@ export function createReconciler<THostNode, TTextNode>(
       nextCtx: ReadonlyMap<symbol, unknown>,
       anchor: THostNode | TTextNode | null,
     ): void {
-      if (selectiveMode) {
+      if (selectiveMode && nextProps !== undefined && node !== ihFailed) {
         ihNode = node;
         throw node;
       }
       node.p = [nextProps ?? node.p?.[0], nextCtx];
-      if (!hydrateBoundaryNow(node) || isRenderingTransition()) return;
+      const alreadyFailed = node === ihFailed;
+      ihFailed = null;
+      if ((!alreadyFailed && !hydrateBoundaryNow(node)) || isRenderingTransition()) return;
       let susp = false;
       prewarmSuspenseTree((node.p?.[0] ?? node.props).children, nextCtx, node.tp, () => {
         susp = true;
@@ -2925,7 +2951,7 @@ export function createReconciler<THostNode, TTextNode>(
       };
       if (!susp) {
         commit(anchor);
-      } else if (node.props["_a"] !== true) {
+      } else if (!isAct(node)) {
         scheduler.schedule("default", () => {
           if (!node.lv || node.hs !== 1 || node.p === undefined || !hydrateBoundaryNow(node)) {
             return;
@@ -2953,7 +2979,7 @@ export function createReconciler<THostNode, TTextNode>(
         return;
       }
       if (node.k === K_SUSPENSE) {
-        const act = node.props["_a"] === true;
+        const act = isAct(node);
         if (node.hs === 1 && hydrationCursors === null) {
           if (act || !hasOnlyCtxKey(node.cx, contextMap, SUSPENSE_LIST_CONTEXT._id)) {
             updateDehydratedActivity(node, undefined, contextMap, anchor);
@@ -3011,7 +3037,7 @@ export function createReconciler<THostNode, TTextNode>(
       } else if (node.k === K_ELEMENT || node.k === K_FRAGMENT || node.k === K_PORTAL) {
         if (node.k === K_PORTAL) node.bd.release?.();
         if (node.k === K_ELEMENT) {
-          if (node.ref !== null || node.rc !== undefined) detachRef(node.ref, node.rc);
+          detachRef(node.ref, node.rc);
           if (!remove) {
             for (const k in node.props) {
               if (isEventPropName(k)) {
@@ -3297,7 +3323,7 @@ const EMPTY_CHILDREN: NormalizedChild[] = [];
 const EMPTY_CONTEXT_MAP: ReadonlyMap<symbol, unknown> = new Map();
 
 function isNil<T>(v: T | null | undefined): v is null | undefined {
-  return v === null || v === undefined;
+  return v == null;
 }
 
 function isTextVal(v: unknown): v is string | number | bigint {
@@ -3379,15 +3405,9 @@ function wrapActionFn(
 }
 
 function coerceFormAction(action: unknown): FormStatus["action"] {
-  if (
-    typeof action === "symbol" ||
-    typeof action === "boolean" ||
-    action === null ||
-    action === undefined
-  ) {
-    return null;
-  }
-  return action as FormStatus["action"];
+  return isNil(action) || typeof action === "symbol" || typeof action === "boolean"
+    ? null
+    : (action as FormStatus["action"]);
 }
 
 const formChannelMaps = new WeakMap<

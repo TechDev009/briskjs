@@ -660,14 +660,6 @@ async function runFile(filename) {
     if (id === "react-dom")
       return globalThis.__reactantIsolateGen ? { ...reactDomCjs } : reactDomCjs;
     if (id === "react-dom/client") {
-      if (filename.includes("SelectiveHydration")) {
-        const deferred = {
-          ...reactDomClientCjs,
-          hydrateRoot: (c, el, opts) =>
-            reactDomClientCjs.hydrateRoot(c, el, { ...opts, deferHydration: true }),
-        };
-        return { ...deferred, default: deferred };
-      }
       return globalThis.__reactantIsolateGen ? { ...reactDomClientCjs } : reactDomClientCjs;
     }
     if (id === "react-dom/unstable_testing") return reactDomUnstableTestingCjs;
