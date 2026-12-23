@@ -8,15 +8,15 @@ export type EffectCallback = (() => EffectCleanup) | (() => void);
 export type Deps = readonly unknown[] | undefined;
 
 export interface EffectRecord {
-  readonly timing: EffectTiming;
-  create: EffectCallback;
-  cleanup: EffectCleanup | undefined;
-  deps: Deps;
-  pending: boolean;
+  readonly tm: 0 | 1 | 2;
+  cr: EffectCallback;
+  cl: EffectCleanup | undefined;
+  dp: Deps;
+  pn: boolean;
 }
 
 type StateHook = {
-  readonly tag: "state";
+  readonly t: 0;
   value: unknown;
   dispatch: (action: unknown) => void;
   /** The latest render's reducer: it may close over newer props than the first one. */
@@ -26,32 +26,32 @@ type StateHook = {
 };
 
 type RefHook = {
-  readonly tag: "ref";
+  readonly t: 1;
   ref: RefObject<unknown>;
 };
 
 type MemoHook = {
-  readonly tag: "memo";
+  readonly t: 2;
   value: unknown;
   deps: Deps;
 };
 
 type EffectHook = {
-  readonly tag: "effect";
-  record: EffectRecord;
+  readonly t: 3;
+  rc: EffectRecord;
 };
 
 type IdHook = {
-  readonly tag: "id";
+  readonly t: 4;
   value: string;
 };
 
 type SyncStoreHook = {
-  readonly tag: "syncStore";
+  readonly t: 5;
   snapshot: unknown;
   getSnapshot: () => unknown;
   subscribe: (onStoreChange: () => void) => () => void;
-  record: EffectRecord;
+  rc: EffectRecord;
 };
 
 export type HookSlot = StateHook | RefHook | MemoHook | EffectHook | IdHook | SyncStoreHook;
@@ -97,11 +97,11 @@ function nextSlot(): readonly [ActiveComponentContext, number, HookSlot | undefi
   return [ctx, idx, ctx.hooks[idx]];
 }
 
-function assertHookTag<T extends HookSlot["tag"]>(
+function assertHookTag<T extends HookSlot["t"]>(
   slot: HookSlot,
   tag: T,
-): Extract<HookSlot, { readonly tag: T }> {
-  if (slot.tag !== tag) {
+): Extract<HookSlot, { readonly t: T }> {
+  if (slot.t !== tag) {
     throw new EngineInvariantError(`Hook order mismatch: ${tag}`);
   }
   return slot as Extract<HookSlot, { readonly tag: T }>;
@@ -128,7 +128,7 @@ function createStateSlot<TState, TAction>(
 ): readonly [TState, Dispatch<TAction>] {
   const owner = ctx.owner;
   const slot: StateHook = {
-    tag: "state",
+    t: 0,
     value: initial,
     reduce: reduce as (prev: unknown, action: unknown) => unknown,
     dispatch(action: unknown): void {
@@ -154,7 +154,7 @@ export function useState<T>(
   const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
-    const slot = assertHookTag(existing, "state");
+    const slot = assertHookTag(existing, 0);
     return [slot.value as T, slot.dispatch as Dispatch<SetStateAction<T>>];
   }
 
@@ -181,7 +181,7 @@ export function useReducer<TState, TAction, TInit>(
   const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
-    const slot = assertHookTag(existing, "state");
+    const slot = assertHookTag(existing, 0);
     slot.reduce = reducer as (prev: unknown, action: unknown) => unknown;
     const q = slot.queue;
     if (q !== undefined && q.length > 0) {
@@ -201,11 +201,11 @@ export function useRef<T>(initialValue: T): RefObject<T> {
   const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
-    return assertHookTag(existing, "ref").ref as RefObject<T>;
+    return assertHookTag(existing, 1).ref as RefObject<T>;
   }
 
   const ref: RefObject<T> = { current: initialValue };
-  ctx.hooks[idx] = { tag: "ref", ref: ref as RefObject<unknown> };
+  ctx.hooks[idx] = { t: 1, ref: ref as RefObject<unknown> };
   return ref;
 }
 
@@ -213,7 +213,7 @@ export function useMemo<T>(factory: () => T, deps: Deps): T {
   const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
-    const slot = assertHookTag(existing, "memo");
+    const slot = assertHookTag(existing, 2);
     if (!depsChanged(slot.deps, deps)) return slot.value as T;
     const nextValue = factory();
     slot.value = nextValue;
@@ -222,7 +222,7 @@ export function useMemo<T>(factory: () => T, deps: Deps): T {
   }
 
   const value = factory();
-  ctx.hooks[idx] = { tag: "memo", value, deps };
+  ctx.hooks[idx] = { t: 2, value, deps };
   return value;
 }
 
@@ -230,41 +230,41 @@ export function useCallback<T extends (...args: never[]) => unknown>(callback: T
   return useMemo(() => callback, deps);
 }
 
-function registerEffect(timing: EffectTiming, create: EffectCallback, deps: Deps): void {
+function registerEffect(timing: 0 | 1 | 2, create: EffectCallback, deps: Deps): void {
   const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
-    const rec = assertHookTag(existing, "effect").record;
-    if (depsChanged(rec.deps, deps)) {
-      rec.create = create;
-      rec.deps = deps;
-      rec.pending = true;
+    const rec = assertHookTag(existing, 3).rc;
+    if (depsChanged(rec.dp, deps)) {
+      rec.cr = create;
+      rec.dp = deps;
+      rec.pn = true;
       ctx.queueEffect(rec);
     }
     return;
   }
 
   const record: EffectRecord = {
-    timing,
-    create,
-    cleanup: undefined,
-    deps,
-    pending: true,
+    tm: timing,
+    cr: create,
+    cl: undefined,
+    dp: deps,
+    pn: true,
   };
-  ctx.hooks[idx] = { tag: "effect", record };
+  ctx.hooks[idx] = { t: 3, rc: record };
   ctx.queueEffect(record);
 }
 
 export function useInsertionEffect(create: EffectCallback, deps?: readonly unknown[]): void {
-  registerEffect("insertion", create, deps);
+  registerEffect(0, create, deps);
 }
 
 export function useLayoutEffect(create: EffectCallback, deps?: readonly unknown[]): void {
-  registerEffect("layout", create, deps);
+  registerEffect(1, create, deps);
 }
 
 export function useEffect(create: EffectCallback, deps?: readonly unknown[]): void {
-  registerEffect("passive", create, deps);
+  registerEffect(2, create, deps);
 }
 
 export function useContext<T>(context: Context<T>): T {
@@ -284,7 +284,7 @@ export function useId(): string {
   const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
-    return assertHookTag(existing, "id").value;
+    return assertHookTag(existing, 4).value;
   }
 
   // Server and hydration derive ids from position. A client-only mount cannot: a new node can
@@ -293,7 +293,7 @@ export function useId(): string {
     ctx.isServer === true
       ? `:r${ctx.treePath}-${ctx.idCounter++}:`
       : `:c${ctx.idPrefix ?? ""}${(clientIdCount++).toString(36)}:`;
-  ctx.hooks[idx] = { tag: "id", value };
+  ctx.hooks[idx] = { t: 4, value };
   return value;
 }
 
@@ -307,26 +307,26 @@ export function useSyncExternalStore<T>(
     ctx.isServer === true && getServerSnapshot !== undefined ? getServerSnapshot() : getSnapshot();
 
   if (existing !== undefined) {
-    const slot = assertHookTag(existing, "syncStore");
+    const slot = assertHookTag(existing, 5);
     slot.snapshot = snapshot;
     slot.getSnapshot = getSnapshot;
     if (slot.subscribe !== subscribe) {
       slot.subscribe = subscribe;
-      slot.record.pending = true;
-      ctx.queueEffect(slot.record);
+      slot.rc.pn = true;
+      ctx.queueEffect(slot.rc);
     }
     return snapshot;
   }
 
   const owner = ctx.owner;
   const slot: SyncStoreHook = {
-    tag: "syncStore",
+    t: 5,
     snapshot,
     getSnapshot,
     subscribe,
-    record: {
-      timing: "layout",
-      create(): EffectCleanup {
+    rc: {
+      tm: 1,
+      cr(): EffectCleanup {
         const checkForUpdates = (): void => {
           const nextSnapshot = slot.getSnapshot();
           if (!Object.is(slot.snapshot, nextSnapshot)) {
@@ -338,13 +338,13 @@ export function useSyncExternalStore<T>(
         checkForUpdates();
         return unsubscribe;
       },
-      cleanup: undefined,
-      deps: [],
-      pending: true,
+      cl: undefined,
+      dp: [],
+      pn: true,
     },
   };
   ctx.hooks[idx] = slot;
-  ctx.queueEffect(slot.record);
+  ctx.queueEffect(slot.rc);
 
   return snapshot;
 }
@@ -781,11 +781,11 @@ export function useFormStatus(): FormStatus {
 
 export function cleanupHooks(hooks: readonly HookSlot[]): void {
   for (const slot of hooks) {
-    if (slot.tag === "effect" || slot.tag === "syncStore") {
-      slot.record.pending = false;
-      if (slot.record.cleanup !== undefined) {
-        const fn = slot.record.cleanup;
-        slot.record.cleanup = undefined;
+    if (slot.t === 3 || slot.t === 5) {
+      slot.rc.pn = false;
+      if (slot.rc.cl !== undefined) {
+        const fn = slot.rc.cl;
+        slot.rc.cl = undefined;
         fn();
       }
     }
@@ -794,9 +794,9 @@ export function cleanupHooks(hooks: readonly HookSlot[]): void {
 
 export function resumeHooks(hooks: readonly HookSlot[], queue: (r: EffectRecord) => void): void {
   for (const s of hooks) {
-    if (s.tag === "effect" || s.tag === "syncStore") {
-      s.record.pending = true;
-      queue(s.record);
+    if (s.t === 3 || s.t === 5) {
+      s.rc.pn = true;
+      queue(s.rc);
     }
   }
 }
