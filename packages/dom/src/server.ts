@@ -902,48 +902,75 @@ function renderComponent(
   treePath: string,
   cursor?: TextCursor,
 ): string {
-  if (isContextProvider(type)) {
-    const nextMap = new Map(contextMap);
-    nextMap.set(type._context._id, vnode.props["value"]);
-    const inner = renderChild(vnode.props["children"], pass, nextMap, `${treePath}.p`, cursor);
-    if (type._context._id === ACTIVITY_HIDDEN_CONTEXT._id && !pass.staticMarkup) {
-      if (cursor !== undefined) cursor.prevWasText = false;
-      return `<!--&-->${inner}<!--/&-->`;
+  let curVnode = vnode;
+  let curType = type;
+  let curPath = treePath;
+  for (;;) {
+    if (isContextProvider(curType)) {
+      if (
+        curType._context._id === ACTIVITY_HIDDEN_CONTEXT._id &&
+        curVnode.props["value"] === true
+      ) {
+        return "";
+      }
+      const nextMap = new Map(contextMap);
+      nextMap.set(curType._context._id, curVnode.props["value"]);
+      const inner = renderChild(curVnode.props["children"], pass, nextMap, `${curPath}.p`, cursor);
+      if (curType._context._id === ACTIVITY_HIDDEN_CONTEXT._id && !pass.staticMarkup) {
+        if (cursor !== undefined) cursor.prevWasText = false;
+        return `<!--&-->${inner}<!--/&-->`;
+      }
+      return inner;
     }
-    return inner;
-  }
-  if (isContextConsumer(type)) {
-    const context = type._consumerContext;
-    const value = contextMap.has(context._id) ? contextMap.get(context._id) : context._defaultValue;
-    const render = vnode.props["children"] as (value: unknown) => unknown;
-    return renderChild(render(value), pass, contextMap, `${treePath}.cn`, cursor);
-  }
-  if (isMemoType(type)) {
-    return renderComponent(vnode, type.type, pass, contextMap, treePath, cursor);
-  }
+    if (isContextConsumer(curType)) {
+      const context = curType._consumerContext;
+      const value = contextMap.has(context._id)
+        ? contextMap.get(context._id)
+        : context._defaultValue;
+      const render = curVnode.props["children"] as (value: unknown) => unknown;
+      return renderChild(render(value), pass, contextMap, `${curPath}.cn`, cursor);
+    }
+    if (isMemoType(curType)) {
+      curType = curType.type;
+      continue;
+    }
 
-  let fn: () => unknown;
-  if (isForwardRefType(type)) fn = () => type.render(vnode.props, null);
-  else if (typeof type === "function") fn = () => (type as ComponentFn)(vnode.props);
-  else return "";
+    const activeType = curType;
+    const curProps = curVnode.props;
+    let fn: () => unknown;
+    if (isForwardRefType(activeType)) fn = () => activeType.render(curProps, null);
+    else if (typeof activeType === "function") fn = () => (activeType as ComponentFn)(curProps);
+    else return "";
 
-  let updated = false;
-  const hooks = createServerHookContext(treePath, contextMap, () => {
-    updated = true;
-  });
-  let output: unknown;
-  // A `setState` during render re-runs the component, as it does on the client.
-  for (let passes = 0; passes === 0 || updated; passes += 1) {
-    if (passes >= MAX_SERVER_RENDER_PASSES)
-      throw new Error(
-        "Too many re-renders. React limits the number of renders to prevent an infinite loop.",
-      );
-    updated = false;
-    output = runWithHookContext(hooks, fn);
+    let updated = false;
+    const hooks = createServerHookContext(curPath, contextMap, () => {
+      updated = true;
+    });
+    let output: unknown;
+    // A `setState` during render re-runs the component, as it does on the client.
+    for (let passes = 0; passes === 0 || updated; passes += 1) {
+      if (passes >= MAX_SERVER_RENDER_PASSES)
+        throw new Error(
+          "Too many re-renders. React limits the number of renders to prevent an infinite loop.",
+        );
+      updated = false;
+      output = runWithHookContext(hooks, fn);
+    }
+    // A returned error boundary takes the component's own place in the tree.
+    const isBoundary = isVerifiedVNode(output) && output.type === ERROR_BOUNDARY_SYMBOL;
+    const nextPath = isBoundary ? curPath : `${curPath}.0`;
+    if (
+      isVerifiedVNode(output) &&
+      (output.flags & VNodeFlag.FunctionComponent) !== 0 &&
+      output.type !== SuspenseList
+    ) {
+      curVnode = output;
+      curType = output.type;
+      curPath = nextPath;
+      continue;
+    }
+    return renderChild(output, pass, contextMap, nextPath, cursor);
   }
-  // A returned error boundary takes the component's own place in the tree.
-  const isBoundary = isVerifiedVNode(output) && output.type === ERROR_BOUNDARY_SYMBOL;
-  return renderChild(output, pass, contextMap, isBoundary ? treePath : `${treePath}.0`, cursor);
 }
 
 function renderClass(
@@ -987,7 +1014,7 @@ function renderClass(
     );
   } catch (err) {
     const gds = Ctor.getDerivedStateFromError;
-    if (isThenable(err) || typeof gds !== "function") throw err;
+    if (isThenable(err) || pass.collector !== null || typeof gds !== "function") throw err;
     const derived = gds(err);
     if (derived !== null) inst.state = Object.assign({}, inst.state, derived);
     return renderChild(inst.render(), pass, contextMap, `${treePath}.cfb`, cursor);

@@ -43,16 +43,8 @@ const URL_ATTRS: ReadonlySet<string> = new Set([
 ]);
 
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
-
-function stripControlAndWhitespace(input: string): string {
-  let out = "";
-  for (let i = 0; i < input.length; i += 1) {
-    const code = input.charCodeAt(i);
-    if (code <= 0x20 || (code >= 0x7f && code <= 0x9f)) continue;
-    out += input[i] ?? "";
-  }
-  return out;
-}
+// biome-ignore lint/suspicious/noControlCharactersInRegex: intentional control-char stripping for URL sanitization
+const CTRL_WS_RE = /[\x00-\x20\x7f-\x9f]/g;
 
 export const DEFAULT_SECURITY_POLICY: SecurityPolicy = {
   allowedUrlSchemes: new Set(["http", "https", "mailto", "tel"]),
@@ -84,8 +76,7 @@ export function createSecuritySink(policy: SecurityPolicy = DEFAULT_SECURITY_POL
       const rawUrl = String(input);
       // Strip control characters and whitespace before scheme inspection
       // to defeat obfuscated payloads like "  ja\tvAscript:alert(1)".
-      const normalized = stripControlAndWhitespace(rawUrl);
-      const schemeMatch = SCHEME_RE.exec(normalized);
+      const schemeMatch = SCHEME_RE.exec(rawUrl.replace(CTRL_WS_RE, ""));
 
       if (!schemeMatch) {
         // Relative URLs ("/path", "./x", "#hash", "?q=1") have no scheme.

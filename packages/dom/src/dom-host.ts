@@ -104,15 +104,11 @@ function setControlledValue(el: Element, nextValue: unknown): void {
 }
 
 function setKnownDomProperty(el: Element, key: string, nextValue: unknown): void {
-  if (key === "selectedIndex") {
-    (el as HTMLSelectElement).selectedIndex = typeof nextValue === "number" ? nextValue : -1;
-    return;
-  }
-  const b = Boolean(nextValue);
-  if (key === "checked") (el as HTMLInputElement).checked = b;
-  else if (key === "indeterminate") (el as HTMLInputElement).indeterminate = b;
-  else if (key === "selected") (el as HTMLOptionElement).selected = b;
-  else if (key === "muted") (el as HTMLMediaElement).muted = b;
+  Reflect.set(
+    el,
+    key,
+    key === "selectedIndex" ? (typeof nextValue === "number" ? nextValue : -1) : Boolean(nextValue),
+  );
 }
 
 const managedForms = new WeakSet<Element>();

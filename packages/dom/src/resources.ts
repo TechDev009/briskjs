@@ -106,13 +106,15 @@ function upsertHeadResource(
   tag: "link" | "script",
   kind: string,
   href: string,
-  attrs: Readonly<Record<string, string | undefined>>,
+  options?: object,
   precedence?: string,
   doc: Document | null = getDocument(),
 ): void {
   if (doc === null || doc.head === null) return;
   const safeHref = sanitizeResourceUrl(href);
-  const cacheKey = `${kind}|${attrs["as"] ?? ""}|${safeHref}|${attrs["crossorigin"] ?? ""}|${precedence ?? ""}`;
+  const skipAs = tag === "script" || kind === "stylesheet";
+  const opts = options as { readonly as?: unknown; readonly crossOrigin?: unknown } | undefined;
+  const cacheKey = `${kind}|${skipAs ? "" : String(opts?.as ?? "")}|${safeHref}|${String(opts?.crossOrigin ?? "")}|${precedence ?? ""}`;
   const cache = getCache(doc);
   if (cache.has(cacheKey)) return;
   cache.add(cacheKey);
@@ -126,9 +128,11 @@ function upsertHeadResource(
     if (kind === "script") el.setAttribute("async", "");
     else el.setAttribute("type", "module");
   }
-  for (const key in attrs) {
-    const val = Object.hasOwn(attrs, key) ? attrs[key] : undefined;
-    if (val !== undefined) el.setAttribute(key, val);
+  if (options !== undefined) {
+    for (const [key, val] of Object.entries(options)) {
+      if (key === "precedence" || (skipAs && key === "as")) continue;
+      if (typeof val === "string") el.setAttribute(key.toLowerCase(), val);
+    }
   }
 
   if (kind === "stylesheet" && precedence !== undefined) {
@@ -139,82 +143,33 @@ function upsertHeadResource(
 }
 
 export function prefetchDNS(href: string, doc?: Document): void {
-  upsertHeadResource("link", "dns-prefetch", href, {}, undefined, doc);
+  upsertHeadResource("link", "dns-prefetch", href, undefined, undefined, doc);
 }
 
 export function preconnect(href: string, options?: PreconnectOptions, doc?: Document): void {
-  upsertHeadResource(
-    "link",
-    "preconnect",
-    href,
-    { crossorigin: options?.crossOrigin },
-    undefined,
-    doc,
-  );
+  upsertHeadResource("link", "preconnect", href, options, undefined, doc);
 }
 
 export function preload(href: string, options: PreloadOptions, doc?: Document): void {
-  upsertHeadResource(
-    "link",
-    "preload",
-    href,
-    {
-      as: options.as,
-      crossorigin: options.crossOrigin,
-      integrity: options.integrity,
-      nonce: options.nonce,
-      type: options.type,
-      fetchpriority: options.fetchPriority,
-      imagesrcset: options.imageSrcSet,
-      imagesizes: options.imageSizes,
-      media: options.media,
-    },
-    undefined,
-    doc,
-  );
+  upsertHeadResource("link", "preload", href, options, undefined, doc);
 }
 
 export function preloadModule(href: string, options?: PreloadModuleOptions, doc?: Document): void {
-  upsertHeadResource(
-    "link",
-    "modulepreload",
-    href,
-    {
-      as: options?.as,
-      crossorigin: options?.crossOrigin,
-      integrity: options?.integrity,
-      nonce: options?.nonce,
-    },
-    undefined,
-    doc,
-  );
+  upsertHeadResource("link", "modulepreload", href, options, undefined, doc);
 }
 
 export function preinit(href: string, options: PreinitOptions, doc?: Document): void {
-  const attrs = {
-    crossorigin: options.crossOrigin,
-    integrity: options.integrity,
-    nonce: options.nonce,
-    fetchpriority: options.fetchPriority,
-  };
-  if (options.as === "style") {
-    upsertHeadResource("link", "stylesheet", href, attrs, options.precedence ?? "default", doc);
-    return;
-  }
-  upsertHeadResource("script", "script", href, attrs, undefined, doc);
+  const isStyle = options.as === "style";
+  upsertHeadResource(
+    isStyle ? "link" : "script",
+    isStyle ? "stylesheet" : "script",
+    href,
+    options,
+    isStyle ? (options.precedence ?? "default") : undefined,
+    doc,
+  );
 }
 
 export function preinitModule(href: string, options?: PreinitModuleOptions, doc?: Document): void {
-  upsertHeadResource(
-    "script",
-    "module",
-    href,
-    {
-      crossorigin: options?.crossOrigin,
-      integrity: options?.integrity,
-      nonce: options?.nonce,
-    },
-    undefined,
-    doc,
-  );
+  upsertHeadResource("script", "module", href, options, undefined, doc);
 }

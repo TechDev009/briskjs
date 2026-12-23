@@ -80,10 +80,10 @@ export function runWithHookContext<T>(ctx: ActiveComponentContext, render: () =>
   }
 }
 
-function requireActiveContext(hookName: string): ActiveComponentContext {
+function requireActiveContext(): ActiveComponentContext {
   if (activeContext === null) {
     throw new EngineInvariantError(
-      `Invalid hook call. Hooks can only be called inside of the body of a function component. This could happen for one of the following reasons:\n1. You might have mismatching versions of React and the renderer (such as React DOM)\n2. You might be breaking the Rules of Hooks\n3. You might have more than one copy of React in the same app\nSee https://react.dev/link/invalid-hook-call for tips about how to debug and fix this problem. (${hookName})`,
+      "Invalid hook call. Hooks can only be called inside of the body of a function component. This could happen for one of the following reasons:\n1. You might have mismatching versions of React and the renderer (such as React DOM)\n2. You might be breaking the Rules of Hooks\n3. You might have more than one copy of React in the same app\nSee https://react.dev/link/invalid-hook-call for tips about how to debug and fix this problem.",
     );
   }
   return activeContext;
@@ -137,7 +137,7 @@ function createStateSlot<TState, TAction>(
 export function useState<T>(
   initialState: T | (() => T),
 ): readonly [T, Dispatch<SetStateAction<T>>] {
-  const ctx = requireActiveContext("useState");
+  const ctx = requireActiveContext();
   const idx = ctx.hookIndex++;
   const existing = ctx.hooks[idx];
 
@@ -166,7 +166,7 @@ export function useReducer<TState, TAction, TInit>(
   initialArg: TState | TInit,
   init?: (arg: TInit) => TState,
 ): readonly [TState, Dispatch<TAction>] {
-  const ctx = requireActiveContext("useReducer");
+  const ctx = requireActiveContext();
   const idx = ctx.hookIndex++;
   const existing = ctx.hooks[idx];
 
@@ -181,7 +181,7 @@ export function useReducer<TState, TAction, TInit>(
 }
 
 export function useRef<T>(initialValue: T): RefObject<T> {
-  const ctx = requireActiveContext("useRef");
+  const ctx = requireActiveContext();
   const idx = ctx.hookIndex++;
   const existing = ctx.hooks[idx];
 
@@ -195,7 +195,7 @@ export function useRef<T>(initialValue: T): RefObject<T> {
 }
 
 export function useMemo<T>(factory: () => T, deps: Deps): T {
-  const ctx = requireActiveContext("useMemo");
+  const ctx = requireActiveContext();
   const idx = ctx.hookIndex++;
   const existing = ctx.hooks[idx];
 
@@ -217,13 +217,8 @@ export function useCallback<T extends (...args: never[]) => unknown>(callback: T
   return useMemo(() => callback, deps);
 }
 
-function registerEffect(
-  hookName: string,
-  timing: EffectTiming,
-  create: EffectCallback,
-  deps: Deps,
-): void {
-  const ctx = requireActiveContext(hookName);
+function registerEffect(timing: EffectTiming, create: EffectCallback, deps: Deps): void {
+  const ctx = requireActiveContext();
   const idx = ctx.hookIndex++;
   const existing = ctx.hooks[idx];
 
@@ -250,20 +245,19 @@ function registerEffect(
 }
 
 export function useInsertionEffect(create: EffectCallback, deps?: readonly unknown[]): void {
-  registerEffect("useInsertionEffect", "insertion", create, deps);
+  registerEffect("insertion", create, deps);
 }
 
 export function useLayoutEffect(create: EffectCallback, deps?: readonly unknown[]): void {
-  registerEffect("useLayoutEffect", "layout", create, deps);
+  registerEffect("layout", create, deps);
 }
 
 export function useEffect(create: EffectCallback, deps?: readonly unknown[]): void {
-  registerEffect("useEffect", "passive", create, deps);
+  registerEffect("passive", create, deps);
 }
 
 export function useContext<T>(context: Context<T>): T {
-  const ctx = requireActiveContext("useContext");
-  return ctx.readContext(context);
+  return requireActiveContext().readContext(context);
 }
 
 let clientIdCount = 0;
@@ -276,7 +270,7 @@ export function rootTreePath(options: {
 }
 
 export function useId(): string {
-  const ctx = requireActiveContext("useId");
+  const ctx = requireActiveContext();
   const idx = ctx.hookIndex++;
   const existing = ctx.hooks[idx];
 
@@ -299,7 +293,7 @@ export function useSyncExternalStore<T>(
   getSnapshot: () => T,
   getServerSnapshot?: () => T,
 ): T {
-  const ctx = requireActiveContext("useSyncExternalStore");
+  const ctx = requireActiveContext();
   const idx = ctx.hookIndex++;
   const existing = ctx.hooks[idx];
   const snapshot =

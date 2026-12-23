@@ -594,6 +594,7 @@ export function createReconciler<THostNode, TTextNode>(
     let hydrationReported = false;
     let suppressHydration = false;
     let hydrationErrorHandler: ((error: unknown) => void) | undefined;
+    let pendingErrorHandler: ((error: unknown) => void) | undefined;
     type DirtyNode =
       | MountedComponent<THostNode, TTextNode>
       | MountedClassComponent<THostNode, TTextNode>
@@ -1293,6 +1294,13 @@ export function createReconciler<THostNode, TTextNode>(
         removePendingHydration(node);
         return false;
       }
+      if (host.commentData?.(start) === "$!") {
+        deleteDehydrated(node);
+        node.child = renderSuspenseChild(node, end);
+        commitEffects();
+        hostHooks.onHydrated?.(start);
+        return false;
+      }
       const prevCursors = hydrationCursors;
       const prevDefer = deferBoundaries;
       const prevInsert = pendingInsertIdx;
@@ -1349,10 +1357,9 @@ export function createReconciler<THostNode, TTextNode>(
       return false;
     }
 
-    function deferHydrationBoundary(
+    function findBoundaryMarkers(
       node: MountedSuspense<THostNode, TTextNode>,
-      thrown?: PromiseLike<unknown>,
-    ): boolean {
+    ): readonly [THostNode | TTextNode, THostNode | TTextNode] | null {
       const commentData = host.commentData;
       const sib = host.siblingAfter;
       const rawFirst = host.rawFirstChild;
@@ -1362,7 +1369,7 @@ export function createReconciler<THostNode, TTextNode>(
         sib === undefined ||
         rawFirst === undefined
       ) {
-        return false;
+        return null;
       }
       const open = node.props["_a"] === true ? "&" : "$";
       const before = hydrationCursors.get(node.parentHost) ?? null;
@@ -1372,22 +1379,27 @@ export function createReconciler<THostNode, TTextNode>(
         if (commentData.call(host, cur)?.startsWith(open)) start = cur;
         cur = sib.call(host, cur);
       }
-      if (start === null) return false;
-      let end: THostNode | TTextNode | null = null;
+      if (start === null) return null;
       let depth = 0;
       for (cur = sib.call(host, start); cur !== null; cur = sib.call(host, cur)) {
         const d = commentData.call(host, cur);
         if (d === `/${open}`) {
-          if (depth === 0) {
-            end = cur;
-            break;
-          }
+          if (depth === 0) return [start, cur];
           depth -= 1;
         } else if (d?.startsWith(open)) {
           depth += 1;
         }
       }
-      if (end === null) return false;
+      return null;
+    }
+
+    function deferHydrationBoundary(
+      node: MountedSuspense<THostNode, TTextNode>,
+      thrown?: PromiseLike<unknown>,
+    ): boolean {
+      const markers = findBoundaryMarkers(node);
+      if (markers === null || hydrationCursors === null) return false;
+      const [start, end] = markers;
       hydrationCursors.set(node.parentHost, host.nextSibling?.(end) ?? null);
       node.hydrateState = 1;
       node.hydrateStart = start;
@@ -1425,6 +1437,21 @@ export function createReconciler<THostNode, TTextNode>(
       listCoord?.register(node.id);
       waitingOn.delete(node);
       if (deferBoundaries && deferHydrationBoundary(node)) return node.child;
+      if (hydrationCursors !== null && !act) {
+        const markers = findBoundaryMarkers(node);
+        if (markers !== null && host.commentData?.(markers[0]) === "$!") {
+          const [start, end] = markers;
+          clearBoundarySlice(start, end);
+          hydrationCursors.set(node.parentHost, host.nextSibling?.(end) ?? null);
+          const saved = hydrationCursors;
+          hydrationCursors = null;
+          try {
+            return renderSuspenseChild(node, end);
+          } finally {
+            hydrationCursors = saved;
+          }
+        }
+      }
       if (hydrationCursors === null && node.hydrateState === 1) deleteDehydrated(node);
       try {
         node.suspended = false;
@@ -1645,7 +1672,20 @@ export function createReconciler<THostNode, TTextNode>(
       } catch (err) {
         if (isThenable(err) || !handleClassError(node, err)) throw err;
         activeErrorBoundary = previous;
-        return patch(node.instance.render(), ".cfb");
+        const savedCursors = hydrationCursors;
+        if (savedCursors !== null) {
+          hydrationCursors = null;
+          const prevSib = savedCursors.get(node.parentHost) ?? null;
+          if (prevSib !== null) {
+            savedCursors.set(node.parentHost, host.nextSibling?.(prevSib) ?? null);
+            host.removeNode(prevSib);
+          }
+        }
+        try {
+          return patch(node.instance.render(), ".cfb");
+        } finally {
+          hydrationCursors = savedCursors;
+        }
       } finally {
         activeErrorBoundary = previous;
       }
@@ -1847,7 +1887,12 @@ export function createReconciler<THostNode, TTextNode>(
           // The server writes nothing for "": it neither adopts a node nor mismatches.
           if (item !== "" && cur !== null && host.isTextNode(cur)) {
             hydrationCursors.set(parentHost, host.nextSibling?.(cur) ?? null);
-            if (!suppressHydration) host.setText(cur, item);
+            if (!suppressHydration) {
+              if ((cur as { readonly nodeValue?: string }).nodeValue !== item) {
+                reportHydrationMismatch(true);
+              }
+              host.setText(cur, item);
+            }
             return { kind: K_TEXT, key: null, text: item, hostNode: cur };
           }
           if (item !== "") reportHydrationMismatch(true);
@@ -2855,8 +2900,11 @@ export function createReconciler<THostNode, TTextNode>(
       render(element: unknown): void {
         const renderPass = (next: unknown, fromTransition: boolean): void => {
           // An update before hydration finished replaces the server HTML, as in React.
+          let earlyHandler: ((error: unknown) => void) | undefined;
           if (hydrationPending) {
             hydrationPending = false;
+            earlyHandler = pendingErrorHandler;
+            pendingErrorHandler = undefined;
             host.clearChildren?.(container);
           }
           const prevTrans = setRenderingTransition(fromTransition || isInTransition());
@@ -2871,6 +2919,11 @@ export function createReconciler<THostNode, TTextNode>(
               rootPath,
             );
             commitEffects();
+            earlyHandler?.(
+              new Error(
+                "This root received an early update, before anything was able hydrate. Switched the entire root to client rendering.",
+              ),
+            );
           } catch (err) {
             if (isThenable(err) && (fromTransition || isInTransition())) {
               const finishSuspense = beginTransitionSuspense();
@@ -2898,6 +2951,7 @@ export function createReconciler<THostNode, TTextNode>(
           return false;
         }
         hydrationPending = false;
+        pendingErrorHandler = undefined;
         hydrationReported = false;
         suppressHydration = false;
         selectiveMode = deferTarget !== undefined;
@@ -2920,6 +2974,7 @@ export function createReconciler<THostNode, TTextNode>(
         } catch (err) {
           resetPendingCommit();
           hydrationPending = isThenable(err);
+          if (hydrationPending) pendingErrorHandler = onRecoverableError;
           reportUncaughtError(err, () => {
             if (hydrationPending) this.hydrate(element, onRecoverableError, deferTarget);
           });
