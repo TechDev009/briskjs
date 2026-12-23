@@ -1,7 +1,7 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**607 pass, 191 fail, 0 files fail to load.** Reproduce the full failure list with:
+**622 pass, 176 fail, 0 files fail to load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
