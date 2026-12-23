@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 24.25 * 1024, // 24,678 B actual; includes Activity ref detach & hydration unwind listener cleanup
+    maxGzipBytes: 24.375 * 1024, // 24,857 B actual; defers dehydrated child hydration while ancestor Suspense is hidden
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",

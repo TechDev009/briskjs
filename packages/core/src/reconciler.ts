@@ -1195,6 +1195,7 @@ export function createReconciler<THostNode, TTextNode>(
         unmountNode(node.fb);
         node.fb = null;
       }
+      if (pendingHydrations !== null) scheduleDrain();
     }
 
     function clearBoundarySlice(
@@ -1270,7 +1271,9 @@ export function createReconciler<THostNode, TTextNode>(
           let cur: THostNode | TTextNode | null = hydrationCursors.get(node.pa) ?? null;
           let extra = false;
           for (; cur !== null && cur !== at; cur = sib(cur)) {
-            if (cd(cur) === null) extra = true;
+            if (cd(cur) === null && (cur as { readonly nodeValue?: string }).nodeValue !== "") {
+              extra = true;
+            }
           }
           if (extra && cur === at) reportHydrationMismatch();
         }
@@ -1325,8 +1328,15 @@ export function createReconciler<THostNode, TTextNode>(
       scheduler.schedule("default", drainPendingHydrations);
     }
 
+    function hasHiddenAncestor(node: MountedSuspense<THostNode, TTextNode>): boolean {
+      for (let a = suspenseOf.get(node); a !== undefined; a = suspenseOf.get(a)) {
+        if (a.h !== null || a.fb !== null) return true;
+      }
+      return false;
+    }
+
     function hydrateBoundaryNow(node: MountedSuspense<THostNode, TTextNode>): boolean {
-      if (!node.lv || node.hs !== 1) return false;
+      if (!node.lv || node.hs !== 1 || hasHiddenAncestor(node)) return false;
       const start = node.h0 ?? null;
       const end = node.h1 ?? null;
       if (start === null || host.nextSibling === undefined) {
@@ -1523,6 +1533,7 @@ export function createReconciler<THostNode, TTextNode>(
         return runClient(() => renderSuspenseChild(node, end));
       }
       if (hydrationCursors === null && node.hs === 1) {
+        if (hasHiddenAncestor(node)) return node.c;
         if (
           act &&
           ((node.props.children as VNode | undefined)?.props?.["hidden"] === true ||
