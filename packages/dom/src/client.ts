@@ -148,14 +148,14 @@ function createInternalRoot(
         task = null;
         eventBridge.setPendingHydrationHandler?.(undefined);
       };
-      const run = (): void => {
+      const run = (target?: unknown): void => {
         if (cancelHydrate === null) return;
         cancel();
-        root.hydrate(hydrateChildren, onHydrateError);
+        root.hydrate(hydrateChildren, onHydrateError, target ?? true);
       };
       cancelHydrate = cancel;
       eventBridge.setPendingHydrationHandler?.(run);
-      task = scheduler.schedule("default", run);
+      task = scheduler.schedule("default", () => run());
     }
   }
 

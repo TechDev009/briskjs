@@ -78,7 +78,11 @@ const K_COMPONENT = 7;
 
 export interface ReconcilerRoot {
   render(element: unknown): void;
-  hydrate(element: unknown, onRecoverableError?: (error: unknown) => void): void;
+  hydrate(
+    element: unknown,
+    onRecoverableError?: (error: unknown) => void,
+    deferTarget?: unknown,
+  ): void;
   unmount(): void;
   flushSync(): void;
 }
@@ -575,6 +579,8 @@ export function createReconciler<THostNode, TTextNode>(
     let currentNamespace: string | undefined;
     let hydrationCursors: Map<THostNode, THostNode | TTextNode | null> | null = null;
     let pendingHydrations: MountedSuspense<THostNode, TTextNode>[] | null = null;
+    let deferBoundaries = false;
+    let drainScheduled = false;
     let adoptIntoWrapper = false;
     /** Set while a suspended hydration unwinds, so the server's HTML survives for the retry. */
     let keepHostNodes = false;
@@ -1158,49 +1164,6 @@ export function createReconciler<THostNode, TTextNode>(
       }
     }
 
-    function findBoundaryStart(
-      parent: THostNode,
-      before: THostNode | TTextNode | null,
-    ): THostNode | TTextNode | null {
-      const commentData = host.commentData;
-      const sib = host.siblingAfter;
-      const rawFirst = host.rawFirstChild;
-      if (commentData === undefined || sib === undefined || rawFirst === undefined) return null;
-      let cur: THostNode | TTextNode | null = rawFirst.call(host, parent);
-      while (cur !== null && cur !== before) {
-        const data = commentData.call(host, cur);
-        if (data === "$" || data === "$?" || data === "$!") {
-          return cur;
-        }
-        cur = sib.call(host, cur);
-      }
-      return cur !== null && (commentData.call(host, cur)?.startsWith("$") ?? false) ? cur : null;
-    }
-
-    function findBoundaryEnd(start: THostNode | TTextNode): THostNode | TTextNode | null {
-      const commentData = host.commentData;
-      const sib = host.siblingAfter;
-      if (commentData === undefined || sib === undefined) return null;
-      let depth = 0;
-      let cur: THostNode | TTextNode | null = sib.call(host, start);
-      while (cur !== null) {
-        const data = commentData.call(host, cur);
-        if (data === "/$") {
-          if (depth === 0) return cur;
-          depth -= 1;
-        } else if (data?.startsWith("$")) {
-          depth += 1;
-        }
-        cur = sib.call(host, cur);
-      }
-      return null;
-    }
-
-    function nextHydratableAfter(node: THostNode | TTextNode): THostNode | TTextNode | null {
-      const next = host.nextSibling?.(node) ?? null;
-      return next;
-    }
-
     function clearBoundarySlice(
       start: THostNode | TTextNode,
       end: THostNode | TTextNode | null,
@@ -1237,9 +1200,7 @@ export function createReconciler<THostNode, TTextNode>(
         return;
       }
       const prevCursors = hydrationCursors;
-      const map = new Map<THostNode, THostNode | TTextNode | null>();
-      map.set(node.parentHost, host.nextSibling(start));
-      hydrationCursors = map;
+      hydrationCursors = new Map([[node.parentHost, host.nextSibling(start)]]);
       strictHydrateEffects = { layout: [], passive: [] };
       try {
         const prevSuspense = activeSuspense;
@@ -1262,9 +1223,7 @@ export function createReconciler<THostNode, TTextNode>(
       } catch (err) {
         strictHydrateEffects = null;
         if (isThenable(err)) {
-          attachWakeable(node.attachedPromises, err, () => {
-            hydrateBoundaryNow(node);
-          });
+          attachWakeable(node.attachedPromises, err, () => hydrateBoundaryNow(node));
           return;
         }
         clearBoundarySlice(start, end);
@@ -1279,18 +1238,14 @@ export function createReconciler<THostNode, TTextNode>(
     }
 
     function interceptPendingHydration(target: unknown): void {
-      if (pendingHydrations === null || pendingHydrations.length === 0) return;
       const sib = host.siblingAfter;
-      if (sib === undefined || typeof target !== "object" || target === null) return;
-      // Walk up target nodes only while a pending boundary exists.
-      for (let i = 0; i < pendingHydrations.length; i += 1) {
-        const b = pendingHydrations[i];
-        if (b === undefined || !b.mounted || b.hydrateState !== 1) continue;
+      if (pendingHydrations === null || sib === undefined || typeof target !== "object" || !target)
+        return;
+      for (const b of pendingHydrations) {
         const start = b.hydrateStart ?? null;
-        const end = b.hydrateEnd ?? null;
-        if (start === null) continue;
+        if (!b.mounted || b.hydrateState !== 1 || start === null) continue;
         let cur: THostNode | TTextNode | null = sib.call(host, start);
-        while (cur !== null && cur !== end) {
+        while (cur !== null && cur !== b.hydrateEnd) {
           if (cur === target || (cur as { contains?(n: unknown): boolean }).contains?.(target)) {
             hydrateBoundaryNow(b);
             return;
@@ -1300,12 +1255,46 @@ export function createReconciler<THostNode, TTextNode>(
       }
     }
 
-    function enqueuePendingHydration(
+    function deferHydrationBoundary(
       node: MountedSuspense<THostNode, TTextNode>,
-      start: THostNode | TTextNode | null,
-      end: THostNode | TTextNode | null,
       thrown?: PromiseLike<unknown>,
-    ): void {
+    ): boolean {
+      const commentData = host.commentData;
+      const sib = host.siblingAfter;
+      const rawFirst = host.rawFirstChild;
+      if (
+        hydrationCursors === null ||
+        commentData === undefined ||
+        sib === undefined ||
+        rawFirst === undefined
+      ) {
+        return false;
+      }
+      const before = hydrationCursors.get(node.parentHost) ?? null;
+      let cur: THostNode | TTextNode | null = rawFirst.call(host, node.parentHost);
+      let start: THostNode | TTextNode | null = null;
+      while (cur !== null && cur !== before) {
+        const d = commentData.call(host, cur);
+        if (d === "$" || d === "$?" || d === "$!") start = cur;
+        cur = sib.call(host, cur);
+      }
+      if (start === null) return false;
+      let end: THostNode | TTextNode | null = null;
+      let depth = 0;
+      for (cur = sib.call(host, start); cur !== null; cur = sib.call(host, cur)) {
+        const d = commentData.call(host, cur);
+        if (d === "/$") {
+          if (depth === 0) {
+            end = cur;
+            break;
+          }
+          depth -= 1;
+        } else if (d?.startsWith("$")) {
+          depth += 1;
+        }
+      }
+      if (end === null) return false;
+      hydrationCursors.set(node.parentHost, host.nextSibling?.(end) ?? null);
       node.hydrateState = 1;
       node.hydrateStart = start;
       node.hydrateEnd = end;
@@ -1316,10 +1305,18 @@ export function createReconciler<THostNode, TTextNode>(
         pendingHydrations.push(node);
       }
       if (thrown !== undefined) {
-        attachWakeable(node.attachedPromises, thrown, () => {
-          hydrateBoundaryNow(node);
+        attachWakeable(node.attachedPromises, thrown, () => hydrateBoundaryNow(node));
+      } else if (!drainScheduled) {
+        drainScheduled = true;
+        scheduler.schedule("default", () => {
+          drainScheduled = false;
+          if (pendingHydrations === null) return;
+          for (const b of pendingHydrations.slice()) {
+            if (b.mounted && b.hydrateState === 1) hydrateBoundaryNow(b);
+          }
         });
       }
+      return true;
     }
 
     function renderSuspenseChild(
@@ -1336,6 +1333,7 @@ export function createReconciler<THostNode, TTextNode>(
         | undefined;
       listCoord?.register(node.id);
       waitingOn.delete(node);
+      if (deferBoundaries && deferHydrationBoundary(node)) return node.child;
       try {
         node.suspended = false;
         listCoord?.setSuspended(node.id, false);
@@ -1371,18 +1369,7 @@ export function createReconciler<THostNode, TTextNode>(
         return nextChild;
       } catch (thrown) {
         if (hydrationCursors !== null) {
-          if (isThenable(thrown) && host.commentData !== undefined) {
-            const cur = hydrationCursors.get(node.parentHost) ?? null;
-            const start = findBoundaryStart(node.parentHost, cur);
-            if (start !== null) {
-              const end = findBoundaryEnd(start);
-              if (end !== null) {
-                hydrationCursors.set(node.parentHost, nextHydratableAfter(end));
-                enqueuePendingHydration(node, start, end, thrown);
-                return node.child;
-              }
-            }
-          }
+          if (isThenable(thrown) && deferHydrationBoundary(node, thrown)) return node.child;
           throw thrown;
         }
         if (!isThenable(thrown)) throw thrown;
@@ -2935,7 +2922,11 @@ export function createReconciler<THostNode, TTextNode>(
         renderPass(element, false);
       },
 
-      hydrate(element: unknown, onRecoverableError?: (error: unknown) => void): void {
+      hydrate(
+        element: unknown,
+        onRecoverableError?: (error: unknown) => void,
+        deferTarget?: unknown,
+      ): void {
         if (!host.firstChild || !host.nextSibling || !host.isMatchingElement || !host.isTextNode) {
           this.render(element);
           return;
@@ -2943,6 +2934,7 @@ export function createReconciler<THostNode, TTextNode>(
         hydrationPending = false;
         hydrationReported = false;
         suppressHydration = false;
+        deferBoundaries = deferTarget !== undefined;
         hydrationCursors = new Map();
         hydrationCursors.set(container, host.firstChild(container));
         hydrationErrorHandler = onRecoverableError;
@@ -2965,14 +2957,18 @@ export function createReconciler<THostNode, TTextNode>(
           pendingDetaches = null;
           hydrationPending = isThenable(err);
           reportUncaughtError(err, () => {
-            if (hydrationPending) this.hydrate(element, onRecoverableError);
+            if (hydrationPending) this.hydrate(element, onRecoverableError, deferTarget);
           });
           return;
         } finally {
+          deferBoundaries = false;
           hydrationCursors = null;
           hydrationErrorHandler = undefined;
         }
         commitEffects();
+        if (deferTarget !== undefined && deferTarget !== true) {
+          interceptPendingHydration(deferTarget);
+        }
       },
 
       unmount(): void {
