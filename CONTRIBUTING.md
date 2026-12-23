@@ -57,7 +57,7 @@ Packages form a strict acyclic DAG enforced by `scripts/check-boundaries.mjs`:
 - **Strict TypeScript:** `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noPropertyAccessFromIndexSignature`, `verbatimModuleSyntax`, and `isolatedDeclarations` are all enabled.
 - **Zero escape hatches:** No `any`, no `@ts-ignore` / `@ts-expect-error`, no `!` non-null assertions, and no `as unknown as` outside the audited boundary in `packages/core/src/unsafe.ts`.
 - **Zero production clones:** Keep shared helpers factored cleanly (`npm run check:clones:prod` must report 0 clones).
-- **Security invariants:** Do not bypass fail-closed HTML sink checks, safe `<style>` text sinks, or URL sanitization during render or hydration.
+- **Security invariants:** Do not bypass HTML sink policy checks, safe `<style>` text sinks, or URL sanitization during render or hydration.
 - **Bundle budgets:** Avoid unnecessary hot-path allocations or dependencies that push packages past `scripts/check-bundle-size.mjs` budgets.
 
 ## Testing & Compatibility

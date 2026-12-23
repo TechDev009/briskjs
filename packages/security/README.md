@@ -1,10 +1,10 @@
 # `@reactant/security`
 
-Fail-closed security primitives for **Reactant**:
+Security primitives for **Reactant**:
 
 - URL scheme sanitization (`href`, `src`, `action`, `formAction`, `xlink:href`, `<object data>`)
 - Prototype-pollution prop key blocking (`__proto__`, `constructor`, `prototype`)
-- Fail-closed `dangerouslySetInnerHTML` enforcement requiring a configured Trusted Types / sanitizer policy
+- Opt-in `dangerouslySetInnerHTML` lockdown (`allowRawHtml: false`) or sanitizing (`trustedHtmlSanitizer`). Raw HTML is allowed by default, as in React
 
 ## Part of Reactant
 

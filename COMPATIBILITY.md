@@ -12,8 +12,8 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Lint & Format (`biome check .`) | Pass (`0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`43` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
-| Prod Clone Check (`check:clones:prod`) | `33` files, `12,357` lines, `0` clones (`0%`) |
-| Unit & Integration Tests (`vitest`) | **41/41** files, **358/358** tests passed (with the stock React baseline installed) |
+| Prod Clone Check (`check:clones:prod`) | `33` files, `12,373` lines, `0` clones (`0%`) |
+| Unit & Integration Tests (`vitest`) | **42/42** files, **365/365** tests passed (with the stock React baseline installed) |
 | Upstream React Conformance (`test:conformance`) | **756** pass, **42** fail across 28 upstream files (`0` load errors, `100%` pass on 15 files) |
 | Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `65,258 B` raw / `25,312 B` gzipped (budget: `25,344 B`) |
 | Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `73,979 B` raw / `28,537 B` gzipped (budget: `28,544 B`) |
@@ -25,7 +25,7 @@ Verified via `npm run bench` (1,000 rows, `happy-dom`, production minified, medi
 
 | Benchmark | React 19 | Preact | @reactant VDOM | @reactant Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `21.16 KB` | `21.16 KB` | **3.18x smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `24.72 KB` | `24.72 KB` | **2.72x smaller** |
 | Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46x (Block) / 1.64x (List)** |
 | Update every 10th row | `0.91 ms` | `1.98 ms` | `0.92 ms` | `0.20 ms` | **4.45x (Block) / 10.28x (List)** |
 | Swap 2 rows (1 <-> 998) | `7.31 ms` | `1.98 ms` | `0.87 ms` | `0.19 ms` | **39.30x (Block) / 101.27x (List)** |
@@ -101,7 +101,7 @@ Script: `scripts/conformance-upstream.mjs`
   - `ReactDOMEventListener-test.js` (`20/4`)
   - `ReactServerRenderingHydration-test.js` (`23/1`)
   - `ReactDOMForm-test.js` (`36/10`)
-- The 52 failures include real gaps in public behaviour (selective and Fiber-yielding partial hydration, remaining `ReactDOMForm` `useActionState` / ErrorBoundary edge cases) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
+- The 42 failures include real gaps in public behaviour (selective and Fiber-yielding partial hydration, remaining `ReactDOMForm` `useActionState` / ErrorBoundary edge cases) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
 
 ## Real-World Compatibility Fixes Found by Public OSS & Conformance Testing
 

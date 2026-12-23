@@ -6,7 +6,7 @@
     <title>Reactant — Drop-In React 18 &amp; 19 Replacement</title>
     <meta
       name="description"
-      content="A fast, 3.18x smaller drop-in replacement for React 18 and 19. Swap bundler aliases — keep your components, SSR, and npm ecosystem untouched."
+      content="A fast, 2.72x smaller drop-in replacement for React 18 and 19. Swap bundler aliases — keep your components, SSR, and npm ecosystem untouched."
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -49,11 +49,11 @@
           </div>
           <h1>
             Drop-in React 18 &amp; 19.<br />
-            <span class="grad-text">Smaller, faster, fail-closed.</span>
+            <span class="grad-text">Smaller, faster, React-compatible.</span>
           </h1>
           <p class="hero-sub">
             Swap your bundler aliases and keep your TSX, hooks, SSR pipeline, and favorite npm
-            libraries completely untouched — at <strong>21.16 KB gzipped</strong>.
+            libraries completely untouched — at <strong>24.72 KB gzipped</strong>.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#drop-in">Switch in 30 seconds</a>
@@ -97,9 +97,9 @@
 
       <div class="metrics-strip">
         <div class="metric-card">
-          <div class="metric-value grad-text">21.16 KB</div>
+          <div class="metric-value grad-text">24.72 KB</div>
           <div class="metric-label">Gzipped Client Bundle</div>
-          <div class="metric-note">3.18&times; smaller than React 19 (67.32 KB)</div>
+          <div class="metric-note">2.72&times; smaller than React 19 (67.32 KB)</div>
         </div>
         <div class="metric-card">
           <div class="metric-value" style="color: #6ee7b7">39.3&times;</div>
@@ -112,9 +112,9 @@
           <div class="metric-note">Verified in real headless Chromium</div>
         </div>
         <div class="metric-card">
-          <div class="metric-value" style="color: #7dd3fc">584</div>
+          <div class="metric-value" style="color: #7dd3fc">756</div>
           <div class="metric-label">Upstream React Tests Pass</div>
-          <div class="metric-note">214 fail across 28 files (0 load errors — see CONFORMANCE.md)</div>
+          <div class="metric-note">42 fail across 28 files (0 load errors — see CONFORMANCE.md)</div>
         </div>
       </div>
 
@@ -310,7 +310,7 @@
           <div class="bench-card">
             <div class="bench-head">
               <span class="bench-title">Client Bundle (gzipped)</span>
-              <span class="bench-win">3.18&times; smaller</span>
+              <span class="bench-win">2.72&times; smaller</span>
             </div>
             <div class="bar-row">
               <span class="bar-label">React 19</span>
@@ -319,8 +319,8 @@
             </div>
             <div class="bar-row">
               <span class="bar-label">Reactant</span>
-              <div class="bar-track"><div class="bar-fill reactant" style="width: 31.4%"></div></div>
-              <span class="bar-num">21.16 KB</span>
+              <div class="bar-track"><div class="bar-fill reactant" style="width: 36.7%"></div></div>
+              <span class="bar-num">24.72 KB</span>
             </div>
             <div class="bar-row">
               <span class="bar-label">Preact</span>
@@ -461,7 +461,7 @@
           <div class="dag-arrow" aria-hidden="true"></div>
           <div class="dag-node sec">
             <code>@reactant/security</code>
-            <span>Fail-closed HTML sinks &amp; URL sanitization</span>
+            <span>HTML sink policy &amp; URL sanitization</span>
           </div>
           <div class="dag-arrow" aria-hidden="true"></div>
           <div class="dag-node core">
@@ -488,8 +488,8 @@
 
       <section id="security">
         <div class="section-head">
-          <div class="eyebrow">Security by Default</div>
-          <h2>Fail-closed primitives built into the runtime.</h2>
+          <div class="eyebrow">Security</div>
+          <h2>Security primitives built into the runtime.</h2>
           <p class="section-desc">
             Security invariants are enforced directly inside <code>@reactant/security</code> — not
             bolted on as optional lint rules.
@@ -517,10 +517,11 @@
                 />
               </svg>
             </div>
-            <h3>Fail-Closed Raw HTML</h3>
+            <h3>Opt-In Raw HTML Lockdown</h3>
             <p>
-              <code>dangerouslySetInnerHTML</code> rejects raw unvetted HTML strings by default,
-              preventing accidental XSS injection across components and third-party templates.
+              <code>dangerouslySetInnerHTML</code> injects raw HTML by default, as in React. Set
+              <code>allowRawHtml: false</code> to reject it, or
+              <code>trustedHtmlSanitizer</code> to sanitize it.
             </p>
           </article>
 

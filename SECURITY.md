@@ -4,10 +4,27 @@ Security is a first-class invariant in `@reactant/*`, not an opt-in plugin.
 
 ## Built-In Protections
 
-- **Fail-closed `dangerouslySetInnerHTML`:** Raw HTML strings are rejected by default rather than injected directly into the DOM. Only explicitly vetted/trusted HTML values are accepted through `@reactant/security`.
+- **`dangerouslySetInnerHTML` is NOT blocked by default:** As in React, raw HTML strings are injected unescaped. Passing untrusted input to it is an XSS vulnerability unless you lock it down as shown below.
 - **Safe `<style>` text sink:** `<style>` elements write through safe text-node sinks rather than raw HTML parsing.
 - **URL sanitization on render and hydration:** `href`, `src`, `action`, `formAction`, and similar URL attributes are sanitized against dangerous schemes (such as `javascript:`) during both client rendering and SSR hydration.
 - **Strict TypeScript & audited unsafe boundary:** Production packages enforce zero `any`, zero non-null assertions, and confine any low-level casts to `packages/core/src/unsafe.ts`.
+
+## Locking Down Raw HTML
+
+Pass a `securityPolicy` to `createRoot`, `hydrateRoot`, and each server render call:
+
+```ts
+import { DEFAULT_SECURITY_POLICY } from "@reactant/security";
+
+const securityPolicy = { ...DEFAULT_SECURITY_POLICY, allowRawHtml: false };
+
+createRoot(container, { securityPolicy });
+renderToString(element, { securityPolicy });
+```
+
+- `allowRawHtml: false` makes every raw HTML string throw `SecurityViolationError`.
+- `trustedHtmlSanitizer` runs all raw HTML through your sanitizer instead.
+- The policy is per root and per render call. `createDomCompiledBlockFactory` does not inherit it; pass it a sink from `createSecuritySink(securityPolicy)`.
 
 ## Supported Versions
 

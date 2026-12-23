@@ -38,6 +38,12 @@ Suspense). Treat an unrun test as unknown.
 
 `simulateEventDispatch`, `ReactDOMSelection` internals, and `happy-dom` `<noscript>` / `formdata` differences. All 28 upstream test files now load and execute (`0` load errors).
 
+The pass count also depends on two harness leniencies (each measured alone, not combined):
+
+- `SelectiveHydration` files run with `deferHydration: true`, which is off by default. Without it:
+  722 pass.
+- `assertConsoleErrorDev` accepts a missing warning. Requiring one: 719 pass.
+
 ## Known limits no upstream test reports
 
 - Hydration that suspends and never resolves leaves the whole root without listeners.

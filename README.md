@@ -4,11 +4,11 @@
 
 Swap your bundler aliases — keep your components, hooks, SSR pipeline, and favorite npm packages untouched.
 
-- **3.18× smaller** gzipped browser client bundle than React 19 (`21.16 KB` vs `67.32 KB`; full DOM barrel `24.53 KB`)
+- **2.72× smaller** gzipped browser client bundle than React 19 (`24.72 KB` vs `67.32 KB`; full DOM barrel `27.87 KB`)
 - **Up to 39× faster** row swaps (Block) and **1.54× faster** SSR `renderToString`
 - **22/22 unpatched npm libraries** verified in headless Chromium (Radix UI, Framer Motion, React Hook Form, TanStack Query, Zustand, Jotai, `cmdk`, `react-aria-components`, and more)
 - **18/18 public OSS component flows** verified (`excalidraw`, `calcom`, `shadcn/ui` v4) plus **10/10 `nifra/site` routes** (`8/10` byte-for-byte SSR match with React 19.3.1)
-- **Fail-closed security** built directly into `@reactant/security`
+- **URL sanitization and opt-in raw HTML lockdown** built directly into `@reactant/security`
 - **Zero production clones**, strict TypeScript, acyclic SOLID package DAG
 
 > Read the interactive showcase site in [`docs/`](docs/index.html) or inspect full test parity in [`COMPATIBILITY.md`](COMPATIBILITY.md).
@@ -90,7 +90,7 @@ Median of 7 runs, 1,000 rows, production minified, `happy-dom` (`npm run bench`)
 
 | Benchmark | React 19 | Preact | Reactant VDOM | Reactant Block | vs React 19 |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `21.16 KB` | `21.16 KB` | **3.18× smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `24.72 KB` | `24.72 KB` | **2.72× smaller** |
 | Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46× faster** |
 | Update every 10th row | `0.91 ms` | `1.98 ms` | `0.92 ms` | `0.20 ms` | **4.45× faster** |
 | Swap 2 rows (1 ↔ 998) | `7.31 ms` | `1.98 ms` | `0.87 ms` | `0.19 ms` | **39.30× faster** |
@@ -113,7 +113,7 @@ Reactant enforces a strict acyclic DAG across six publishable ESM packages (`npm
 | Package | Exports | Role |
 | --- | --- | --- |
 | `@reactant/shared` | `.` | Shared symbols, prop classifiers, event metadata |
-| `@reactant/security` | `.` | Fail-closed HTML sinks, URL sanitization, safe text sinks |
+| `@reactant/security` | `.` | HTML sink policy, URL sanitization, safe text sinks |
 | `@reactant/core` | `.`, `./jsx-runtime`, `./jsx-dev-runtime` | DOM-free reconciler, hooks, Suspense, `<Activity>`, `<ViewTransition>` |
 | `@reactant/dom` | `.`, `./client`, `./server`, `./server.edge`, `./server.browser` | DOM renderer, event delegation, hydration, SSR |
 | `@reactant/compat` | `.`, `./rsc` | React 18/19 public compatibility surface & RSC helpers |
@@ -123,7 +123,7 @@ Reactant enforces a strict acyclic DAG across six publishable ESM packages (`npm
 
 Unlike runtimes that treat XSS safety as an external concern, `@reactant/security` protects render and hydration paths automatically:
 
-- **Fail-closed `dangerouslySetInnerHTML`:** Raw HTML strings are rejected unless explicitly vetted.
+- **`dangerouslySetInnerHTML` matches React:** Raw HTML is injected unescaped by default, so never pass it untrusted input. Set `allowRawHtml: false` or `trustedHtmlSanitizer` to [lock it down](SECURITY.md#locking-down-raw-html).
 - **Safe `<style>` text sink:** Style elements never parse raw HTML strings.
 - **URL sanitization:** Dangerous schemes like `javascript:` are neutralized on both client render and SSR hydration.
 
@@ -133,7 +133,7 @@ See [`SECURITY.md`](SECURITY.md) for details and vulnerability reporting.
 
 - **React 19 / 19.2 APIs:** Direct `<Context value={x}>`, `useActionState`, `useOptimistic` (with async-transition auto-revert), `<Activity>` (pause/resume effects while keeping DOM & state), `<ViewTransition>`, `addTransitionType`, `cacheSignal`.
 - **Event & Hydration Parity:** Synthetic `mouseenter`/`mouseleave`/`pointerenter`/`pointerleave`, bubbling `focusin`/`focusout`, target-only `beforetoggle`, refcounted `selectionchange`, synthetic `beforeinput`/`select`, cross-boundary `<!-- -->` SSR text markers.
-- **Upstream Conformance:** **584 passing tests** (214 failing, 0 load errors — see [`CONFORMANCE.md`](CONFORMANCE.md)) across 28 upstream `facebook/react` DOM test files (including 100% pass on `ReactDOMFizzSuspenseList`, `ReactBrowserEventEmitter`, `ReactDOMNativeEventHeuristic`, `ReactDOMHooks`, `ReactDOMNestedEvents`, and `ReactErrorBoundariesHooks`), enforced with CI regression floors.
+- **Upstream Conformance:** **756 passing tests** (42 failing, 0 load errors; see [`CONFORMANCE.md`](CONFORMANCE.md) for harness caveats) across 28 upstream `facebook/react` DOM test files (including 100% pass on 15 of them), enforced with CI regression floors.
 - **22/22 Unpatched npm Packages:** `framer-motion`, `@radix-ui/react-dialog`, `@radix-ui/react-tabs`, `@radix-ui/react-accordion`, `@radix-ui/react-toast`, `@ariakit/react`, `react-aria-components`, `zustand`, `@tanstack/react-store`, `@xstate/react`, `@preact/signals-react`, `@legendapp/state`, `jotai`, `react-hook-form`, `cmdk`, `input-otp`, `react-call`, `react-zoom-pan-pinch`, `@tanstack/react-query`, `lucide-react`, `use-stick-to-bottom`, `react-confetti`.
 
 Full parity matrix and intentional trade-offs are documented in [`COMPATIBILITY.md`](COMPATIBILITY.md).
