@@ -77,6 +77,18 @@ export function unstable_batchedUpdates<A extends readonly unknown[], R>(
   return fn(...args);
 }
 
+/** React experimental `unstable_createEventHandle`: binds a DOM listener on a target. */
+export function unstable_createEventHandle(
+  type: string,
+  options?: { readonly capture?: boolean },
+): (target: EventTarget, callback: EventListener) => () => void {
+  const capture = options?.capture === true;
+  return (target, callback) => {
+    target.addEventListener(type, callback, capture);
+    return () => target.removeEventListener(type, callback, capture);
+  };
+}
+
 export interface ReactDomDispatcher {
   readonly D: typeof prefetchDNS;
   readonly C: typeof preconnect;
@@ -99,13 +111,13 @@ export const __DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: React
     L: preload,
     m: preloadModule,
     X: preinit,
-    S: (href, precedence, options) => {
-      if (precedence !== undefined) {
-        preinit(href, { ...options, as: "style", precedence });
-      } else {
-        preinit(href, { ...options, as: "style" });
-      }
-    },
+    S: (href, precedence, options) =>
+      preinit(
+        href,
+        precedence !== undefined
+          ? { ...options, as: "style", precedence }
+          : { ...options, as: "style" },
+      ),
     M: preinitModule,
   },
 };
@@ -119,6 +131,7 @@ export interface ReactDomDefaultExport {
   readonly useFormStatus: typeof useFormStatus;
   readonly requestFormReset: typeof requestFormReset;
   readonly unstable_batchedUpdates: typeof unstable_batchedUpdates;
+  readonly unstable_createEventHandle: typeof unstable_createEventHandle;
   readonly prefetchDNS: typeof prefetchDNS;
   readonly preconnect: typeof preconnect;
   readonly preload: typeof preload;
@@ -137,6 +150,7 @@ const ReactDomDefault: ReactDomDefaultExport = {
   useFormStatus,
   requestFormReset,
   unstable_batchedUpdates,
+  unstable_createEventHandle,
   prefetchDNS,
   preconnect,
   preload,

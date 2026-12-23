@@ -16,6 +16,8 @@ export interface CreateRootOptions {
   readonly scheduler?: Scheduler;
   readonly identifierPrefix?: string;
   readonly deferHydration?: boolean;
+  readonly onHydrated?: (node: unknown) => void;
+  readonly onDeleted?: (node: unknown) => void;
   readonly onRecoverableError?: (error: unknown, info?: unknown) => void;
   readonly onCaughtError?: (error: unknown, info?: unknown) => void;
   readonly onUncaughtError?: (error: unknown, info?: unknown) => void;
@@ -65,19 +67,13 @@ function createInternalRoot(
   const isContinuous = (): boolean => isContinuousNativeEvent(doc.defaultView);
 
   const reconciler = createReconciler(host, scheduler, {
-    ...(options.onCaughtError !== undefined ? { onCaughtError: options.onCaughtError } : {}),
-    ...(options.onUncaughtError !== undefined ? { onUncaughtError: options.onUncaughtError } : {}),
+    onCaughtError: options.onCaughtError,
+    onUncaughtError: options.onUncaughtError,
+    onHydrated: options.onHydrated,
+    onDeleted: options.onDeleted,
     isContinuousUpdate: isContinuous,
     identifierPrefix: options.identifierPrefix,
-    ...(eventBridge.setPendingHydrationHandler !== undefined
-      ? {
-          setPendingHydrationHandler(
-            handler: ((target: unknown, replay?: (() => void) | false) => boolean) | undefined,
-          ): void {
-            eventBridge.setPendingHydrationHandler?.(handler);
-          },
-        }
-      : {}),
+    setPendingHydrationHandler: (handler) => eventBridge.setPendingHydrationHandler?.(handler),
     createPortalBoundary(portalContainer: Element, reactParentHost: Element): EventBoundary {
       return eventBridge.registerPortal(portalContainer, reactParentHost);
     },
@@ -189,27 +185,17 @@ function reportServerSuspenseAborts(
   container: Element | Document,
   onRecoverableError: (error: unknown, info?: unknown) => void,
 ): boolean {
-  const templates = container.querySelectorAll("template[data-msg]");
   let reported = false;
-  for (let i = 0; i < templates.length; i += 1) {
-    const tpl = templates[i];
-    const prev = tpl?.previousSibling;
-    if (
-      tpl &&
-      prev !== null &&
-      prev !== undefined &&
-      prev.nodeType === 8 &&
-      prev.nodeValue === "$!"
-    ) {
-      const msg = tpl.getAttribute("data-msg") ?? "";
-      if (msg !== "") {
-        reported = true;
-        onRecoverableError(
-          new Error(
-            `Switched to client rendering because the server rendering aborted due to:\n\n${msg}`,
-          ),
-        );
-      }
+  for (const tpl of container.querySelectorAll("template[data-msg]")) {
+    const prev = tpl.previousSibling;
+    const msg = prev?.nodeType === 8 && prev.nodeValue === "$!" ? tpl.getAttribute("data-msg") : "";
+    if (msg) {
+      reported = true;
+      onRecoverableError(
+        new Error(
+          `Switched to client rendering because the server rendering aborted due to:\n\n${msg}`,
+        ),
+      );
     }
   }
   return reported;

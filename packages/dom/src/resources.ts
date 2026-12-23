@@ -1,4 +1,4 @@
-import { type SecurityPolicy, createSecuritySink } from "@reactant/security";
+import { createSecuritySink } from "@reactant/security";
 
 export type ResourceAs =
   | "audio"
@@ -75,20 +75,9 @@ function getCache(doc: Document): Set<string> {
   return set;
 }
 
-function sanitizeResourceUrl(href: string, policy?: SecurityPolicy): string {
-  if (policy !== undefined) {
-    return createSecuritySink(policy).sanitizeUrl(href, "href");
-  }
-  if (defaultResourceSink === undefined) {
-    defaultResourceSink = createSecuritySink();
-  }
+function sanitizeResourceUrl(href: string): string {
+  defaultResourceSink ??= createSecuritySink();
   return defaultResourceSink.sanitizeUrl(href, "href");
-}
-
-function setOptionalAttr(link: Element, name: string, value: string | undefined): void {
-  if (value !== undefined) {
-    link.setAttribute(name, value);
-  }
 }
 
 /**
@@ -113,8 +102,9 @@ export function insertStylesheetByPrecedence(
   head.appendChild(link);
 }
 
-function upsertHeadLink(
-  rel: string,
+function upsertHeadResource(
+  tag: "link" | "script",
+  kind: string,
   href: string,
   attrs: Readonly<Record<string, string | undefined>>,
   precedence?: string,
@@ -122,37 +112,50 @@ function upsertHeadLink(
 ): void {
   if (doc === null || doc.head === null) return;
   const safeHref = sanitizeResourceUrl(href);
-  const cacheKey = `${rel}|${attrs["as"] ?? ""}|${safeHref}|${attrs["crossorigin"] ?? ""}|${precedence ?? ""}`;
+  const cacheKey = `${kind}|${attrs["as"] ?? ""}|${safeHref}|${attrs["crossorigin"] ?? ""}|${precedence ?? ""}`;
   const cache = getCache(doc);
   if (cache.has(cacheKey)) return;
   cache.add(cacheKey);
 
-  const link = doc.createElement("link");
-  link.setAttribute("rel", rel);
-  link.setAttribute("href", safeHref);
+  const el = doc.createElement(tag);
+  if (tag === "link") {
+    el.setAttribute("rel", kind);
+    el.setAttribute("href", safeHref);
+  } else {
+    el.setAttribute("src", safeHref);
+    if (kind === "script") el.setAttribute("async", "");
+    else el.setAttribute("type", "module");
+  }
   for (const key in attrs) {
-    if (Object.hasOwn(attrs, key)) {
-      setOptionalAttr(link, key, attrs[key]);
-    }
+    const val = Object.hasOwn(attrs, key) ? attrs[key] : undefined;
+    if (val !== undefined) el.setAttribute(key, val);
   }
 
-  if (rel === "stylesheet" && precedence !== undefined) {
-    insertStylesheetByPrecedence(doc.head, link, precedence);
+  if (kind === "stylesheet" && precedence !== undefined) {
+    insertStylesheetByPrecedence(doc.head, el, precedence);
   } else {
-    doc.head.appendChild(link);
+    doc.head.appendChild(el);
   }
 }
 
 export function prefetchDNS(href: string, doc?: Document): void {
-  upsertHeadLink("dns-prefetch", href, {}, undefined, doc);
+  upsertHeadResource("link", "dns-prefetch", href, {}, undefined, doc);
 }
 
 export function preconnect(href: string, options?: PreconnectOptions, doc?: Document): void {
-  upsertHeadLink("preconnect", href, { crossorigin: options?.crossOrigin }, undefined, doc);
+  upsertHeadResource(
+    "link",
+    "preconnect",
+    href,
+    { crossorigin: options?.crossOrigin },
+    undefined,
+    doc,
+  );
 }
 
 export function preload(href: string, options: PreloadOptions, doc?: Document): void {
-  upsertHeadLink(
+  upsertHeadResource(
+    "link",
     "preload",
     href,
     {
@@ -172,7 +175,8 @@ export function preload(href: string, options: PreloadOptions, doc?: Document): 
 }
 
 export function preloadModule(href: string, options?: PreloadModuleOptions, doc?: Document): void {
-  upsertHeadLink(
+  upsertHeadResource(
+    "link",
     "modulepreload",
     href,
     {
@@ -186,29 +190,6 @@ export function preloadModule(href: string, options?: PreloadModuleOptions, doc?
   );
 }
 
-function upsertHeadScript(
-  kind: "script" | "module",
-  href: string,
-  attrs: Readonly<Record<string, string | undefined>>,
-  doc: Document | null = getDocument(),
-): void {
-  if (doc === null || doc.head === null) return;
-  const safeHref = sanitizeResourceUrl(href);
-  const cacheKey = `${kind}|${safeHref}|${attrs["crossorigin"] ?? ""}`;
-  const cache = getCache(doc);
-  if (cache.has(cacheKey)) return;
-  cache.add(cacheKey);
-
-  const script = doc.createElement("script");
-  script.setAttribute("src", safeHref);
-  if (kind === "script") script.setAttribute("async", "");
-  else script.setAttribute("type", "module");
-  for (const key in attrs) {
-    if (Object.hasOwn(attrs, key)) setOptionalAttr(script, key, attrs[key]);
-  }
-  doc.head.appendChild(script);
-}
-
 export function preinit(href: string, options: PreinitOptions, doc?: Document): void {
   const attrs = {
     crossorigin: options.crossOrigin,
@@ -217,14 +198,15 @@ export function preinit(href: string, options: PreinitOptions, doc?: Document): 
     fetchpriority: options.fetchPriority,
   };
   if (options.as === "style") {
-    upsertHeadLink("stylesheet", href, attrs, options.precedence ?? "default", doc);
+    upsertHeadResource("link", "stylesheet", href, attrs, options.precedence ?? "default", doc);
     return;
   }
-  upsertHeadScript("script", href, attrs, doc);
+  upsertHeadResource("script", "script", href, attrs, undefined, doc);
 }
 
 export function preinitModule(href: string, options?: PreinitModuleOptions, doc?: Document): void {
-  upsertHeadScript(
+  upsertHeadResource(
+    "script",
     "module",
     href,
     {
@@ -232,6 +214,7 @@ export function preinitModule(href: string, options?: PreinitModuleOptions, doc?
       integrity: options?.integrity,
       nonce: options?.nonce,
     },
+    undefined,
     doc,
   );
 }
