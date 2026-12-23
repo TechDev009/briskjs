@@ -1220,6 +1220,7 @@ export function createReconciler<THostNode, TTextNode>(
       node.hs = 0;
       node.h0 = null;
       node.h1 = null;
+      node.sn = new WeakSet();
       if (pendingHydrations === null) return;
       const idx = pendingHydrations.indexOf(node);
       if (idx !== -1) pendingHydrations.splice(idx, 1);
@@ -1455,8 +1456,9 @@ export function createReconciler<THostNode, TTextNode>(
     function deferHydrationBoundary(
       node: MountedSuspense<THostNode, TTextNode>,
       thrown?: PromiseLike<unknown>,
+      knownMarkers?: readonly [THostNode | TTextNode, THostNode | TTextNode] | null,
     ): boolean {
-      const markers = findBoundaryMarkers(node);
+      const markers = knownMarkers ?? findBoundaryMarkers(node);
       if (markers === null || hydrationCursors === null) return false;
       const [start, end] = markers;
       hydrationCursors.set(node.pa, nextSib(end));
@@ -1559,7 +1561,7 @@ export function createReconciler<THostNode, TTextNode>(
           });
         }
         if (hydrationCursors !== null) {
-          if (isThenable(thrown) && deferHydrationBoundary(node, thrown)) {
+          if (isThenable(thrown) && deferHydrationBoundary(node, thrown, ownMarkers)) {
             if (!act && pendingMismatch !== null) {
               deferMismatch = true;
               const nextAnchor = node.h1 ? nextSib(node.h1) : at;
@@ -2009,6 +2011,19 @@ export function createReconciler<THostNode, TTextNode>(
             adopted = true;
             hydrationCursors.set(parentHost, nextSib(cur));
             hydrationCursors.set(el, host.firstChild?.(el) ?? null);
+          } else if (
+            tag === "head" &&
+            host.isMatchingElement(parentHost, "html") &&
+            host.rawFirstChild !== undefined
+          ) {
+            const rf = host.rawFirstChild(parentHost);
+            if (rf !== null && host.isMatchingElement(rf, "head")) {
+              el = rf;
+              adopted = true;
+              hydrationCursors.set(el, host.firstChild?.(el) ?? null);
+            } else {
+              el = host.createElement(tag, elementNs);
+            }
           } else if (
             elementNs === undefined &&
             (isHeadHoistTag(tag) ||
@@ -2865,8 +2880,13 @@ export function createReconciler<THostNode, TTextNode>(
       }
       if (node.k === K_SUSPENSE) {
         const act = node.props["_a"] === true;
-        if (node.hs === 1 && act && hydrationCursors === null) {
-          updateDehydratedActivity(node, undefined, contextMap, anchor);
+        if (node.hs === 1 && hydrationCursors === null) {
+          if (act) updateDehydratedActivity(node, undefined, contextMap, anchor);
+          else {
+            const listOnly = hasOnlyCtxKey(node.cx, contextMap, SUSPENSE_LIST_CONTEXT._id);
+            node.cx = contextMap;
+            if (!listOnly) node.c = renderSuspenseChild(node, anchor);
+          }
           return;
         }
         node.cx = contextMap;
@@ -3363,6 +3383,16 @@ function readCtx<T>(
   ctx: { readonly _id: symbol; readonly _d: T },
 ): T {
   return map.has(ctx._id) ? (map.get(ctx._id) as T) : ctx._d;
+}
+
+function hasOnlyCtxKey(
+  a: ReadonlyMap<symbol, unknown>,
+  b: ReadonlyMap<symbol, unknown>,
+  skip: symbol,
+): boolean {
+  for (const [k, v] of b) if (k !== skip && a.get(k) !== v) return false;
+  for (const k of a.keys()) if (k !== skip && !b.has(k)) return false;
+  return true;
 }
 
 function resolveClassContext(
