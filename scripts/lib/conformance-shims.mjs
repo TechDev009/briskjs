@@ -5,11 +5,15 @@
 import vm from "node:vm";
 
 /** `jsdom`, over happy-dom. */
-export function createJsdomShim(Window) {
+export function createJsdomShim(Window, timers) {
   return {
     JSDOM: class {
       constructor(html = "") {
         this.window = new Window({ url: "http://localhost/" });
+        if (timers !== undefined) {
+          this.window.setTimeout = timers.setTimeout;
+          this.window.clearTimeout = timers.clearTimeout;
+        }
         this.window.document.write(html);
       }
     },

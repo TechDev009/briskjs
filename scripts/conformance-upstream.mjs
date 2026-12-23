@@ -375,7 +375,7 @@ function makeJest(defaultFakeTimers = false) {
       fakeNow = t.at;
       t.fn();
     }
-    fakeNow = target;
+    if (Number.isFinite(target)) fakeNow = target;
   };
   const timersApi = {
     setTimeout(cb, delay = 0, ...args) {
@@ -460,16 +460,19 @@ function makeJest(defaultFakeTimers = false) {
 async function runFile(filename) {
   const fullPath = path.join(testsDir, filename);
   const raw = fs.readFileSync(fullPath, "utf8");
+  const transformOpts = {
+    jsxFactory: "React.createElement",
+    jsxFragment: "React.Fragment",
+    target: "es2022",
+    format: "cjs",
+  };
   let code;
   try {
-    const res = await esbuild.transform(raw, {
-      loader: "jsx",
-      jsxFactory: "React.createElement",
-      jsxFragment: "React.Fragment",
-      target: "es2022",
-      format: "cjs",
-    });
-    code = res.code;
+    try {
+      code = (await esbuild.transform(raw, { ...transformOpts, loader: "jsx" })).code;
+    } catch {
+      code = (await esbuild.transform(raw, { ...transformOpts, loader: "tsx" })).code;
+    }
   } catch (e) {
     return {
       filename,
@@ -606,7 +609,7 @@ async function runFile(filename) {
     if (id === "util" || id === "stream" || id === "async_hooks")
       return requireFromRepo(`node:${id}`);
     if (id === "react-dom/server.edge") return reactDomServerCjs;
-    if (id === "jsdom") return createJsdomShim(Window);
+    if (id === "jsdom") return createJsdomShim(Window, sandbox.jest._timers);
     if (id === "../test-utils/FizzTestUtils") return createFizzTestUtils(reactCjs);
     if (id === "dom-event-testing-library") return eventTestingLibrary;
     if (id === "react-reconciler/constants") return reconcilerConstants;
@@ -625,6 +628,7 @@ async function runFile(filename) {
     ) {
       return {};
     }
+    if (id.endsWith("patchMessageChannel")) return { patchMessageChannel: () => {} };
     if (id.startsWith("./")) return loadLocalModule(id);
     if (id === "shared/ReactFeatureFlags") return new Proxy({}, { get: () => true });
     throw new Error(`MISSING_SHIM:${id}`);
@@ -673,7 +677,11 @@ async function runFile(filename) {
   const afterEach = (fn) => cur().afterEach.push(fn);
   const beforeAll = () => {};
   const afterAll = () => {};
-  const gate = () => {};
+  const featureFlags = {
+    enableSuspenseList: true,
+    enableSuspenseThrottleConfig: true,
+  };
+  const gate = (fn) => (typeof fn === "function" ? Boolean(fn(featureFlags)) : false);
   globalThis.gate = gate;
 
   const sandbox = {

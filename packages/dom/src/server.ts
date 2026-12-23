@@ -689,12 +689,12 @@ function flattenSuspenseListChildren(node: unknown, out: unknown[]): void {
 
 function renderSuspenseListBody(
   children: unknown,
-  legacyBackwards: boolean,
+  bodyOrder: "forwards" | "backwards" | "legacy-backwards",
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
   treePath: string,
 ): string {
-  if (!legacyBackwards) {
+  if (bodyOrder === "forwards") {
     return renderChild(children, pass, contextMap, `${treePath}.sl`);
   }
   const items: unknown[] = [];
@@ -702,8 +702,14 @@ function renderSuspenseListBody(
   const len = items.length;
   if (len === 0) return "";
   const outputs: string[] = new Array<string>(len);
-  for (let i = len - 1; i >= 0; i -= 1) {
-    outputs[i] = renderChild(items[i], pass, contextMap, `${treePath}.sl${i}`);
+  if (bodyOrder === "legacy-backwards") {
+    for (let i = len - 1; i >= 0; i -= 1) {
+      outputs[i] = renderChild(items[i], pass, contextMap, `${treePath}.sl${i}`);
+    }
+  } else {
+    for (let i = 0; i < len; i += 1) {
+      outputs[len - 1 - i] = renderChild(items[i], pass, contextMap, `${treePath}.sl${i}`);
+    }
   }
   return outputs.join("");
 }
@@ -716,26 +722,31 @@ function renderSuspenseList(
   cursor?: TextCursor,
 ): string {
   const children = vnode.props["children"];
+  const rawOrder = vnode.props["revealOrder"];
+  const bodyOrder =
+    rawOrder === "unstable_legacy-backwards"
+      ? "legacy-backwards"
+      : rawOrder === "backwards"
+        ? "backwards"
+        : "forwards";
   if (pass.collector === null) {
-    return renderChild(children, pass, contextMap, `${treePath}.sl`, cursor);
+    return renderSuspenseListBody(children, bodyOrder, pass, contextMap, treePath);
   }
   if (cursor !== undefined) cursor.prevWasText = false;
-  const rawOrder = vnode.props["revealOrder"];
-  const legacyBackwards = rawOrder === "unstable_legacy-backwards";
   const revealOrder =
     rawOrder === "together" || rawOrder === "independent" || rawOrder === "backwards"
       ? rawOrder
       : "forwards";
 
   if (pass.activeList !== null) {
-    return renderSuspenseListBody(children, legacyBackwards, pass, contextMap, treePath);
+    return renderSuspenseListBody(children, bodyOrder, pass, contextMap, treePath);
   }
 
   const activeList: ActiveSuspenseList = { entries: [] };
   pass.activeList = activeList;
   let bodyHtml: string;
   try {
-    bodyHtml = renderSuspenseListBody(children, legacyBackwards, pass, contextMap, treePath);
+    bodyHtml = renderSuspenseListBody(children, bodyOrder, pass, contextMap, treePath);
   } finally {
     pass.activeList = null;
   }
@@ -762,11 +773,14 @@ function renderSuspenseList(
     const showFallback =
       entry.suspended ||
       entry.hasError ||
-      revealOrder === "together" ||
+      (revealOrder === "together" && allSuspended.length > 0) ||
       (revealOrder !== "independent" && seenSuspended);
     if (entry.suspended) seenSuspended = true;
 
     if (!showFallback) {
+      if (revealOrder === "together") {
+        renderChild(sv.props["fallback"], pass, entry.contextMap, `${entry.treePath}.sf`);
+      }
       replacements[i] = `<!--$-->${entry.html}<!--/$-->`;
       continue;
     }
@@ -1008,7 +1022,7 @@ export function renderToStaticMarkup(element: unknown, options: ServerRenderOpti
 // then moves the streamed content into its place. Coalesces pending reveals onto one timer
 // and tracks when nested boundary templates become visible (`$RM`).
 const STREAM_SWAP_RUNTIME =
-  'var $RG=300,$RT=typeof performance!="undefined"?performance.now():0,$RM={},$RQ=[],$RX=0,$RD=0;function $RF(){$RX=0;var n=typeof performance!="undefined"?performance.now():0,x=1/0,i=0,j=0,e;while(i<$RQ.length){e=$RQ[i++];if(e[0]<=n)e[1](n);else{if(e[0]<x)x=e[0];$RQ[j++]=e}}$RQ.length=j;if(x<1/0){$RD=x;$RX=setTimeout($RF,x-n)}}function $RS(d,n){if($RX){if(d>=$RD)return;clearTimeout($RX)}$RD=d;$RX=setTimeout($RF,d-n)}function $RC(b,s,g){var d=document,w=typeof g=="number"?g:$RG,n=typeof performance!="undefined"?performance.now():0,r=function(u){var t=d.getElementById(b),c=d.getElementById(s),p,m,k=0,q,i;if(!t||!c)return;delete $RM[b];if(c.querySelectorAll){q=c.querySelectorAll(\'template[id^="B:"]\');for(i=0;i<q.length;i++)$RM[q[i].id]=u}p=t.parentNode;while(m=t.nextSibling){if(m.nodeType==8){if(m.data=="/$"){if(!k)break;k--}else if(m.data.charAt(0)=="$")k++}p.removeChild(m)}while(m=c.firstChild)p.insertBefore(m,t);t.remove();c.remove()};if(w>0){var a=($RM[b]!==undefined?$RM[b]:$RT)+w;if(a>n){$RQ.push([a,r]);$RS(a,n);return}}r(n)}';
+  'var $RG=300,$RT=typeof performance!="undefined"?performance.now():0,$RM={},$RQ=[],$RX=0,$RD=0;function $RF(){$RX=0;var n=Math.max(typeof performance!="undefined"?performance.now():0,$RD),x=1/0,i=0,j=0,e;while(i<$RQ.length){e=$RQ[i++];if(e[0]<=n)e[1](n);else{if(e[0]<x)x=e[0];$RQ[j++]=e}}$RQ.length=j;if(x<1/0){$RD=x;$RX=setTimeout($RF,x-n)}}function $RS(d,n){if($RX){if(d>=$RD)return;clearTimeout($RX)}$RD=d;$RX=setTimeout($RF,d-n)}function $RC(b,s,g){var d=document,w=typeof g=="number"?g:$RG,n=typeof performance!="undefined"?performance.now():0,r=function(u){var t=d.getElementById(b),c=d.getElementById(s),p,m,k=0,q,i;if(!t||!c)return;delete $RM[b];if(c.querySelectorAll){q=c.querySelectorAll(\'template[id^="B:"]\');for(i=0;i<q.length;i++)$RM[q[i].id]=u}p=t.parentNode;while(m=t.nextSibling){if(m.nodeType==8){if(m.data=="/$"){if(!k)break;k--}else if(m.data.charAt(0)=="$")k++}p.removeChild(m)}while(m=c.firstChild)p.insertBefore(m,t);t.remove();c.remove()};if(w>0){var a=($RM[b]!==undefined?$RM[b]:$RT)+w;if(a>n){$RQ.push([a,r]);$RS(a,n);return}}r(n)}';
 
 export interface ServerRenderWithHeadResult {
   readonly html: string;
