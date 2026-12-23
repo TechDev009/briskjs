@@ -474,21 +474,19 @@ export function runTransition(scope: TransitionCallback): {
     if (published) submit?.channel.publish(IDLE_FORM_STATUS);
   };
   let result: unknown;
+  let threw = true;
+  let updated = false;
   try {
     result = scope();
-  } catch (err) {
+    threw = false;
+    updated = transitionUpdated;
+  } finally {
     inTransition = prev;
     activeReverts = prevReverts;
     activeTypes = prevTypes;
-    transitionUpdated = prevUpdated;
-    done();
-    throw err;
+    transitionUpdated = prevUpdated || updated;
+    if (threw) done();
   }
-  const updated = transitionUpdated;
-  inTransition = prev;
-  activeReverts = prevReverts;
-  activeTypes = prevTypes;
-  transitionUpdated = prevUpdated || updated;
   if (isHookThenable(result)) {
     const prevented =
       submit !== null &&
@@ -540,26 +538,21 @@ export function useTransition(): readonly [boolean, (scope: TransitionCallback) 
   const tracker = useMemo(() => ({ active: 0 }), []);
   const start = useCallback(
     (scope: TransitionCallback): void => {
+      const settle = (): void => {
+        tracker.active -= 1;
+        if (tracker.active === 0) setIsPending(false);
+      };
       tracker.active += 1;
       setIsPending(true);
       let result: unknown;
       try {
         result = runTransition(scope).result;
       } catch (err) {
-        tracker.active -= 1;
-        if (tracker.active === 0) setIsPending(false);
+        settle();
         throw err;
       }
-      if (isHookThenable(result)) {
-        const settle = (): void => {
-          tracker.active -= 1;
-          if (tracker.active === 0) setIsPending(false);
-        };
-        result.then(settle, settle);
-      } else {
-        tracker.active -= 1;
-        if (tracker.active === 0) setIsPending(false);
-      }
+      if (isHookThenable(result)) result.then(settle, settle);
+      else settle();
     },
     [tracker],
   );
@@ -709,24 +702,22 @@ export function useActionState<TState, TPayload = void>(
       if (queue.pending.push([queue.action, payload]) > 1) return;
       const commitInTransition = inTransition;
       setIsPending(true);
+      const apply = (fn: () => void): void => {
+        if (commitInTransition) queueMicrotask(() => startTransition(fn));
+        else fn();
+      };
       drainActions(
         queue,
-        (next) => {
-          const finish = (): void => {
+        (next) =>
+          apply(() => {
             setState(() => next);
             setIsPending(false);
-          };
-          if (commitInTransition) queueMicrotask(() => startTransition(finish));
-          else finish();
-        },
-        (error) => {
-          const fail = (): void => {
+          }),
+        (error) =>
+          apply(() => {
             setIsPending(false);
             setThrown({ value: error });
-          };
-          if (commitInTransition) queueMicrotask(() => startTransition(fail));
-          else fail();
-        },
+          }),
         !commitInTransition,
       );
     },

@@ -134,18 +134,6 @@ export function createDomHostConfig(
   security: SecuritySink,
   eventBridge: DomEventBridge,
 ): DomHostConfig {
-  const submitListeners = new WeakMap<Element, EventListener>();
-
-  function clearFormSubmitListener(form: Element): void {
-    const prev = submitListeners.get(form);
-    if (prev !== undefined) {
-      form.removeEventListener("submit", prev);
-      submitListeners.delete(form);
-    }
-  }
-
-  const useDelegatedSubmit = typeof eventBridge.setFormSubmitHandler === "function";
-
   function dispatchFormSubmit(form: Element, ev: Event): void {
     if (ev.defaultPrevented) return;
     const submitter = (ev as { readonly submitter?: Element | null }).submitter ?? null;
@@ -192,23 +180,7 @@ export function createDomHostConfig(
     }
   }
 
-  if (useDelegatedSubmit) {
-    eventBridge.setFormSubmitHandler?.(dispatchFormSubmit);
-  }
-
-  function ensureFormSubmitListener(form: Element): void {
-    if (useDelegatedSubmit || submitListeners.has(form)) return;
-    const listener: EventListener = (ev: Event): void => {
-      dispatchFormSubmit(form, ev);
-    };
-    submitListeners.set(form, listener);
-    form.addEventListener("submit", listener);
-  }
-
-  function attachButtonSubmitter(node: Element): void {
-    const form = (node as HTMLButtonElement).form ?? node.closest("form");
-    if (form !== null) ensureFormSubmitListener(form);
-  }
+  eventBridge.setFormSubmitHandler?.(dispatchFormSubmit);
 
   function findNextHydratable(node: Node | null): Element | Text | null {
     for (let cur = node; cur !== null; cur = cur.nextSibling) {
@@ -243,10 +215,7 @@ export function createDomHostConfig(
     createElement(tag: string, namespace?: string): Element {
       const el =
         namespace !== undefined ? doc.createElementNS(namespace, tag) : doc.createElement(tag);
-      if (el.tagName === "FORM") {
-        managedForms.add(el);
-        ensureFormSubmitListener(el);
-      }
+      if (el.tagName === "FORM") managedForms.add(el);
       return el;
     },
 
@@ -306,10 +275,7 @@ export function createDomHostConfig(
     isMatchingElement(node: Element | Text, tag: string): node is Element {
       const ok =
         node.nodeType === 1 && (node as Element).tagName.toLowerCase() === tag.toLowerCase();
-      if (ok && (node as Element).tagName === "FORM") {
-        managedForms.add(node as Element);
-        ensureFormSubmitListener(node as Element);
-      }
+      if (ok && (node as Element).tagName === "FORM") managedForms.add(node as Element);
       return ok;
     },
 
@@ -367,23 +333,12 @@ export function createDomHostConfig(
             ? 2
             : 0;
       if (isFormAction !== 0) {
-        if (isFormAction === 1) {
-          formActionFns.delete(node);
-          if (typeof nextValue === "function") {
-            node.removeAttribute("action");
-            formActionFns.set(node, nextValue as (formData: FormData) => unknown);
-            ensureFormSubmitListener(node);
-            return;
-          }
-          clearFormSubmitListener(node);
-        } else {
-          buttonActionFns.delete(node);
-          if (typeof nextValue === "function") {
-            node.removeAttribute("formaction");
-            buttonActionFns.set(node, nextValue as (formData: FormData) => unknown);
-            attachButtonSubmitter(node);
-            return;
-          }
+        const map = isFormAction === 1 ? formActionFns : buttonActionFns;
+        map.delete(node);
+        if (typeof nextValue === "function") {
+          node.removeAttribute(isFormAction === 1 ? "action" : "formaction");
+          map.set(node, nextValue as (formData: FormData) => unknown);
+          return;
         }
       }
 
@@ -462,12 +417,9 @@ export function createDomHostConfig(
     },
 
     setUrlProp(node: Element, key: SafePropKey, safeUrl: SafeUrl): void {
-      if (key === "action" && node.tagName === "FORM") {
-        formActionFns.delete(node);
-        clearFormSubmitListener(node);
-      } else if (key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT")) {
+      if (key === "action" && node.tagName === "FORM") formActionFns.delete(node);
+      else if (key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT"))
         buttonActionFns.delete(node);
-      }
       if (key === "xlinkHref") {
         node.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", safeUrl);
         return;

@@ -11,7 +11,7 @@ export interface DomEventBridge {
   ): void;
   setFormSubmitHandler?(handler: ((form: Element, event: Event) => void) | undefined): void;
   setPendingHydrationHandler?(
-    handler: ((target: Element, eventName: string) => void) | undefined,
+    handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined,
   ): void;
   registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary;
   isComposing(el: Element): boolean;
@@ -142,7 +142,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   let keyHeld = false;
   let selectionListener: EventListener | null = null;
   let formSubmitHandler: ((form: Element, event: Event) => void) | undefined;
-  let pendingHydrationHandler: ((target: Element, eventName: string) => void) | undefined;
+  let pendingHydrationHandler:
+    | ((target: Element, replay?: (() => void) | false) => boolean)
+    | undefined;
   let composingTarget: Element | null = null;
   let compositionAttached = false;
 
@@ -252,11 +254,16 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
    * React's enter/leave: `out` leaves and enters up to the common ancestor, and `over` only
    * enters when the pointer came from outside everything React renders.
    */
-  function dispatchEnterLeave(event: MouseEvent, path: readonly Element[], out: boolean): void {
+  function dispatchEnterLeave(
+    event: MouseEvent,
+    path: readonly Element[],
+    out: boolean,
+    replaying = false,
+  ): void {
     const kind = event.type.startsWith("pointer") ? "pointer" : "mouse";
     // A plain `Event` has no `relatedTarget` at all.
     const related = event.relatedTarget ?? null;
-    const known = related !== null && holds(related);
+    const known = !replaying && related !== null && holds(related);
     if (!out && known) return;
     const toPath = out && known ? buildDispatchPath(related as Element) : [];
     if (out) {
@@ -304,17 +311,22 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     return true;
   }
 
-  function dispatchDelegated(eventName: string, nativeEvent: Event, capture: boolean): void {
+  function dispatchDelegated(
+    eventName: string,
+    nativeEvent: Event,
+    capture: boolean,
+    replaying = false,
+  ): boolean {
     const rawTarget = nativeEvent.target;
     if (rawTarget === null || typeof rawTarget !== "object" || (rawTarget as Node).nodeType !== 1) {
-      return;
+      return false;
     }
     const targetEl = rawTarget as Element;
     if (eventName === "loadstart" && targetEl.tagName !== "VIDEO" && targetEl.tagName !== "AUDIO") {
-      return;
+      return false;
     }
 
-    if (eventName === "beforeinput" && hasTextEvent) return;
+    if (eventName === "beforeinput" && hasTextEvent) return false;
 
     let propagationStopped = false;
     const origStopPropagation = nativeEvent.stopPropagation.bind(nativeEvent);
@@ -347,8 +359,22 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     }
 
     try {
-      if (pendingHydrationHandler !== undefined && capture) {
-        pendingHydrationHandler(targetEl, eventName);
+      const over = eventName === "mouseover" || eventName === "pointerover";
+      const out = eventName === "mouseout" || eventName === "pointerout";
+      if (pendingHydrationHandler !== undefined && capture && !replaying) {
+        const replay = over
+          ? (): void => {
+              if (!dispatchDelegated(eventName, nativeEvent, true, true)) {
+                dispatchDelegated(eventName, nativeEvent, false, true);
+              }
+            }
+          : out
+            ? false
+            : undefined;
+        if (pendingHydrationHandler(targetEl, replay) === true) {
+          patchedEvent.stopPropagation();
+          return true;
+        }
       }
       const path = buildDispatchPath(targetEl);
       const name = eventName === "textInput" ? "beforeinput" : eventName;
@@ -368,9 +394,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         runAs(nativeEvent, { type: "change" }, collect(path, "change", capture));
       }
       if (!capture) {
-        const out = eventName === "mouseout" || eventName === "pointerout";
-        if (out || eventName === "mouseover" || eventName === "pointerover") {
-          dispatchEnterLeave(nativeEvent as MouseEvent, path, out);
+        if (out || over) {
+          dispatchEnterLeave(nativeEvent as MouseEvent, path, out, replaying);
         }
         if (
           selectionListener !== null &&
@@ -387,6 +412,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
           if (formEl !== null) formSubmitHandler(formEl, nativeEvent);
         }
       }
+      return propagationStopped;
     } finally {
       patchedEvent.stopPropagation = origStopPropagation;
       Reflect.deleteProperty(nativeEvent, "currentTarget");
@@ -552,10 +578,13 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     },
 
     setPendingHydrationHandler(
-      handler: ((target: Element, eventName: string) => void) | undefined,
+      handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined,
     ): void {
       pendingHydrationHandler = handler;
-      if (handler !== undefined) ensureDelegated("click");
+      if (handler !== undefined) {
+        ensureDelegated("click");
+        ensureDelegated("mouseover");
+      }
     },
 
     registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary {

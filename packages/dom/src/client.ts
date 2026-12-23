@@ -26,6 +26,7 @@ export const version: string = "19.0.0";
 export interface DomRoot {
   render(element: unknown): void;
   unmount(): void;
+  unstable_scheduleHydration(target: unknown): void;
 }
 
 const activeRootsForFlush = new Set<ReconcilerRoot>();
@@ -71,7 +72,7 @@ function createInternalRoot(
     ...(eventBridge.setPendingHydrationHandler !== undefined
       ? {
           setPendingHydrationHandler(
-            handler: ((target: unknown, eventName: string) => void) | undefined,
+            handler: ((target: unknown, replay?: (() => void) | false) => boolean) | undefined,
           ): void {
             eventBridge.setPendingHydrationHandler?.(handler);
           },
@@ -108,23 +109,21 @@ function createInternalRoot(
   const devtools = registerDevToolsRoot(container);
   activeRootsForFlush.add(root);
   let cancelHydrate: (() => void) | null = null;
+  let queuedExplicit: unknown[] | null = null;
+  let queuedContinuous: { readonly target: unknown; readonly replay: () => void } | null = null;
 
   const domRoot: DomRoot = {
     render(element: unknown): void {
       cancelHydrate?.();
       cancelHydrate = null;
       activeRootsForFlush.add(root);
-      if (isContinuous()) {
-        void Promise.resolve().then(() => {
-          const t0 = performance.now();
-          root.render(element);
-          devtools.commit(performance.now() - t0);
-        });
-        return;
-      }
-      const t0 = performance.now();
-      root.render(element);
-      devtools.commit(performance.now() - t0);
+      const commit = (): void => {
+        const t0 = performance.now();
+        root.render(element);
+        devtools.commit(performance.now() - t0);
+      };
+      if (isContinuous()) void Promise.resolve().then(commit);
+      else commit();
     },
     unmount(): void {
       cancelHydrate?.();
@@ -133,6 +132,14 @@ function createInternalRoot(
       devtools.unmount();
       eventBridge.dispose();
       activeRootsForFlush.delete(root);
+    },
+    unstable_scheduleHydration(target: unknown): void {
+      if (cancelHydrate !== null) {
+        if (queuedExplicit === null) queuedExplicit = [target];
+        else queuedExplicit.push(target);
+      } else {
+        root.scheduleHydration(target);
+      }
     },
   };
 
@@ -148,10 +155,22 @@ function createInternalRoot(
         task = null;
         eventBridge.setPendingHydrationHandler?.(undefined);
       };
-      const run = (target?: unknown): void => {
-        if (cancelHydrate === null) return;
+      const run = (target?: unknown, replay?: (() => void) | false): boolean => {
+        if (replay !== undefined) {
+          if (replay !== false) queuedContinuous = { target, replay };
+          return true;
+        }
+        if (cancelHydrate === null) return false;
         cancel();
-        root.hydrate(hydrateChildren, onHydrateError, target ?? true);
+        const blocked = root.hydrate(hydrateChildren, onHydrateError, target ?? true);
+        for (const t of queuedExplicit ?? []) root.scheduleHydration(t);
+        queuedExplicit = null;
+        if (queuedContinuous !== null) {
+          const qc = queuedContinuous;
+          queuedContinuous = null;
+          if (target === undefined) root.scheduleHydration(qc.target, qc.replay);
+        }
+        return blocked;
       };
       cancelHydrate = cancel;
       eventBridge.setPendingHydrationHandler?.(run);
