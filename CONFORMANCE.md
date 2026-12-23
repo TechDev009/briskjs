@@ -1,7 +1,7 @@
 # Upstream conformance triage
 
 `npm run test:conformance` runs React's own `react-dom` tests against this engine:
-**514 pass, 257 fail, 2 files do not load.** Reproduce the full failure list with:
+**532 pass, 239 fail, 2 files do not load.** Reproduce the full failure list with:
 
 ```sh
 CONFORMANCE_ALL=1 CONFORMANCE_WIDTH=2000 npm run test:conformance
@@ -19,8 +19,8 @@ Suspense). Treat an unrun test as unknown.
 | Tests | Failures | What is wrong |
 | --- | --- | --- |
 | `ReactDOMForm` | 12 | Down from 21 (`34/46` pass): post-bubble `submit` dispatch, submitter exclusion for button `formAction`, urgent-vs-transition `useFormStatus()` lane separation, deferred transition-scoped form resets, `startTransition` wrapping of form actions, `useActionState` sync-action pending state & fallback pre-warming inside transitions, `useFormStatus` action coercion & `preventDefault`-ed `onSubmit` guard, and auto-reset are implemented; remaining failures cover 1 intentional fail-closed raw HTML sink difference, `happy-dom` `formdata` event omission, ErrorBoundary / `useActionState` double-log expectations, and manual `form.submit()` error URL |
-| `ReactDOMServerSelectiveHydration`, `...Activity` | 37 | `ReactDOMServerSelectiveHydration` is `3/23` pass and `...Activity` is `3/20` pass (opt-in `deferHydration` leaves `<Suspense>` and `<Activity>` boundaries dehydrated on the root pass, hydrates clicked boundaries synchronously via capture intercept, and drains remaining boundaries on the next scheduled tick); remaining failures require `unstable_createEventHandle`, `unstable_scheduleHydration`, and continuous-event priority lanes |
-| `ReactDOMServerPartialHydration`, `...Activity` | 87 | `ReactDOMServerPartialHydration` is `21/72` pass (`lazy()` returns `REACT_LAZY_TYPE`, resolving all 7 `Unverified child.` failures) and `...Activity` is `6/42` pass |
+| `ReactDOMServerSelectiveHydration`, `...Activity` | 25 | `ReactDOMServerSelectiveHydration` is `9/23` pass and `...Activity` is `9/20` pass (opt-in `deferHydration` prioritizes discrete, continuous hover, and `unstable_scheduleHydration` targets, blocks propagation of unhydratable discrete events, and replays continuous hover events after hydration); remaining failures require `unstable_createEventHandle` and concurrent render interruption/context unwinding |
+| `ReactDOMServerPartialHydration`, `...Activity` | 81 | `ReactDOMServerPartialHydration` is `25/72` pass and `...Activity` is `8/42` pass |
 | `ReactDOMFizzSuspenseList`, `ReactDOMServerSuspense`, `ReactDOMSuspensePlaceholder` | 14 | `ReactDOMSuspensePlaceholder` is now `2/3` pass (hiding/restoring timed-out DOM elements and text nodes fixed; only removed legacy `findDOMNode` remains). SSR `renderSuspenseList` coordinates nested `SuspenseList` trees, nested `<Suspense>` inside elements, `unstable_legacy-backwards`, and decoupled `flushGate` (`2/13` pass with default `$RG=300` because `ReactDOMFizzSuspenseList-test.js` never advances timers in `serverAct`); remaining items are `$RC is not defined` on nested siblings in the harness and `ReactDOM.browser` |
 | `ReactDOMFizzSuspenseThrottle` | 4 | SSR `unstable_suspenseThrottle`, per-boundary `unstable_throttle`, `$RG=300` default (omitted when `300`), coalesced single-timer `$RC` queue, and nested fallback visibility tracking (`$RM`) are implemented (`8/12` pass); remaining 4 are upstream `enableSuspenseThrottleConfig = false` assertions (3) and `prerenderToNodeStream` (1) |
 | `ReactDOMFizzSuppressHydrationWarning` | 1 | Down from 12 (`11/12` pass): only remaining failure is the intentional fail-closed raw HTML refusal |
