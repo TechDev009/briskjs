@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 24.375 * 1024, // 24,857 B actual; defers dehydrated child hydration while ancestor Suspense is hidden
+    maxGzipBytes: 24.5 * 1024, // 24,988 B actual; adds root/commit registry for react-dom/unstable_testing
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",

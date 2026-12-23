@@ -1,6 +1,5 @@
 import {
   type EventBoundary,
-  type ReconcilerRoot,
   type Scheduler,
   createMicrotaskScheduler,
   createReconciler,
@@ -10,6 +9,7 @@ import { registerDevToolsRoot } from "./devtools.ts";
 import { createDomHostConfig } from "./dom-host.ts";
 import { createDomEventBridge } from "./events.ts";
 import { insertStylesheetByPrecedence } from "./resources.ts";
+import { commitListeners, domRoots } from "./root-registry.ts";
 
 export interface CreateRootOptions {
   readonly securityPolicy?: SecurityPolicy;
@@ -31,11 +31,9 @@ export interface DomRoot {
   unstable_scheduleHydration(target: unknown): void;
 }
 
-const activeRootsForFlush = new Set<ReconcilerRoot>();
-
 export function flushSync<T>(fn?: () => T): T | undefined {
   const result = fn?.();
-  for (const root of activeRootsForFlush) {
+  for (const root of domRoots.values()) {
     root.flushSync();
   }
   return result;
@@ -74,6 +72,9 @@ function createInternalRoot(
     ic: isContinuous,
     identifierPrefix: options.identifierPrefix,
     sp: (handler) => eventBridge.sp?.(handler),
+    cm: () => {
+      for (const l of commitListeners) l();
+    },
     mp(portalContainer: Element, reactParentHost: Element): EventBoundary {
       return eventBridge.rp(portalContainer, reactParentHost);
     },
@@ -99,7 +100,7 @@ function createInternalRoot(
 
   const root = reconciler.createRoot(container as Element);
   const devtools = registerDevToolsRoot(container);
-  activeRootsForFlush.add(root);
+  domRoots.set(container, root);
   let cancelHydrate: (() => void) | null = null;
   let queuedExplicit: unknown[] | null = null;
   let queuedContinuous: { readonly t: unknown; readonly r: () => void } | null = null;
@@ -108,7 +109,6 @@ function createInternalRoot(
     render(element: unknown): void {
       cancelHydrate?.();
       cancelHydrate = null;
-      activeRootsForFlush.add(root);
       const commit = (): void => {
         const t0 = performance.now();
         root.render(element);
@@ -122,8 +122,8 @@ function createInternalRoot(
       cancelHydrate = null;
       root.unmount();
       devtools.unmount();
+      domRoots.delete(container);
       eventBridge.ds();
-      activeRootsForFlush.delete(root);
     },
     unstable_scheduleHydration(target: unknown): void {
       if (cancelHydrate !== null) {

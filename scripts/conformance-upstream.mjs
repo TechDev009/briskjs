@@ -66,6 +66,9 @@ const ReactCompat = await import(path.join(repoRoot, "packages/compat/dist/index
 const ReactDom = await import(path.join(repoRoot, "packages/dom/dist/index.js"));
 const ReactDomClient = await import(path.join(repoRoot, "packages/dom/dist/client.js"));
 const ReactDomServer = await import(path.join(repoRoot, "packages/dom/dist/server.js"));
+const ReactDomUnstableTesting = await import(
+  path.join(repoRoot, "packages/dom/dist/unstable-testing.js")
+);
 
 const reactCjs = {
   ...ReactCompat,
@@ -83,6 +86,10 @@ const reactDomClientCjs = {
 const reactDomServerCjs = {
   ...ReactDomServer,
   default: ReactDomServer,
+};
+const reactDomUnstableTestingCjs = {
+  ...ReactDomUnstableTesting,
+  default: ReactDomUnstableTesting,
 };
 
 function makeExpect() {
@@ -182,6 +189,10 @@ function makeExpect() {
               ? actual.includes(sub)
               : false;
         assert(ok, `Expected ${fmt(actual)}${neg ? " not" : ""} toContain ${fmt(sub)}`);
+      },
+      toContainEqual(item) {
+        const ok = Array.isArray(actual) && actual.some((el) => deepEqual(el, item));
+        assert(ok, `Expected ${fmt(actual)}${neg ? " not" : ""} toContainEqual ${fmt(item)}`);
       },
       toHaveLength(n) {
         assert(
@@ -622,6 +633,7 @@ async function runFile(filename) {
       }
       return globalThis.__reactantIsolateGen ? { ...reactDomClientCjs } : reactDomClientCjs;
     }
+    if (id === "react-dom/unstable_testing") return reactDomUnstableTestingCjs;
     if (id === "react-dom/server" || id === "react-dom/server.node") {
       return reactDomServerCjs;
     }
@@ -976,7 +988,7 @@ for (const r of results) {
   for (const e of shown) console.log("  FAIL:", e);
 }
 
-const MIN_TOTAL_PASS = 425;
+const MIN_TOTAL_PASS = 720;
 const MIN_FILE_PASS = {
   "ReactDOMEventPropagation-test.js": 87,
   "ReactDOMEventListener-test.js": 20,
@@ -992,6 +1004,7 @@ const MIN_FILE_PASS = {
   "ReactDOMServerIntegrationHooks-test.js": 85,
   "ReactDOMServerIntegrationSelect-test.js": 51,
   "ReactDOMServerPartialHydration-test.internal.js": 18,
+  "ReactDOMTestSelectors-test.js": 37,
 };
 const regressions = [];
 if (totals.pass < MIN_TOTAL_PASS) {

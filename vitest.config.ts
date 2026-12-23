@@ -18,6 +18,10 @@ export default defineConfig({
       },
       { find: /^react$/, replacement: resolve(ROOT, "packages/compat/src/index.ts") },
       { find: /^react-dom\/client$/, replacement: resolve(ROOT, "packages/dom/src/client.ts") },
+      {
+        find: /^react-dom\/unstable_testing$/,
+        replacement: resolve(ROOT, "packages/dom/src/unstable-testing.ts"),
+      },
       { find: /^react-dom\/server$/, replacement: resolve(ROOT, "packages/dom/src/server.ts") },
       {
         find: /^react-dom\/server\.edge$/,
