@@ -583,6 +583,7 @@ export function createReconciler<THostNode, TTextNode>(
     let currentNamespace: string | undefined;
     let hydrationCursors: Map<THostNode, THostNode | TTextNode | null> | null = null;
     let pendingHydrations: MountedSuspense<THostNode, TTextNode>[] | null = null;
+    const activeBoundaryStarts = new Set<THostNode | TTextNode>();
     let deferBoundaries = false;
     let selectiveMode = false;
     let drainScheduled = false;
@@ -1362,6 +1363,7 @@ export function createReconciler<THostNode, TTextNode>(
       hydrationCursors = new Map([[node.pa, host.nextSibling(start)]]);
       const prevIn = inSuspenseHydrate;
       inSuspenseHydrate = true;
+      activeBoundaryStarts.add(start);
       strictHydrateEffects = [[], []];
       try {
         node.c = patchSuspenseBody(node, end);
@@ -1405,6 +1407,7 @@ export function createReconciler<THostNode, TTextNode>(
         commitEffects();
         return false;
       } finally {
+        activeBoundaryStarts.delete(start);
         hydrationCursors = prevCursors;
         inSuspenseHydrate = prevIn;
         deferBoundaries = prevDefer;
@@ -1448,11 +1451,19 @@ export function createReconciler<THostNode, TTextNode>(
       const open = node.props["_a"] === true ? "&" : "$";
       const before = hydrationCursors.get(node.pa) ?? null;
       let cur: THostNode | TTextNode | null = rawFirst.call(host, node.pa);
-      let start: THostNode | TTextNode | null = null;
+      const openStack: (THostNode | TTextNode)[] = [];
+      let lastStart: THostNode | TTextNode | null = null;
       while (cur !== null && cur !== before) {
-        if (commentData.call(host, cur)?.startsWith(open)) start = cur;
+        const d = commentData.call(host, cur);
+        if (d === `/${open}`) {
+          openStack.pop();
+        } else if (d?.startsWith(open)) {
+          openStack.push(cur);
+          if (!activeBoundaryStarts.has(cur)) lastStart = cur;
+        }
         cur = sib.call(host, cur);
       }
+      const start = openStack.find((m) => !activeBoundaryStarts.has(m)) ?? lastStart;
       if (start === null) return null;
       let depth = 0;
       for (cur = sib.call(host, start); cur !== null; cur = sib.call(host, cur)) {
@@ -1552,7 +1563,10 @@ export function createReconciler<THostNode, TTextNode>(
         deleteDehydrated(node);
       }
       const prevIn = inSuspenseHydrate;
-      if (ownMarkers !== null) inSuspenseHydrate = true;
+      if (ownMarkers !== null) {
+        inSuspenseHydrate = true;
+        activeBoundaryStarts.add(ownMarkers[0]);
+      }
       try {
         listCoord?.ss(node.id, false);
         if (listCoord !== undefined && !listCoord.cr(node.id)) {
@@ -1604,6 +1618,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
         return node.c;
       } finally {
+        if (ownMarkers !== null) activeBoundaryStarts.delete(ownMarkers[0]);
         inSuspenseHydrate = prevIn;
       }
     }
@@ -2013,12 +2028,14 @@ export function createReconciler<THostNode, TTextNode>(
         let el: THostNode;
         let adopted = false;
         let wrapperMode: 1 | 2 | undefined;
+        let passthrough = false;
         if (hydrationCursors !== null && host.isMatchingElement !== undefined) {
           const cur = hydrationCursors.get(parentHost) ?? null;
           wrapperMode = getHydrationWrapperMode(vnode.props);
           if (wrapperMode === 1) {
             el = host.createElement(tag, elementNs);
-            hydrationCursors.set(el, cur);
+            passthrough = vnode.props["hidden"] === undefined;
+            if (!passthrough) hydrationCursors.set(el, cur);
           } else if (wrapperMode === 2) {
             el = host.createElement(tag, elementNs);
           } else if (cur !== null && host.isMatchingElement(cur, tag)) {
@@ -2114,19 +2131,28 @@ export function createReconciler<THostNode, TTextNode>(
               const textNode = host.createText(text);
               host.insertBefore(el, textNode, null);
               mountedChildren = [{ k: K_TEXT, key: null, tx: text, el: textNode }];
-            } else if (isVerifiedVNode(rawChildren) && rawChildren.type !== REACT_FRAGMENT_SYMBOL) {
-              mountedChildren = [
-                mountNormalizedChild(el, rawChildren, null, childContextMap, boundary, `${tp}.0`),
-              ];
             } else {
-              mountedChildren = mountChildren(
-                el,
-                normalizeChildren(rawChildren),
-                null,
-                childContextMap,
-                boundary,
-                tp,
-              );
+              const childHost = passthrough ? parentHost : el;
+              mountedChildren =
+                isVerifiedVNode(rawChildren) && rawChildren.type !== REACT_FRAGMENT_SYMBOL
+                  ? [
+                      mountNormalizedChild(
+                        childHost,
+                        rawChildren,
+                        null,
+                        childContextMap,
+                        boundary,
+                        `${tp}.0`,
+                      ),
+                    ]
+                  : mountChildren(
+                      childHost,
+                      normalizeChildren(rawChildren),
+                      null,
+                      childContextMap,
+                      boundary,
+                      tp,
+                    );
             }
           } finally {
             currentNamespace = prevNs;
@@ -2134,7 +2160,7 @@ export function createReconciler<THostNode, TTextNode>(
             if (savedHydration !== undefined) hydrationCursors = savedHydration;
           }
         }
-        if (wrapperMode === 1 && hydrationCursors !== null) {
+        if (wrapperMode === 1 && !passthrough && hydrationCursors !== null) {
           hydrationCursors.set(parentHost, hydrationCursors.get(el) ?? null);
           hydrationCursors.delete(el);
         }
@@ -2522,7 +2548,6 @@ export function createReconciler<THostNode, TTextNode>(
           const p = vnode.props as SuspenseProps;
           if (
             prev.hs === 1 &&
-            prev.props["_a"] === true &&
             hydrationCursors === null &&
             (p.children as VNode | undefined)?.props?.["hidden"] !== true &&
             prev.h === null
@@ -2870,10 +2895,21 @@ export function createReconciler<THostNode, TTextNode>(
       prewarmSuspenseTree((node.p?.[0] ?? node.props).children, nextCtx, node.tp, () => {
         susp = true;
       });
-      if (!susp) {
+      const commit = (at: THostNode | TTextNode | null): void => {
         applyNP(node);
         deleteDehydrated(node);
-        node.c = renderSuspenseChild(node, anchor);
+        node.c = renderSuspenseChild(node, at);
+      };
+      if (!susp) {
+        commit(anchor);
+      } else if (node.props["_a"] !== true) {
+        scheduler.schedule("default", () => {
+          if (!node.lv || node.hs !== 1 || node.p === undefined || !hydrateBoundaryNow(node)) {
+            return;
+          }
+          commit(null);
+          commitEffects();
+        });
       } else if (activeSuspense !== null) {
         throw lastThrown;
       }
@@ -2896,11 +2932,10 @@ export function createReconciler<THostNode, TTextNode>(
       if (node.k === K_SUSPENSE) {
         const act = node.props["_a"] === true;
         if (node.hs === 1 && hydrationCursors === null) {
-          if (act) updateDehydratedActivity(node, undefined, contextMap, anchor);
-          else {
-            const listOnly = hasOnlyCtxKey(node.cx, contextMap, SUSPENSE_LIST_CONTEXT._id);
+          if (act || !hasOnlyCtxKey(node.cx, contextMap, SUSPENSE_LIST_CONTEXT._id)) {
+            updateDehydratedActivity(node, undefined, contextMap, anchor);
+          } else {
             node.cx = contextMap;
-            if (!listOnly) node.c = renderSuspenseChild(node, anchor);
           }
           return;
         }
@@ -3130,8 +3165,7 @@ export function createReconciler<THostNode, TTextNode>(
             }
           } catch (err) {
             resetPendingCommit();
-            if (isThenable(err) || (err === MISMATCH && lastThrown !== null)) {
-              const mm = err === MISMATCH ? pendingMismatch : null;
+            if (isThenable(err)) {
               hydrationPending = true;
               pendingErrorHandler = onRecoverableError;
               hostHooks.sp?.((_t, replay) => {
@@ -3139,19 +3173,21 @@ export function createReconciler<THostNode, TTextNode>(
                 run(false);
                 return false;
               });
-              reportUncaughtError(mm !== null ? lastThrown : err, () => {
+              reportUncaughtError(err, () => {
                 if (!hydrationPending) return;
-                run(mm !== null || hasCause, mm !== null ? MISMATCH : cause);
-                if (mm !== null) onRecoverableError?.(mm);
+                run(hasCause, cause);
               });
               return true;
             }
             if (!hasCause) {
+              const mm = err === MISMATCH ? pendingMismatch : null;
               if (rootNode !== null) {
                 unmountNode(rootNode);
                 rootNode = null;
               }
-              return run(true, err);
+              const res = run(true, err);
+              if (mm !== null) onRecoverableError?.(mm);
+              return res;
             }
             reportUncaughtError(err);
             return false;

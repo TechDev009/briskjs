@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 24.5 * 1024, // 24,988 B actual; adds root/commit registry for react-dom/unstable_testing
+    maxGzipBytes: 24.75 * 1024, // 25,089 B actual; adds dehydrated Suspense update blocking & nested boundary matching
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 27.625 * 1024, // 28,176 B actual; includes polyfilled event per-root dispatch & suspended root click hydration
+    maxGzipBytes: 27.875 * 1024, // 28,358 B actual; includes dehydrated Suspense update blocking & nested boundary matching
   },
   {
     label: "Server SSR (@reactant/dom/server)",
