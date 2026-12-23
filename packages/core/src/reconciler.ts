@@ -470,16 +470,20 @@ export function createReconciler<THostNode, TTextNode>(
       if (safeKey === null) continue;
 
       if (rawKey === "dangerouslySetInnerHTML") {
-        if (nextValue === null || nextValue === undefined) continue;
+        if (isNil(nextValue)) continue;
+        if (!isNil(nextProps["children"])) {
+          throw new EngineInvariantError(
+            "Can only set one of `children` or `props.dangerouslySetInnerHTML`.",
+          );
+        }
         const htmlObj = nextValue as { readonly __html?: unknown };
         const rawHtml = typeof htmlObj.__html === "string" ? htmlObj.__html : "";
         if (tag === "style") {
           host.clearChildren?.(hostNode);
           host.insertBefore(hostNode, host.createText(rawHtml), null);
-          continue;
+        } else {
+          host.setTrustedHtml(hostNode, host.security.sanitizeHtml(rawHtml));
         }
-        const trusted = host.security.sanitizeHtml(rawHtml);
-        host.setTrustedHtml(hostNode, trusted);
         continue;
       }
 
@@ -1006,10 +1010,7 @@ export function createReconciler<THostNode, TTextNode>(
         readContext<T>(ctx: Context<T>): T {
           comp.readsContext = true;
           if (ctx._id === FORM_STATUS_CONTEXT._id) comp.readsFormStatus = true;
-          if (comp.contextMap.has(ctx._id)) {
-            return comp.contextMap.get(ctx._id) as T;
-          }
-          return ctx._defaultValue;
+          return readCtx(comp.contextMap, ctx);
         },
         queueEffect(record: EffectRecord): void {
           if (ownEffects === undefined) ownEffects = [record];
@@ -1574,7 +1575,7 @@ export function createReconciler<THostNode, TTextNode>(
         isServer: false,
         idPrefix: hostHooks.identifierPrefix,
         readContext<T>(c: Context<T>): T {
-          return contextMap.has(c._id) ? (contextMap.get(c._id) as T) : c._defaultValue;
+          return readCtx(contextMap, c);
         },
         queueEffect: noop,
       };
@@ -1733,9 +1734,7 @@ export function createReconciler<THostNode, TTextNode>(
 
       if (isContextConsumer(comp.type)) {
         const ctx = comp.type._consumerContext;
-        const value = comp.contextMap.has(ctx._id)
-          ? comp.contextMap.get(ctx._id)
-          : ctx._defaultValue;
+        const value = readCtx(comp.contextMap, ctx);
         const renderChild = comp.props["children"] as (val: unknown) => unknown;
         const out = typeof renderChild === "function" ? renderChild(value) : null;
         return patchSingleChild(
@@ -3259,11 +3258,18 @@ function bindFormAction(
   return [props, contextMap, undefined];
 }
 
+function readCtx<T>(
+  map: ReadonlyMap<symbol, unknown>,
+  ctx: { readonly _id: symbol; readonly _defaultValue: T },
+): T {
+  return map.has(ctx._id) ? (map.get(ctx._id) as T) : ctx._defaultValue;
+}
+
 function resolveClassContext(
   ctor: ClassComponentCtor,
   contextMap: ReadonlyMap<symbol, unknown>,
 ): unknown {
   const ctxType = ctor.contextType;
   if (ctxType === undefined) return undefined;
-  return contextMap.has(ctxType._id) ? contextMap.get(ctxType._id) : ctxType._defaultValue;
+  return readCtx(contextMap, ctxType);
 }

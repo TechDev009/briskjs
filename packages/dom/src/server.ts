@@ -494,6 +494,9 @@ function renderElementContent(
 ): string | null {
   const html = props["dangerouslySetInnerHTML"];
   if (html !== null && html !== undefined) {
+    if (props["children"] !== null && props["children"] !== undefined) {
+      throw new Error("Can only set one of `children` or `props.dangerouslySetInnerHTML`.");
+    }
     const inner = (html as { readonly __html?: unknown }).__html;
     const raw = typeof inner === "string" ? inner : "";
     return tag === "style" ? escapeRawText(tag, raw) : pass.security.sanitizeHtml(raw);
