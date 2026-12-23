@@ -63,6 +63,21 @@ export function StrictMode(props: { readonly children?: unknown }): unknown {
   return createElement(Core.STRICT_MODE_CONTEXT.Provider, { value: true }, props.children ?? null);
 }
 
+/** React legacy `<unstable_LegacyHidden>` pass-through wrapper. */
+export function unstable_LegacyHidden(props: {
+  readonly mode?: string;
+  readonly children?: unknown;
+}): unknown {
+  return props.children ?? null;
+}
+
+/** Minimal React 19 shared internals dispatcher shim for `readContext`. */
+export const __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: {
+  readonly H: { readonly readContext: typeof Core.useContext };
+} = {
+  H: { readContext: Core.useContext },
+};
+
 export type ProfilerOnRenderCallback = (
   id: string,
   phase: "mount" | "update" | "nested-update",
@@ -300,6 +315,8 @@ export interface ReactCompatDefaultExport {
   readonly SuspenseList: typeof SuspenseList;
   readonly unstable_SuspenseList: typeof unstable_SuspenseList;
   readonly Activity: typeof Core.Activity;
+  readonly unstable_LegacyHidden: typeof unstable_LegacyHidden;
+  readonly __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: typeof __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
   readonly cacheSignal: typeof cacheSignal;
   readonly captureOwnerStack: typeof captureOwnerStack;
 }
@@ -350,6 +367,8 @@ const ReactDefault: ReactCompatDefaultExport = {
   SuspenseList,
   unstable_SuspenseList,
   Activity: Core.Activity,
+  unstable_LegacyHidden,
+  __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE,
   cacheSignal,
   captureOwnerStack,
 };
