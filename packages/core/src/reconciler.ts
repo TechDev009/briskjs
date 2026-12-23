@@ -546,15 +546,13 @@ export function createReconciler<THostNode, TTextNode>(
   }
 
   function replayStrictEffects(layout: EffectRecord[], passive: EffectRecord[]): void {
-    cleanupEffectList(layout);
-    cleanupEffectList(passive);
-    for (const record of layout) {
-      const nextCleanup = record.create();
-      record.cleanup = typeof nextCleanup === "function" ? nextCleanup : undefined;
-    }
-    for (const record of passive) {
-      const nextCleanup = record.create();
-      record.cleanup = typeof nextCleanup === "function" ? nextCleanup : undefined;
+    const lists = [layout, passive];
+    for (const list of lists) cleanupEffectList(list);
+    for (const list of lists) {
+      for (const record of list) {
+        const nextCleanup = record.create();
+        record.cleanup = typeof nextCleanup === "function" ? nextCleanup : undefined;
+      }
     }
   }
 
@@ -699,9 +697,7 @@ export function createReconciler<THostNode, TTextNode>(
       hydrationReported = true;
       hydrationErrorHandler?.(
         new Error(
-          isText
-            ? "Hydration failed because the server rendered text didn't match the client."
-            : "Hydration failed because the server rendered HTML didn't match the client.",
+          `Hydration failed because the server rendered ${isText ? "text" : "HTML"} didn't match the client.`,
         ),
       );
     }
@@ -816,6 +812,7 @@ export function createReconciler<THostNode, TTextNode>(
           const prevTrans = setRenderingTransition(transitionNodes.has(node));
           activeErrorBoundary = errorBoundaryOf.get(node) ?? null;
           activeSuspense = suspenseOf.get(node) ?? null;
+          let suspended = false;
           try {
             if (node.kind === K_SUSPENSE) {
               node.child = renderSuspenseChild(node, null);
@@ -828,25 +825,23 @@ export function createReconciler<THostNode, TTextNode>(
               node.child = renderComponentChild(node, null);
             }
             if (activeSuspense !== null) waitingOn.get(activeSuspense)?.delete(node);
-            const finish = transitionSuspenses.get(node);
-            if (finish !== undefined) {
-              transitionSuspenses.delete(node);
-              finish();
-            }
           } catch (err) {
             if (isThenable(err)) {
+              suspended = true;
               suspendUpdate(node, err);
               continue;
-            }
-            const finish = transitionSuspenses.get(node);
-            if (finish !== undefined) {
-              transitionSuspenses.delete(node);
-              finish();
             }
             if (!bubbleErrorToBoundary(node, err)) {
               throw err;
             }
           } finally {
+            if (!suspended) {
+              const finish = transitionSuspenses.get(node);
+              if (finish !== undefined) {
+                transitionSuspenses.delete(node);
+                finish();
+              }
+            }
             setRenderingTransition(prevTrans);
             activeErrorBoundary = prevEB;
             activeSuspense = prevSuspense;
@@ -892,6 +887,7 @@ export function createReconciler<THostNode, TTextNode>(
       }
       nodes.add(node);
       showFallback(boundary, positionAfter(boundary, null));
+      const wakeB = (p: PromiseLike<unknown>): void => wakeSuspense(boundary, p);
       if (node.kind === K_COMPONENT && boundary.child === node) {
         // Re-run with the component's own hooks so state updates (e.g. Count: 1) are preserved.
         const ctx: ActiveComponentContext = {
@@ -911,29 +907,12 @@ export function createReconciler<THostNode, TTextNode>(
           const out = runWithHookContext(ctx, () =>
             invokeFunctionType(node.type, node.props, node.ref),
           );
-          prewarmSuspenseTree(out, node.contextMap, `${node.treePath}.0`, (promise) => {
-            attachWakeable(boundary.attachedPromises, promise, () => {
-              if (boundary.mounted) scheduleDirtyNode(boundary, "default");
-            });
-          });
+          prewarmSuspenseTree(out, node.contextMap, `${node.treePath}.0`, wakeB);
         } catch (err) {
-          if (isThenable(err)) {
-            attachWakeable(boundary.attachedPromises, err, () => {
-              if (boundary.mounted) scheduleDirtyNode(boundary, "default");
-            });
-          }
+          if (isThenable(err)) wakeB(err);
         }
       } else {
-        prewarmSuspenseTree(
-          boundary.props.children,
-          boundary.contextMap,
-          boundary.treePath,
-          (promise) => {
-            attachWakeable(boundary.attachedPromises, promise, () => {
-              if (boundary.mounted) scheduleDirtyNode(boundary, "default");
-            });
-          },
-        );
+        prewarmSuspenseTree(boundary.props.children, boundary.contextMap, boundary.treePath, wakeB);
       }
     }
 
@@ -1191,6 +1170,36 @@ export function createReconciler<THostNode, TTextNode>(
       }
     }
 
+    function wakeSuspense(
+      node: MountedSuspense<THostNode, TTextNode>,
+      promise: PromiseLike<unknown>,
+    ): void {
+      attachWakeable(node.attachedPromises, promise, () => {
+        if (node.mounted) scheduleDirtyNode(node, "default");
+      });
+    }
+
+    function patchSuspenseBody(
+      node: MountedSuspense<THostNode, TTextNode>,
+      at: THostNode | TTextNode | null,
+    ): MountedNode<THostNode, TTextNode> | null {
+      const prevSuspense = activeSuspense;
+      if (node.props["_a"] !== true) activeSuspense = node;
+      try {
+        return patchSingleChild(
+          node.parentHost,
+          node.child,
+          holdPlace(node.props.children),
+          at,
+          node.contextMap,
+          node.boundary,
+          `${node.treePath}.s`,
+        );
+      } finally {
+        activeSuspense = prevSuspense;
+      }
+    }
+
     function hydrateBoundaryNow(node: MountedSuspense<THostNode, TTextNode>): void {
       if (!node.mounted || node.hydrateState !== 1) return;
       const start = node.hydrateStart ?? null;
@@ -1203,21 +1212,7 @@ export function createReconciler<THostNode, TTextNode>(
       hydrationCursors = new Map([[node.parentHost, host.nextSibling(start)]]);
       strictHydrateEffects = { layout: [], passive: [] };
       try {
-        const prevSuspense = activeSuspense;
-        activeSuspense = node;
-        try {
-          node.child = patchSingleChild(
-            node.parentHost,
-            node.child,
-            holdPlace(node.props.children),
-            end,
-            node.contextMap,
-            node.boundary,
-            `${node.treePath}.s`,
-          );
-        } finally {
-          activeSuspense = prevSuspense;
-        }
+        node.child = patchSuspenseBody(node, end);
         removePendingHydration(node);
         commitEffects();
       } catch (err) {
@@ -1270,12 +1265,12 @@ export function createReconciler<THostNode, TTextNode>(
       ) {
         return false;
       }
+      const open = node.props["_a"] === true ? "&" : "$";
       const before = hydrationCursors.get(node.parentHost) ?? null;
       let cur: THostNode | TTextNode | null = rawFirst.call(host, node.parentHost);
       let start: THostNode | TTextNode | null = null;
       while (cur !== null && cur !== before) {
-        const d = commentData.call(host, cur);
-        if (d === "$" || d === "$?" || d === "$!") start = cur;
+        if (commentData.call(host, cur)?.startsWith(open)) start = cur;
         cur = sib.call(host, cur);
       }
       if (start === null) return false;
@@ -1283,13 +1278,13 @@ export function createReconciler<THostNode, TTextNode>(
       let depth = 0;
       for (cur = sib.call(host, start); cur !== null; cur = sib.call(host, cur)) {
         const d = commentData.call(host, cur);
-        if (d === "/$") {
+        if (d === `/${open}`) {
           if (depth === 0) {
             end = cur;
             break;
           }
           depth -= 1;
-        } else if (d?.startsWith("$")) {
+        } else if (d?.startsWith(open)) {
           depth += 1;
         }
       }
@@ -1324,13 +1319,16 @@ export function createReconciler<THostNode, TTextNode>(
       anchor: THostNode | TTextNode | null,
     ): MountedNode<THostNode, TTextNode> | null {
       const at = positionAfter(node, anchor);
-      const listCoord = node.contextMap.get(SUSPENSE_LIST_CONTEXT._id) as
-        | {
-            register(id: number): void;
-            setSuspended(id: number, suspended: boolean): void;
-            canReveal(id: number): boolean;
-          }
-        | undefined;
+      const act = node.props["_a"] === true;
+      const listCoord = act
+        ? undefined
+        : (node.contextMap.get(SUSPENSE_LIST_CONTEXT._id) as
+            | {
+                register(id: number): void;
+                setSuspended(id: number, suspended: boolean): void;
+                canReveal(id: number): boolean;
+              }
+            | undefined);
       listCoord?.register(node.id);
       waitingOn.delete(node);
       if (deferBoundaries && deferHydrationBoundary(node)) return node.child;
@@ -1349,22 +1347,7 @@ export function createReconciler<THostNode, TTextNode>(
           );
           return node.child;
         }
-        const prevSuspense = activeSuspense;
-        activeSuspense = node;
-        let nextChild: MountedNode<THostNode, TTextNode> | null;
-        try {
-          nextChild = patchSingleChild(
-            node.parentHost,
-            node.child,
-            holdPlace(node.props.children),
-            at,
-            node.contextMap,
-            node.boundary,
-            `${node.treePath}.s`,
-          );
-        } finally {
-          activeSuspense = prevSuspense;
-        }
+        const nextChild = patchSuspenseBody(node, at);
         restoreSuspendedElements(node);
         return nextChild;
       } catch (thrown) {
@@ -1372,7 +1355,7 @@ export function createReconciler<THostNode, TTextNode>(
           if (isThenable(thrown) && deferHydrationBoundary(node, thrown)) return node.child;
           throw thrown;
         }
-        if (!isThenable(thrown)) throw thrown;
+        if (act || !isThenable(thrown)) throw thrown;
         const inTrans = isRenderingTransition();
         if (inTrans && node.child !== null) {
           // Keep committed DOM visible during a suspended transition; only evaluate
@@ -1388,16 +1371,12 @@ export function createReconciler<THostNode, TTextNode>(
         }
         listCoord?.setSuspended(node.id, true);
         if (node.child !== null) markSubtreeStale(node.child);
-        attachWakeable(node.attachedPromises, thrown, () => {
-          if (node.mounted) scheduleDirtyNode(node, "default");
-        });
+        wakeSuspense(node, thrown);
         showFallback(node, at);
         if (!inTrans) {
-          prewarmSuspenseTree(node.props.children, node.contextMap, node.treePath, (promise) => {
-            attachWakeable(node.attachedPromises, promise, () => {
-              if (node.mounted) scheduleDirtyNode(node, "default");
-            });
-          });
+          prewarmSuspenseTree(node.props.children, node.contextMap, node.treePath, (p) =>
+            wakeSuspense(node, p),
+          );
         }
         return node.child;
       }
@@ -2885,6 +2864,13 @@ export function createReconciler<THostNode, TTextNode>(
       throw err;
     }
 
+    function resetPendingCommit(): void {
+      pendingEffects = createEffectBuckets();
+      strictHydrateEffects = null;
+      pendingRefs = null;
+      pendingDetaches = null;
+    }
+
     return {
       render(element: unknown): void {
         const renderPass = (next: unknown, fromTransition: boolean): void => {
@@ -2951,10 +2937,7 @@ export function createReconciler<THostNode, TTextNode>(
           );
           trimHydrationSiblings(container);
         } catch (err) {
-          strictHydrateEffects = null;
-          pendingEffects = createEffectBuckets();
-          pendingRefs = null;
-          pendingDetaches = null;
+          resetPendingCommit();
           hydrationPending = isThenable(err);
           reportUncaughtError(err, () => {
             if (hydrationPending) this.hydrate(element, onRecoverableError, deferTarget);
@@ -2986,10 +2969,7 @@ export function createReconciler<THostNode, TTextNode>(
           pendingHydrations = null;
           hostHooks.setPendingHydrationHandler?.(undefined);
         }
-        pendingEffects = createEffectBuckets();
-        strictHydrateEffects = null;
-        pendingRefs = null;
-        pendingDetaches = null;
+        resetPendingCommit();
       },
 
       flushSync(): void {

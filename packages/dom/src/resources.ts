@@ -186,55 +186,52 @@ export function preloadModule(href: string, options?: PreloadModuleOptions, doc?
   );
 }
 
-export function preinit(href: string, options: PreinitOptions, doc?: Document): void {
-  if (options.as === "style") {
-    upsertHeadLink(
-      "stylesheet",
-      href,
-      {
-        crossorigin: options.crossOrigin,
-        integrity: options.integrity,
-        nonce: options.nonce,
-        fetchpriority: options.fetchPriority,
-      },
-      options.precedence ?? "default",
-      doc,
-    );
-    return;
-  }
-
-  const targetDoc = doc ?? getDocument();
-  if (targetDoc === null || targetDoc.head === null) return;
+function upsertHeadScript(
+  kind: "script" | "module",
+  href: string,
+  attrs: Readonly<Record<string, string | undefined>>,
+  doc: Document | null = getDocument(),
+): void {
+  if (doc === null || doc.head === null) return;
   const safeHref = sanitizeResourceUrl(href);
-  const cacheKey = `script|${safeHref}|${options.crossOrigin ?? ""}`;
-  const cache = getCache(targetDoc);
+  const cacheKey = `${kind}|${safeHref}|${attrs["crossorigin"] ?? ""}`;
+  const cache = getCache(doc);
   if (cache.has(cacheKey)) return;
   cache.add(cacheKey);
 
-  const script = targetDoc.createElement("script");
+  const script = doc.createElement("script");
   script.setAttribute("src", safeHref);
-  script.setAttribute("async", "");
-  setOptionalAttr(script, "crossorigin", options.crossOrigin);
-  setOptionalAttr(script, "integrity", options.integrity);
-  setOptionalAttr(script, "nonce", options.nonce);
-  setOptionalAttr(script, "fetchpriority", options.fetchPriority);
-  targetDoc.head.appendChild(script);
+  if (kind === "script") script.setAttribute("async", "");
+  else script.setAttribute("type", "module");
+  for (const key in attrs) {
+    if (Object.hasOwn(attrs, key)) setOptionalAttr(script, key, attrs[key]);
+  }
+  doc.head.appendChild(script);
+}
+
+export function preinit(href: string, options: PreinitOptions, doc?: Document): void {
+  const attrs = {
+    crossorigin: options.crossOrigin,
+    integrity: options.integrity,
+    nonce: options.nonce,
+    fetchpriority: options.fetchPriority,
+  };
+  if (options.as === "style") {
+    upsertHeadLink("stylesheet", href, attrs, options.precedence ?? "default", doc);
+    return;
+  }
+  upsertHeadScript("script", href, attrs, doc);
 }
 
 export function preinitModule(href: string, options?: PreinitModuleOptions, doc?: Document): void {
-  const targetDoc = doc ?? getDocument();
-  if (targetDoc === null || targetDoc.head === null) return;
-  const safeHref = sanitizeResourceUrl(href);
-  const cacheKey = `module|${safeHref}|${options?.crossOrigin ?? ""}`;
-  const cache = getCache(targetDoc);
-  if (cache.has(cacheKey)) return;
-  cache.add(cacheKey);
-
-  const script = targetDoc.createElement("script");
-  script.setAttribute("type", "module");
-  script.setAttribute("src", safeHref);
-  setOptionalAttr(script, "crossorigin", options?.crossOrigin);
-  setOptionalAttr(script, "integrity", options?.integrity);
-  setOptionalAttr(script, "nonce", options?.nonce);
-  targetDoc.head.appendChild(script);
+  upsertHeadScript(
+    "module",
+    href,
+    {
+      crossorigin: options?.crossOrigin,
+      integrity: options?.integrity,
+      nonce: options?.nonce,
+    },
+    doc,
+  );
 }

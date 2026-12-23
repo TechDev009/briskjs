@@ -52,12 +52,16 @@ export function Activity(props: ActivityProps): VNode {
     { value: hidden },
     props.children ?? null,
   );
-  return createWrapperVNode(
-    hidden
-      ? { hidden: true, style: HIDDEN_STYLE, children: child }
-      : { hidden: false, children: child },
-    hidden ? 2 : 1,
-  );
+  return Suspense({
+    fallback: null,
+    children: createWrapperVNode(
+      hidden
+        ? { hidden: true, style: HIDDEN_STYLE, children: child }
+        : { hidden: false, children: child },
+      hidden ? 2 : 1,
+    ),
+    _a: true,
+  });
 }
 
 export type ViewTransitionClass = string | "auto" | "none" | Readonly<Record<string, string>>;
@@ -166,16 +170,10 @@ export function SuspenseList(props: SuspenseListProps): VNode {
       if (revealOrder === "together") return pending.size === 0;
       const idx = order.indexOf(id);
       if (idx === -1) return true;
-      if (revealOrder === "forwards") {
-        for (let i = 0; i < idx; i += 1) {
-          const prevId = order[i];
-          if (prevId !== undefined && pending.has(prevId)) return false;
-        }
-        return true;
-      }
-      for (let i = idx + 1; i < order.length; i += 1) {
-        const nextId = order[i];
-        if (nextId !== undefined && pending.has(nextId)) return false;
+      const [start, end] = revealOrder === "forwards" ? [0, idx] : [idx + 1, order.length];
+      for (let i = start; i < end; i += 1) {
+        const otherId = order[i];
+        if (otherId !== undefined && pending.has(otherId)) return false;
       }
       return true;
     },

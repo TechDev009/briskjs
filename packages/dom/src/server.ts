@@ -778,52 +778,35 @@ function renderSuspenseList(
       `${entry.treePath}.sf`,
     );
 
-    if (entry.suspended) {
-      const id = pass.collector.nextId++;
-      const throttle = readThrottle(sv.props["unstable_throttle"]);
-      const ownPromise = entry.thrown as PromiseLike<unknown>;
-      const gate =
-        revealOrder === "together"
-          ? Promise.all(allSuspended)
-          : revealOrder !== "independent" && priorSuspended.length > 0
-            ? Promise.all([...priorSuspended, ownPromise])
-            : ownPromise;
-      priorSuspended.push(ownPromise);
-      pass.collector.pending.push({
-        id,
-        promise: ownPromise,
-        children: sv.props["children"],
-        contextMap: entry.contextMap,
-        treePath: `${entry.treePath}.s`,
-        attempts: 0,
-        ...(throttle !== undefined ? { throttle } : {}),
-        ...(gate !== ownPromise ? { flushGate: gate } : {}),
-      });
-      replacements[i] = `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
-    } else if (entry.hasError) {
+    if (entry.hasError) {
       replacements[i] = `<!--$!--><template></template>${fallback}<!--/$-->`;
-    } else {
-      const id = pass.collector.nextId++;
-      const gate =
-        revealOrder === "together"
-          ? allSuspended.length > 0
-            ? Promise.all(allSuspended)
-            : Promise.resolve()
-          : priorSuspended.length > 0
-            ? Promise.all([...priorSuspended])
-            : Promise.resolve();
-      pass.collector.pending.push({
-        id,
-        promise: Promise.resolve(),
-        children: sv.props["children"],
-        contextMap: entry.contextMap,
-        treePath: `${entry.treePath}.s`,
-        attempts: 0,
-        resolvedHtml: entry.html,
-        flushGate: gate,
-      });
-      replacements[i] = `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
+      continue;
     }
+
+    const id = pass.collector.nextId++;
+    const ownPromise = entry.suspended ? (entry.thrown as PromiseLike<unknown>) : Promise.resolve();
+    const throttle = entry.suspended ? readThrottle(sv.props["unstable_throttle"]) : undefined;
+    const gate =
+      revealOrder === "together"
+        ? allSuspended.length > 0
+          ? Promise.all(allSuspended)
+          : ownPromise
+        : revealOrder !== "independent" && priorSuspended.length > 0
+          ? Promise.all(entry.suspended ? [...priorSuspended, ownPromise] : [...priorSuspended])
+          : ownPromise;
+    if (entry.suspended) priorSuspended.push(ownPromise);
+    pass.collector.pending.push({
+      id,
+      promise: ownPromise,
+      children: sv.props["children"],
+      contextMap: entry.contextMap,
+      treePath: `${entry.treePath}.s`,
+      attempts: 0,
+      ...(throttle !== undefined ? { throttle } : {}),
+      ...(entry.suspended ? {} : { resolvedHtml: entry.html }),
+      ...(gate !== ownPromise || !entry.suspended ? { flushGate: gate } : {}),
+    });
+    replacements[i] = `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
   }
 
   return bodyHtml.replace(/\0SL:(\d+)\0/g, (_match, rawIdx: string) => {
@@ -965,6 +948,9 @@ function renderVNodeToString(
   }
 
   if ((flags & VNodeFlag.Suspense) !== 0) {
+    if (vnode.props["_a"] === true) {
+      return renderChild(vnode.props["children"], pass, contextMap, `${treePath}.s`, cursor);
+    }
     return renderSuspense(vnode, pass, contextMap, treePath, cursor);
   }
   if ((flags & VNodeFlag.ClassComponent) !== 0) {
