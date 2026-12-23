@@ -335,7 +335,10 @@ export function createDomHostConfig(
       if (actionMap !== null) {
         actionMap.delete(node);
         if (typeof nextValue === "function") {
-          node.removeAttribute(actionMap === formActionFns ? "action" : "formaction");
+          node.setAttribute(
+            actionMap === formActionFns ? "action" : "formaction",
+            "javascript:throw new Error('A React form was unexpectedly submitted. If you called form.submit() manually, consider using form.requestSubmit() instead. If you\\'re trying to use event.stopPropagation() in a submit event handler, consider also calling event.preventDefault().')",
+          );
           actionMap.set(node, nextValue as (formData: FormData) => unknown);
           return;
         }
