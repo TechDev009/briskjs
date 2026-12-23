@@ -14,10 +14,10 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
 | Prod Clone Check (`check:clones:prod`) | `32` files, `11,485` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **41/41** files, **358/358** tests passed (with the stock React baseline installed) |
-| Upstream React Conformance (`test:conformance`) | **657** pass, **141** fail across 28 upstream files (`0` load errors, `100%` pass on 9 files) |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `63,823 B` raw / `24,563 B` gzipped (budget: `24,576 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `72,731 B` raw / `27,828 B` gzipped (budget: `27,904 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `28,348 B` raw / `10,878 B` gzipped (budget: `12,288 B`) |
+| Upstream React Conformance (`test:conformance`) | **662** pass, **136** fail across 28 upstream files (`0` load errors, `100%` pass on 9 files) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `63,354 B` raw / `24,572 B` gzipped (budget: `24,576 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `72,251 B` raw / `27,827 B` gzipped (budget: `27,904 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `27,993 B` raw / `10,862 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -75,7 +75,7 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **657 pass / 141 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **662 pass / 136 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
 - **100% pass** on 9 files:
   - `ReactDOMFizzForm-test.js` (`15/0`)
   - `ReactDOMFizzSuspenseList-test.js` (`13/0`)
