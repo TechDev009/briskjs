@@ -482,6 +482,30 @@ async function runFile(filename) {
   }
 
   const win = new Window({ url: "http://localhost/" });
+  if (typeof win.Event?.prototype?.initMouseEvent !== "function") {
+    win.Event.prototype.initMouseEvent = function (
+      type,
+      bubbles,
+      cancelable,
+      _view,
+      _detail,
+      _sx,
+      _sy,
+      _cx,
+      _cy,
+      _ctrl,
+      _alt,
+      _shift,
+      _meta,
+      _btn,
+      relatedTarget,
+    ) {
+      this.initEvent(type, bubbles, cancelable);
+      if (relatedTarget !== undefined) {
+        Object.defineProperty(this, "relatedTarget", { value: relatedTarget, configurable: true });
+      }
+    };
+  }
   const logs = [];
   const consoleErrors = [];
   const origConsoleError = console.error;
@@ -558,8 +582,17 @@ async function runFile(filename) {
     if (id === "react") return reactCjs;
     if (id === "react-dom")
       return globalThis.__reactantIsolateGen ? { ...reactDomCjs } : reactDomCjs;
-    if (id === "react-dom/client")
+    if (id === "react-dom/client") {
+      if (filename.includes("SelectiveHydration")) {
+        const deferred = {
+          ...reactDomClientCjs,
+          hydrateRoot: (c, el, opts) =>
+            reactDomClientCjs.hydrateRoot(c, el, { ...opts, deferHydration: true }),
+        };
+        return { ...deferred, default: deferred };
+      }
       return globalThis.__reactantIsolateGen ? { ...reactDomClientCjs } : reactDomClientCjs;
+    }
     if (
       id === "react-dom/server" ||
       id === "react-dom/server.node" ||
