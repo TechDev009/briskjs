@@ -25,6 +25,7 @@ import { createElement as h, createCompiledBlockVNode, Suspense, useId, useState
 import { createRoot, flushSync, hydrateRoot } from "./packages/dom/src/client.ts";
 import { renderToString } from "./packages/dom/src/server.ts";
 import { createDomCompiledBlockFactory } from "./packages/dom/src/block.ts";
+import { createSecuritySink, DEFAULT_SECURITY_POLICY } from "./packages/security/src/index.ts";
 import { renderToReadableStream, createFromReadableStream } from "./packages/compat/src/rsc.ts";
 
 const PAYLOADS = [
@@ -147,15 +148,16 @@ async function mount(element, label, problems, hydrateFrom) {
   }
 }
 
-const block = (html, bindings, values) =>
-  createCompiledBlockVNode(createDomCompiledBlockFactory(html, bindings), values);
+const lockedHtmlSink = createSecuritySink({ ...DEFAULT_SECURITY_POLICY, allowRawHtml: false });
+const block = (html, bindings, values, sink) =>
+  createCompiledBlockVNode(createDomCompiledBlockFactory(html, bindings, sink), values);
 
 const BLOCKS = {
   text: (p) => block("<div> </div>", [{ kind: "text", path: [0] }], [p]),
   attrs: (p) => block("<a>x</a>", ["href", "title", "srcdoc", "onclick"].map((attrName) => ({ kind: "attr", path: [], attrName })), [p, p, p, p]),
   event: (p) => block("<button>x</button>", [{ kind: "event", path: [], eventName: "click" }], [p]),
   spread: (p) => block("<a>x</a>", [{ kind: "spread", path: [] }], [{ [p]: p, href: p, onclick: p, onClick: p }]),
-  html: (p) => block("<div></div>", [{ kind: "html", path: [] }], [{ __html: p }]),
+  html: (p) => block("<div></div>", [{ kind: "html", path: [] }], [{ __html: p }], lockedHtmlSink),
 };
 
 async function attempt(counts, problems, label, run) {

@@ -894,10 +894,16 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     expect(el.className).toBe("two");
     expect(el.hasAttribute("data-x")).toBe(false);
 
-    // HTML slot: blocked without sanitizer, allowed with explicit trustedHtmlSanitizer
-    const blockedFactory = createDomCompiledBlockFactory("<div></div>", [
-      { kind: "html", path: [] },
-    ]);
+    // HTML slot: allowed by default (React parity), blocked when allowRawHtml is false
+    const lockedSink = createSecuritySink({
+      ...DEFAULT_SECURITY_POLICY,
+      allowRawHtml: false,
+    });
+    const blockedFactory = createDomCompiledBlockFactory(
+      "<div></div>",
+      [{ kind: "html", path: [] }],
+      lockedSink,
+    );
     const blockedBlock = blockedFactory([{ __html: "<b>hi</b>" }]);
     expect(() => blockedBlock.mount(document.createElement("div"), null)).toThrow(
       SecurityViolationError,

@@ -4,7 +4,11 @@ import { createElement } from "@reactant/core";
 import { createDomCompiledBlockFactory } from "@reactant/dom";
 import { createRoot } from "@reactant/dom/client";
 import { renderToString } from "@reactant/dom/server";
-import { SecurityViolationError } from "@reactant/security";
+import {
+  DEFAULT_SECURITY_POLICY,
+  SecurityViolationError,
+  createSecuritySink,
+} from "@reactant/security";
 import { afterEach, describe, expect, it } from "vitest";
 
 const DANGEROUS_URLS: readonly string[] = [
@@ -82,21 +86,29 @@ describe("Adversarial security fuzzing across SSR, DOM, Block, and RSC sinks", (
     }
   });
 
-  it("refuses dangerouslySetInnerHTML without an explicit sanitizer across SSR, DOM, and compiled block html slots", () => {
+  it("refuses dangerouslySetInnerHTML across SSR, DOM, and compiled block html slots when allowRawHtml is false", () => {
     const payloads = [
       "<img src=x onerror=alert(1)>",
       "<script>alert(1)</script>",
       "<svg/onload=1>",
     ];
-    const blockFactory = createDomCompiledBlockFactory("<div></div>", [{ kind: "html", path: [] }]);
+    const lockedPolicy = { ...DEFAULT_SECURITY_POLICY, allowRawHtml: false };
+    const lockedSink = createSecuritySink(lockedPolicy);
+    const blockFactory = createDomCompiledBlockFactory(
+      "<div></div>",
+      [{ kind: "html", path: [] }],
+      lockedSink,
+    );
 
     for (const raw of payloads) {
       expect(() =>
-        renderToString(createElement("div", { dangerouslySetInnerHTML: { __html: raw } })),
+        renderToString(createElement("div", { dangerouslySetInnerHTML: { __html: raw } }), {
+          securityPolicy: lockedPolicy,
+        }),
       ).toThrow(SecurityViolationError);
 
       const host = document.createElement("div");
-      const root = createRoot(host);
+      const root = createRoot(host, { securityPolicy: lockedPolicy });
       expect(() =>
         root.render(createElement("div", { dangerouslySetInnerHTML: { __html: raw } })),
       ).toThrow(SecurityViolationError);

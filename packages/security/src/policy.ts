@@ -21,6 +21,7 @@ export interface SecurityPolicy {
   readonly allowedUrlSchemes: ReadonlySet<string>;
   readonly allowUnsafeDataUrls: boolean;
   readonly strictThrowOnViolation: boolean;
+  readonly allowRawHtml?: boolean;
   readonly trustedHtmlSanitizer?: (rawHtml: string) => TrustedHtml;
 }
 
@@ -50,6 +51,7 @@ export const DEFAULT_SECURITY_POLICY: SecurityPolicy = {
   allowedUrlSchemes: new Set(["http", "https", "mailto", "tel"]),
   allowUnsafeDataUrls: false,
   strictThrowOnViolation: true,
+  allowRawHtml: true,
 };
 
 export function isUrlAttribute(attrName: string): boolean {
@@ -118,6 +120,9 @@ export function createSecuritySink(policy: SecurityPolicy = DEFAULT_SECURITY_POL
     sanitizeHtml(rawHtml: string): TrustedHtml {
       if (policy.trustedHtmlSanitizer) {
         return policy.trustedHtmlSanitizer(rawHtml);
+      }
+      if (policy.allowRawHtml !== false) {
+        return rawHtml as TrustedHtml;
       }
       throw new SecurityViolationError(
         "untrusted_html",

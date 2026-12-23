@@ -51,7 +51,12 @@ describe("createSecuritySink", () => {
     expect(() => strictSink.validatePropKey("__proto__")).toThrow(SecurityViolationError);
   });
 
-  it("rejects raw HTML when no sanitizer policy is configured", () => {
-    expect(() => strictSink.sanitizeHtml("<b>hi</b>")).toThrow(SecurityViolationError);
+  it("allows raw HTML by default to match React and rejects it when allowRawHtml is false", () => {
+    expect(strictSink.sanitizeHtml("<b>hi</b>")).toBe("<b>hi</b>");
+    const lockedSink = createSecuritySink({
+      ...DEFAULT_SECURITY_POLICY,
+      allowRawHtml: false,
+    });
+    expect(() => lockedSink.sanitizeHtml("<b>hi</b>")).toThrow(SecurityViolationError);
   });
 });

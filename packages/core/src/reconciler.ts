@@ -87,6 +87,7 @@ export interface ReconcilerRoot {
   sh(target: unknown, replay?: () => void): void;
   unmount(): void;
   flushSync(): void;
+  rt(): unknown;
 }
 
 interface MountedText<TTextNode> {
@@ -257,6 +258,7 @@ export interface ReconcilerHostHooks<THostNode> {
   readonly sp?: (
     handler: ((target: unknown, replay?: (() => void) | false) => boolean) | undefined,
   ) => void;
+  readonly cm?: () => void;
 }
 
 const MAX_RENDER_PASSES = 50;
@@ -474,6 +476,7 @@ export function createReconciler<THostNode, TTextNode>(
             "Can only set one of `children` or `props.dangerouslySetInnerHTML`.",
           );
         }
+        if (hydrating && nextProps["suppressHydrationWarning"] === true) continue;
         const htmlObj = nextValue as { readonly __html?: unknown };
         const rawHtml = typeof htmlObj.__html === "string" ? htmlObj.__html : "";
         if (tag === "style") {
@@ -781,6 +784,7 @@ export function createReconciler<THostNode, TTextNode>(
       }
       flushEffectList(buckets[1], bubbleErrorToBoundary);
       flushMismatch();
+      hostHooks.cm?.();
     }
 
     function scheduleDirtyNode(node: DirtyNode, lane: PriorityLane): void {
@@ -3216,6 +3220,7 @@ export function createReconciler<THostNode, TTextNode>(
           reportUncaughtError(err);
         }
       },
+      rt: () => rootNode,
     };
   }
 

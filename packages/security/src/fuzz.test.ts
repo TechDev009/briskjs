@@ -34,7 +34,11 @@ describe("SecuritySink XSS & prototype-pollution fuzz suite", () => {
     }
   });
 
-  it("rejects raw HTML injection vectors when no Trusted Types sanitizer is supplied", () => {
+  it("rejects raw HTML injection vectors when allowRawHtml is false and no sanitizer is supplied", () => {
+    const lockedSink = createSecuritySink({
+      ...DEFAULT_SECURITY_POLICY,
+      allowRawHtml: false,
+    });
     const htmlPayloads = [
       "<img src=x onerror=alert(1)>",
       "<svg onload=alert(1)>",
@@ -42,7 +46,7 @@ describe("SecuritySink XSS & prototype-pollution fuzz suite", () => {
       "<iframe srcdoc='<script>alert(1)</script>'></iframe>",
     ];
     for (const payload of htmlPayloads) {
-      expect(() => strictSink.sanitizeHtml(payload)).toThrow(SecurityViolationError);
+      expect(() => lockedSink.sanitizeHtml(payload)).toThrow(SecurityViolationError);
     }
   });
 
