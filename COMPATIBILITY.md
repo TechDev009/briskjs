@@ -12,12 +12,12 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Lint & Format (`biome check .`) | Pass (`0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
-| Prod Clone Check (`check:clones:prod`) | `32` files, `11,476` lines, `0` clones (`0%`) |
+| Prod Clone Check (`check:clones:prod`) | `32` files, `11,485` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **41/41** files, **358/358** tests passed (with the stock React baseline installed) |
-| Upstream React Conformance (`test:conformance`) | **654** pass, **144** fail across 28 upstream files (`0` load errors, `100%` pass on 9 files) |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `63,906 B` raw / `24,576 B` gzipped (budget: `24,576 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `72,810 B` raw / `27,822 B` gzipped (budget: `27,904 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `28,477 B` raw / `10,921 B` gzipped (budget: `12,288 B`) |
+| Upstream React Conformance (`test:conformance`) | **655** pass, **143** fail across 28 upstream files (`0` load errors, `100%` pass on 9 files) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `63,848 B` raw / `24,560 B` gzipped (budget: `24,576 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `72,752 B` raw / `27,815 B` gzipped (budget: `27,904 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `28,409 B` raw / `10,909 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -75,7 +75,7 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **654 pass / 144 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **655 pass / 143 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
 - **100% pass** on 9 files:
   - `ReactDOMFizzForm-test.js` (`15/0`)
   - `ReactDOMFizzSuspenseList-test.js` (`13/0`)
