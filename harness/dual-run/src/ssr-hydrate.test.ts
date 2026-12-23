@@ -145,7 +145,7 @@ describe("SSR then hydrate", () => {
       ),
     );
 
-    const stream = await renderToReadableStream(element);
+    const stream = await renderToReadableStream(element, { unstable_suspenseThrottle: 0 });
     let html = "";
     const decoder = new TextDecoder();
     for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {

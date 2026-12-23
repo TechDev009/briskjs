@@ -428,7 +428,10 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     expect(html).toContain('style="padding-top:8px;--accent:red"');
     expect(html).toContain("<br/>");
     expect(html).toContain('alt="a &quot;b&quot; &lt;c&gt;"');
-    expect(html).toContain("<!--$!--><template></template><span>...</span><!--/$-->");
+    expect(html).toContain(
+      '<!--$!--><template data-msg="The server used &quot;renderToString&quot; which does not support Suspense',
+    );
+    expect(html).toContain("</template><span>...</span><!--/$-->");
   });
 
   it("adopts existing SSR DOM nodes in place during hydrateRoot", () => {
@@ -530,15 +533,19 @@ describe("React 19 public-API conformance suite (@reactant/*)", () => {
     });
     expect(errors).toEqual([]);
     const panelA = host.querySelector("#panel-a") as HTMLElement;
-    expect(panelA).toBe(ssrPanelA);
-    expect(panelA.parentElement?.hasAttribute("hidden")).toBe(false);
+    try {
+      expect(panelA).toBe(ssrPanelA);
+      expect(panelA.style.display).not.toBe("none");
 
-    setTab("b");
-    flushSync();
-    expect(panelA.parentElement?.hasAttribute("hidden")).toBe(true);
-    const panelB = host.querySelector("#panel-b") as HTMLElement;
-    expect(panelB.parentElement?.hasAttribute("hidden")).toBe(false);
-    root.unmount();
+      setTab("b");
+      flushSync();
+      expect(panelA.style.display).toBe("none");
+      const panelB = host.querySelector("#panel-b") as HTMLElement;
+      expect(panelB.parentElement?.hasAttribute("hidden")).toBe(false);
+      expect(panelB.style.display).not.toBe("none");
+    } finally {
+      root.unmount();
+    }
   });
 
   it("skips Next.js SSR <head>, <script>, and empty <div hidden> during Document hydration", () => {
