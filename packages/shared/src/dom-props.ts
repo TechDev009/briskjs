@@ -3,37 +3,11 @@
  * client patching, hydration, and SSR serialization (zero duplicated tables).
  */
 
-export const BOOLEAN_ATTRIBUTES: ReadonlySet<string> = new Set([
-  "allowfullscreen",
-  "async",
-  "autofocus",
-  "autoplay",
-  "checked",
-  "controls",
-  "default",
-  "defer",
-  "disabled",
-  "disablepictureinpicture",
-  "disableremoteplayback",
-  "formnovalidate",
-  "hidden",
-  "inert",
-  "ismap",
-  "itemscope",
-  "loop",
-  "multiple",
-  "muted",
-  "nomodule",
-  "novalidate",
-  "open",
-  "playsinline",
-  "readonly",
-  "required",
-  "reversed",
-  "scoped",
-  "seamless",
-  "selected",
-]);
+export const BOOLEAN_ATTRIBUTES: ReadonlySet<string> = new Set(
+  "allowfullscreen async autofocus autoplay checked controls default defer disabled disablepictureinpicture disableremoteplayback formnovalidate hidden inert ismap itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed scoped seamless selected".split(
+    " ",
+  ),
+);
 
 /** Boolean attributes are present when truthy and absent otherwise, whatever their casing. */
 export function isBooleanAttr(attrName: string): boolean {
@@ -60,53 +34,21 @@ export function acceptsBoolean(attrName: string, tag: string): boolean {
   );
 }
 
-export const DOM_PROPERTY_ATTRIBUTES: ReadonlySet<string> = new Set([
-  "value",
-  "checked",
-  "selected",
-  "selectedIndex",
-  "muted",
-  "indeterminate",
-]);
+export const DOM_PROPERTY_ATTRIBUTES: ReadonlySet<string> = new Set(
+  "value checked selected selectedIndex muted indeterminate".split(" "),
+);
 
-const REACT_TO_HTML_ATTR: Readonly<Record<string, string>> = {
-  acceptCharset: "accept-charset",
-  className: "class",
-  httpEquiv: "http-equiv",
-  htmlFor: "for",
-  tabIndex: "tabindex",
-  readOnly: "readonly",
-  maxLength: "maxlength",
-  minLength: "minlength",
-  colSpan: "colspan",
-  rowSpan: "rowspan",
-  contentEditable: "contenteditable",
-  crossOrigin: "crossorigin",
-  autoComplete: "autocomplete",
-  autoFocus: "autofocus",
-  autoPlay: "autoplay",
-  noValidate: "novalidate",
-  formNoValidate: "formnovalidate",
-  spellCheck: "spellcheck",
-  strokeWidth: "stroke-width",
-  strokeLinecap: "stroke-linecap",
-  strokeLinejoin: "stroke-linejoin",
-  strokeDasharray: "stroke-dasharray",
-  strokeDashoffset: "stroke-dashoffset",
-  strokeMiterlimit: "stroke-miterlimit",
-  strokeOpacity: "stroke-opacity",
-  fillRule: "fill-rule",
-  fillOpacity: "fill-opacity",
-  clipRule: "clip-rule",
-  clipPath: "clip-path",
-  stopColor: "stop-color",
-  stopOpacity: "stop-opacity",
-  textAnchor: "text-anchor",
-  dominantBaseline: "dominant-baseline",
-  fontFamily: "font-family",
-  fontSize: "font-size",
-  fontWeight: "font-weight",
-};
+const LOWER_HTML_ATTRS: ReadonlySet<string> = new Set(
+  "tabIndex readOnly maxLength minLength colSpan rowSpan contentEditable crossOrigin autoComplete autoFocus autoPlay noValidate formNoValidate spellCheck".split(
+    " ",
+  ),
+);
+
+const KEBAB_HTML_ATTRS: ReadonlySet<string> = new Set(
+  "acceptCharset httpEquiv strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit strokeOpacity fillRule fillOpacity clipRule clipPath stopColor stopOpacity textAnchor dominantBaseline fontFamily fontSize fontWeight".split(
+    " ",
+  ),
+);
 
 export function isEventPropName(propName: string): boolean {
   if (propName.length < 3 || !propName.startsWith("on")) return false;
@@ -150,8 +92,10 @@ export function extractEventSpec(propName: string): {
 }
 
 export function normalizeHtmlAttrName(propName: string): string {
-  const mapped = REACT_TO_HTML_ATTR[propName];
-  if (mapped !== undefined) return mapped;
+  if (propName === "className") return "class";
+  if (propName === "htmlFor") return "for";
+  if (LOWER_HTML_ATTRS.has(propName)) return propName.toLowerCase();
+  if (KEBAB_HTML_ATTRS.has(propName)) return cssPropertyName(propName);
   return propName;
 }
 
@@ -164,10 +108,6 @@ export function isStringBooleanAttr(attrName: string): boolean {
   return (
     attrName.startsWith("aria-") ||
     attrName.startsWith("data-") ||
-    attrName === "draggable" ||
-    attrName === "spellcheck" ||
-    attrName === "contenteditable" ||
-    attrName === "focusable" ||
-    attrName === "value"
+    /^(draggable|spellcheck|contenteditable|focusable|value)$/.test(attrName)
   );
 }
