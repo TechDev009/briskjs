@@ -50,9 +50,9 @@ export function serializeDomTree(root: Element): DevToolsFiberSnapshot {
 
   function visitNode(node: Node, isRoot: boolean): DevToolsFiberSnapshot | null {
     if (node.nodeType === 3) {
-      const text = node.nodeValue ?? "";
-      if (text.length === 0) return null;
-      return { id: nodeId++, tag: "HostText", type: "#text", key: null, children: [] };
+      return node.nodeValue
+        ? { id: nodeId++, tag: "HostText", type: "#text", key: null, children: [] }
+        : null;
     }
     if (node.nodeType !== 1) return null;
     const el = node as Element;
@@ -94,13 +94,15 @@ export function registerDevToolsRoot(container: Element | Document): DevToolsRoo
   const id = nextRootId++;
   let commitCount = 0;
   let lastCommitDurationMs = 0;
-  const includeFiberTree = hook.supportsFiber === true;
   const rootEl =
     container.nodeType === 9 ? (container as Document).documentElement : (container as Element);
-  const entry = (): DevToolsRootEntry =>
-    includeFiberTree && rootEl !== null
-      ? { id, container, commitCount, lastCommitDurationMs, fiberTree: serializeDomTree(rootEl) }
-      : { id, container, commitCount, lastCommitDurationMs };
+  const entry = (): DevToolsRootEntry => ({
+    id,
+    container,
+    commitCount,
+    lastCommitDurationMs,
+    ...(hook.supportsFiber && rootEl ? { fiberTree: serializeDomTree(rootEl) } : {}),
+  });
 
   hook.onEngineRootMounted?.(entry());
   return {

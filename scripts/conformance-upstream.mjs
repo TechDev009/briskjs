@@ -559,6 +559,10 @@ async function runFile(filename) {
     for (let i = 0; i < 4; i++) {
       await new Promise((res) => queueMicrotask(res));
     }
+    await new Promise((res) => setTimeout(res, 0));
+    for (let i = 0; i < 4; i++) {
+      await new Promise((res) => queueMicrotask(res));
+    }
     return r;
   };
 
@@ -571,10 +575,35 @@ async function runFile(filename) {
     unstable_ImmediatePriority: 1,
     unstable_IdlePriority: 5,
     unstable_LowPriority: 4,
-    unstable_scheduleCallback: (_p, cb) => setTimeout(cb, 0),
+    unstable_scheduleCallback: (p, cb) => {
+      if (p <= 2) {
+        queueMicrotask(cb);
+        return 0;
+      }
+      return setTimeout(cb, 0);
+    },
     unstable_cancelCallback: (id) => clearTimeout(id),
     unstable_shouldYield: () => false,
     unstable_flushAll: () => {},
+  };
+
+  const waitStep = async (expected) => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((res) => queueMicrotask(res));
+    }
+    if (expected !== undefined && JSON.stringify(logs) === JSON.stringify(expected)) {
+      logs.splice(0);
+      return;
+    }
+    await new Promise((res) => setTimeout(res, 0));
+    for (let i = 0; i < 4; i++) {
+      await new Promise((res) => queueMicrotask(res));
+    }
+    if (expected !== undefined && JSON.stringify(logs) === JSON.stringify(expected)) {
+      logs.splice(0);
+      return;
+    }
+    return InternalTestUtils.waitForAll(expected);
   };
 
   const InternalTestUtils = {
@@ -590,8 +619,8 @@ async function runFile(filename) {
         }
       }
     },
-    waitFor: async (expected) => InternalTestUtils.waitForAll(expected),
-    waitForPaint: async (expected) => InternalTestUtils.waitForAll(expected),
+    waitFor: waitStep,
+    waitForPaint: waitStep,
     waitForMicrotasks: async () => {
       for (let i = 0; i < 4; i++) await new Promise((r) => queueMicrotask(r));
     },

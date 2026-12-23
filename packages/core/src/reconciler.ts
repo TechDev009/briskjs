@@ -584,9 +584,16 @@ export function createReconciler<THostNode, TTextNode>(
     let hydrationCursors: Map<THostNode, THostNode | TTextNode | null> | null = null;
     let pendingHydrations: MountedSuspense<THostNode, TTextNode>[] | null = null;
     const activeBoundaryStarts = new Set<THostNode | TTextNode>();
+    let ihNode: MountedSuspense<THostNode, TTextNode> | null = null;
     let deferBoundaries = false;
     let selectiveMode = false;
     let drainScheduled = false;
+    const handleIh = (): boolean => {
+      const target = ihNode;
+      ihNode = null;
+      resetPendingCommit();
+      return target !== null && !hydrateBoundaryNow(target) && target.hs !== 1;
+    };
     let pendingInsertIdx = -1;
     let explicitPri = 2;
     let pendingReplay: { readonly t: unknown; readonly r: () => void } | null = null;
@@ -862,6 +869,15 @@ export function createReconciler<THostNode, TTextNode>(
             }
             if (activeSuspense !== null) waitingOn.get(activeSuspense)?.delete(node);
           } catch (err) {
+            if (ihNode !== null && err === ihNode) {
+              if (handleIh()) {
+                if (node.k !== K_SUSPENSE) node.d = true;
+                dirtyComponents.add(node);
+                passes -= 1;
+                suspended = true;
+              }
+              continue;
+            }
             if (isThenable(err)) {
               suspended = true;
               suspendUpdate(node, err);
@@ -1330,7 +1346,8 @@ export function createReconciler<THostNode, TTextNode>(
     function scheduleDrain(): void {
       if (drainScheduled) return;
       drainScheduled = true;
-      scheduler.schedule("default", drainPendingHydrations);
+      if (selectiveMode) setTimeout(drainPendingHydrations, 0);
+      else scheduler.schedule("default", drainPendingHydrations);
     }
 
     function hasHiddenAncestor(node: MountedSuspense<THostNode, TTextNode>): boolean {
@@ -2889,6 +2906,10 @@ export function createReconciler<THostNode, TTextNode>(
       nextCtx: ReadonlyMap<symbol, unknown>,
       anchor: THostNode | TTextNode | null,
     ): void {
+      if (selectiveMode) {
+        ihNode = node;
+        throw node;
+      }
       node.p = [nextProps ?? node.p?.[0], nextCtx];
       if (!hydrateBoundaryNow(node) || isRenderingTransition()) return;
       let susp = false;
@@ -3100,6 +3121,10 @@ export function createReconciler<THostNode, TTextNode>(
               ),
             );
           } catch (err) {
+            if (ihNode !== null && err === ihNode) {
+              if (handleIh()) renderPass(next, fromTransition);
+              return;
+            }
             if (isThenable(err) && (fromTransition || isInTransition())) {
               const finishSuspense = beginTransitionSuspense();
               attachWakeable(rootPromises, err, () => {

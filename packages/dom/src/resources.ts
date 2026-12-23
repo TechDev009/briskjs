@@ -59,27 +59,6 @@ export interface PreinitModuleOptions {
 let headLinkCache: WeakMap<Document, Set<string>> | undefined;
 let defaultResourceSink: ReturnType<typeof createSecuritySink> | undefined;
 
-function getDocument(): Document | null {
-  return typeof globalThis.document !== "undefined" ? globalThis.document : null;
-}
-
-function getCache(doc: Document): Set<string> {
-  if (headLinkCache === undefined) {
-    headLinkCache = new WeakMap<Document, Set<string>>();
-  }
-  let set = headLinkCache.get(doc);
-  if (set === undefined) {
-    set = new Set<string>();
-    headLinkCache.set(doc, set);
-  }
-  return set;
-}
-
-function sanitizeResourceUrl(href: string): string {
-  defaultResourceSink ??= createSecuritySink();
-  return defaultResourceSink.sanitizeUrl(href, "href");
-}
-
 /**
  * Inserts a stylesheet `<link>` into `head` ordered by its `data-precedence` value.
  * If another stylesheet with the same precedence exists, inserts immediately after the last one
@@ -108,30 +87,37 @@ function upsertHeadResource(
   href: string,
   options?: object,
   precedence?: string,
-  doc: Document | null = getDocument(),
+  doc: Document | null = typeof document !== "undefined" ? document : null,
 ): void {
   if (doc === null || doc.head === null) return;
-  const safeHref = sanitizeResourceUrl(href);
+  defaultResourceSink ??= createSecuritySink();
+  const safeHref = defaultResourceSink.sanitizeUrl(href, "href");
   const skipAs = tag === "script" || kind === "stylesheet";
   const opts = options as { readonly as?: unknown; readonly crossOrigin?: unknown } | undefined;
   const cacheKey = `${kind}|${skipAs ? "" : (opts?.as ?? "")}|${safeHref}|${opts?.crossOrigin ?? ""}|${precedence ?? ""}`;
-  const cache = getCache(doc);
+  headLinkCache ??= new WeakMap();
+  let cache = headLinkCache.get(doc);
+  if (cache === undefined) {
+    cache = new Set();
+    headLinkCache.set(doc, cache);
+  }
   if (cache.has(cacheKey)) return;
   cache.add(cacheKey);
 
   const el = doc.createElement(tag);
+  const set = (k: string, v: string): void => el.setAttribute(k, v);
   if (tag === "link") {
-    el.setAttribute("rel", kind);
-    el.setAttribute("href", safeHref);
+    set("rel", kind);
+    set("href", safeHref);
   } else {
-    el.setAttribute("src", safeHref);
-    if (kind === "script") el.setAttribute("async", "");
-    else el.setAttribute("type", "module");
+    set("src", safeHref);
+    if (kind === "script") set("async", "");
+    else set("type", "module");
   }
   if (options !== undefined) {
     for (const [key, val] of Object.entries(options)) {
       if (key === "precedence" || (skipAs && key === "as")) continue;
-      if (typeof val === "string") el.setAttribute(key.toLowerCase(), val);
+      if (typeof val === "string") set(key.toLowerCase(), val);
     }
   }
 
