@@ -14,9 +14,9 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
 | Prod Clone Check (`check:clones:prod`) | `33` files, `12,373` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **42/42** files, **365/365** tests passed (with the stock React baseline installed) |
-| Upstream React Conformance (`test:conformance`) | **756** pass, **42** fail across 28 upstream files (`0` load errors, `100%` pass on 15 files) |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `65,258 B` raw / `25,312 B` gzipped (budget: `25,344 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `73,979 B` raw / `28,537 B` gzipped (budget: `28,544 B`) |
+| Upstream React Conformance (`test:conformance`) | **759** pass, **39** fail across 28 upstream files (`0` load errors, `100%` pass on 15 files) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `65,269 B` raw / `25,342 B` gzipped (budget: `25,344 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `73,827 B` raw / `28,528 B` gzipped (budget: `28,544 B`) |
 | Bundle: Server SSR (`@reactant/dom/server`) | `28,041 B` raw / `10,879 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
@@ -25,7 +25,7 @@ Verified via `npm run bench` (1,000 rows, `happy-dom`, production minified, medi
 
 | Benchmark | React 19 | Preact | @reactant VDOM | @reactant Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `24.72 KB` | `24.72 KB` | **2.72x smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `24.75 KB` | `24.75 KB` | **2.72x smaller** |
 | Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46x (Block) / 1.64x (List)** |
 | Update every 10th row | `0.91 ms` | `1.98 ms` | `0.92 ms` | `0.20 ms` | **4.45x (Block) / 10.28x (List)** |
 | Swap 2 rows (1 <-> 998) | `7.31 ms` | `1.98 ms` | `0.87 ms` | `0.19 ms` | **39.30x (Block) / 101.27x (List)** |
@@ -75,7 +75,7 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **756 pass / 42 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **759 pass / 39 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
 - **100% pass** on 15 files:
   - `ReactDOMEventPropagation-test.js` (`92/0`)
   - `ReactDOMSelect-test.js` (`61/0`)
