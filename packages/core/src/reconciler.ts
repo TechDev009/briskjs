@@ -12,6 +12,7 @@ import {
   type SetStatePartial,
   mergeStatePartials,
   resolveDefaultProps,
+  shallowEqualRecords,
 } from "./class-component.ts";
 import { type Context, isContextConsumer, isContextProvider } from "./context.ts";
 import type {
@@ -36,6 +37,7 @@ import {
   createFormStatusChannel,
   isInTransition,
   isRenderingTransition,
+  isThenable,
   resumeHooks,
   rootTreePath,
   runTransition,
@@ -50,7 +52,6 @@ import {
   SUSPENSE_LIST_CONTEXT,
   type SuspenseProps,
   getHydrationWrapperMode,
-  isThenable,
   use,
 } from "./suspense.ts";
 import {
@@ -801,6 +802,9 @@ export function createReconciler<THostNode, TTextNode>(
       }
     }
 
+    const TOO_MANY_RENDERS =
+      "Too many re-renders. React limits the number of renders to prevent an infinite loop.";
+
     function flushDirtyComponents(): void {
       let passes = 0;
       while (dirtyComponents.size > 0) {
@@ -811,9 +815,7 @@ export function createReconciler<THostNode, TTextNode>(
             if (node.kind !== K_SUSPENSE) node.dirty = false;
           }
           dirtyComponents.clear();
-          throw new EngineInvariantError(
-            "Too many re-renders. React limits the number of renders to prevent an infinite loop.",
-          );
+          throw new EngineInvariantError(TOO_MANY_RENDERS);
         }
         const batch = Array.from(dirtyComponents);
         dirtyComponents.clear();
@@ -981,11 +983,17 @@ export function createReconciler<THostNode, TTextNode>(
 
     function renderComponentOutput(comp: MountedComponent<THostNode, TTextNode>): unknown {
       let ownEffects: EffectRecord[] | undefined;
+      let rendering = true;
+      let renderUpdated = false;
       lastOwnEffects = undefined;
       const activeCtx: ActiveComponentContext = {
         owner: {
           id: comp.id,
           scheduleUpdate(lane: PriorityLane): void {
+            if (rendering) {
+              renderUpdated = true;
+              return;
+            }
             scheduleDirtyNode(comp, lane);
           },
         },
@@ -1008,16 +1016,27 @@ export function createReconciler<THostNode, TTextNode>(
           else ownEffects.push(record);
         },
       };
-      const rendered = runWithHookContext(activeCtx, () => {
-        if (strictModeDoubleInvoke) {
-          invokeFunctionType(comp.type, comp.props, comp.ref);
-          activeCtx.hookIndex = 0;
-          activeCtx.idCounter = 0;
-        }
+      const invoke = (): unknown => {
+        activeCtx.hookIndex = 0;
+        activeCtx.idCounter = 0;
         return invokeFunctionType(comp.type, comp.props, comp.ref);
-      });
-      lastOwnEffects = ownEffects;
-      return rendered;
+      };
+      try {
+        const rendered = runWithHookContext(activeCtx, () => {
+          for (let passes = 0; ; passes += 1) {
+            if (passes >= MAX_RENDER_PASSES) throw new EngineInvariantError(TOO_MANY_RENDERS);
+            renderUpdated = false;
+            ownEffects = undefined;
+            if (strictModeDoubleInvoke) invoke();
+            const out = invoke();
+            if (!renderUpdated) return out;
+          }
+        });
+        lastOwnEffects = ownEffects;
+        return rendered;
+      } finally {
+        rendering = false;
+      }
     }
 
     function renderErrorBoundary(
@@ -2479,7 +2498,7 @@ export function createReconciler<THostNode, TTextNode>(
                 prev.readsFormStatus === true &&
                 prevMap === contextMap &&
                 !prev.dirty &&
-                shallowEqualProps(prev.props, vnode.props)))
+                shallowEqualRecords(prev.props, vnode.props)))
           ) {
             // Context can still reach consumers below a skipped component.
             if (prevMap !== contextMap) propagateContext(prev, contextMap, anchor);
@@ -3076,20 +3095,6 @@ function isNil<T>(v: T | null | undefined): v is null | undefined {
 
 function isTextVal(v: unknown): v is string | number | bigint {
   return typeof v === "string" || typeof v === "number" || typeof v === "bigint";
-}
-
-function shallowEqualProps(
-  a: Readonly<Record<string, unknown>>,
-  b: Readonly<Record<string, unknown>>,
-): boolean {
-  if (a === b) return true;
-  const aKeys = Object.keys(a);
-  if (aKeys.length !== Object.keys(b).length) return false;
-  for (let i = 0; i < aKeys.length; i += 1) {
-    const k = aKeys[i] as string;
-    if (!Object.hasOwn(b, k) || !Object.is(a[k], b[k])) return false;
-  }
-  return true;
 }
 
 const isHidden = (map: ReadonlyMap<symbol, unknown>): boolean =>

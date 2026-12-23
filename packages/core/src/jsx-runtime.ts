@@ -51,6 +51,33 @@ export function ErrorBoundary(props: ErrorBoundaryProps): VNode {
   return createVNode(ERROR_BOUNDARY_SYMBOL, props, null, null, VNodeFlag.Fragment);
 }
 
+function extractSpecialProps(
+  props: Readonly<Record<string, unknown>>,
+): readonly [Record<string, unknown>, VNodeKey, RefTarget<unknown> | null] {
+  const clean: Record<string, unknown> = {};
+  let key: VNodeKey = null;
+  let ref: RefTarget<unknown> | null = null;
+  for (const propName in props) {
+    if (!Object.hasOwn(props, propName)) continue;
+    const val = props[propName];
+    if (propName === "key") {
+      if (typeof val === "string" || typeof val === "number") key = val;
+    } else if (propName === "ref") {
+      if (val !== null && val !== undefined) ref = val as RefTarget<unknown>;
+    } else if (propName === "__proto__") {
+      Object.defineProperty(clean, propName, {
+        value: val,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    } else {
+      clean[propName] = val;
+    }
+  }
+  return [clean, key, ref];
+}
+
 export function jsx(
   type: VNodeType,
   props: Readonly<Record<string, unknown>> | null,
@@ -59,33 +86,10 @@ export function jsx(
   if (props === null || props === undefined) {
     return createVNode(type, null, maybeKey !== undefined ? maybeKey : null, null);
   }
-  const hasKeyProp = Object.hasOwn(props, "key");
-  const hasRefProp = Object.hasOwn(props, "ref");
-  if (!hasKeyProp && !hasRefProp) {
+  if (!Object.hasOwn(props, "key") && !Object.hasOwn(props, "ref")) {
     return createVNode(type, props, maybeKey !== undefined ? maybeKey : null, null);
   }
-  const clean: Record<string, unknown> = {};
-  let propKey: VNodeKey = null;
-  let ref: RefTarget<unknown> | null = null;
-  for (const propName in props) {
-    if (!Object.hasOwn(props, propName)) continue;
-    if (propName === "key") {
-      const k = props[propName];
-      if (typeof k === "string" || typeof k === "number") propKey = k;
-    } else if (propName === "ref") {
-      const r = props[propName];
-      if (r !== null && r !== undefined) ref = r as RefTarget<unknown>;
-    } else if (propName === "__proto__") {
-      Object.defineProperty(clean, propName, {
-        value: props[propName],
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      });
-    } else {
-      clean[propName] = props[propName];
-    }
-  }
+  const [clean, propKey, ref] = extractSpecialProps(props);
   return createVNode(type, clean, maybeKey !== undefined ? maybeKey : propKey, ref);
 }
 
@@ -104,35 +108,8 @@ export function createElement(
   if (rawProps === null || rawProps === undefined) {
     return createVNode(type, hasChildren ? { children: childValue } : null, null, null);
   }
-
-  const clean: Record<string, unknown> = {};
-  let key: VNodeKey = null;
-  let ref: RefTarget<unknown> | null = null;
-
-  for (const propName in rawProps) {
-    if (!Object.hasOwn(rawProps, propName)) continue;
-    if (propName === "key") {
-      const k = rawProps[propName];
-      if (typeof k === "string" || typeof k === "number") key = k;
-    } else if (propName === "ref") {
-      const r = rawProps[propName];
-      if (r !== null && r !== undefined) ref = r as RefTarget<unknown>;
-    } else if (propName === "__proto__") {
-      Object.defineProperty(clean, propName, {
-        value: rawProps[propName],
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      });
-    } else {
-      clean[propName] = rawProps[propName];
-    }
-  }
-
-  if (hasChildren) {
-    clean["children"] = childValue;
-  }
-
+  const [clean, key, ref] = extractSpecialProps(rawProps);
+  if (hasChildren) clean["children"] = childValue;
   return createVNode(type, clean, key, ref);
 }
 

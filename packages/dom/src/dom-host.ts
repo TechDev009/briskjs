@@ -1,4 +1,4 @@
-import { type HostConfig, deferReset } from "@reactant/core";
+import { type HostConfig, deferReset, isThenable } from "@reactant/core";
 import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@reactant/security";
 import {
   DOM_PROPERTY_ATTRIBUTES,
@@ -115,6 +115,14 @@ const managedForms = new WeakSet<Element>();
 const formActionFns = new WeakMap<Element, (formData: FormData) => unknown>();
 const buttonActionFns = new WeakMap<Element, (formData: FormData) => unknown>();
 
+function getActionMap(node: Element, key: string) {
+  return key === "action" && node.tagName === "FORM"
+    ? formActionFns
+    : key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT")
+      ? buttonActionFns
+      : null;
+}
+
 export function isManagedForm(node: unknown): node is HTMLFormElement {
   return (
     typeof node === "object" &&
@@ -165,12 +173,8 @@ export function createDomHostConfig(
         deferReset(() => (form as HTMLFormElement).reset());
       }
     };
-    if (
-      res !== null &&
-      (typeof res === "object" || typeof res === "function") &&
-      typeof (res as PromiseLike<unknown>).then === "function"
-    ) {
-      (res as PromiseLike<unknown>).then(resetForm, () => {});
+    if (isThenable(res)) {
+      res.then(resetForm, () => {});
     } else {
       resetForm();
     }
@@ -323,12 +327,7 @@ export function createDomHostConfig(
       // `onclick` / `ONCLICK` as attributes would execute their string value.
       if (isInlineEventAttr(key)) return;
 
-      const actionMap =
-        key === "action" && node.tagName === "FORM"
-          ? formActionFns
-          : key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT")
-            ? buttonActionFns
-            : null;
+      const actionMap = getActionMap(node, key);
       if (actionMap !== null) {
         actionMap.delete(node);
         if (typeof nextValue === "function") {
@@ -408,9 +407,7 @@ export function createDomHostConfig(
     },
 
     setUrlProp(node: Element, key: SafePropKey, safeUrl: SafeUrl): void {
-      if (key === "action" && node.tagName === "FORM") formActionFns.delete(node);
-      else if (key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT"))
-        buttonActionFns.delete(node);
+      getActionMap(node, key)?.delete(node);
       if (key === "xlinkHref") {
         node.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", safeUrl);
         return;

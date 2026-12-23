@@ -959,7 +959,7 @@ function renderComponent(
     const activeType = curType;
     const curProps = curVnode.props;
     let fn: () => unknown;
-    if (isForwardRefType(activeType)) fn = () => activeType.render(curProps, null);
+    if (isForwardRefType(activeType)) fn = () => activeType.render(curProps, curVnode.ref);
     else if (typeof activeType === "function") fn = () => (activeType as ComponentFn)(curProps);
     else return "";
 

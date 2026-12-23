@@ -1,6 +1,12 @@
 import { REACT_SUSPENSE_SYMBOL, VNodeFlag } from "@reactant/shared";
 import { type Context, createContext } from "./context.ts";
-import { getActiveTransitionTypes, useContext, useLayoutEffect, useRef } from "./hooks.ts";
+import {
+  getActiveTransitionTypes,
+  isThenable,
+  useContext,
+  useLayoutEffect,
+  useRef,
+} from "./hooks.ts";
 import { createElement } from "./jsx-runtime.ts";
 import {
   type AnyComponentFn,
@@ -192,13 +198,7 @@ type ThenableState<T> =
 
 const thenableCache = new WeakMap<PromiseLike<unknown>, ThenableState<unknown>>();
 
-export function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (
-    (typeof value === "object" || typeof value === "function") &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
-  );
-}
+export { isThenable };
 
 /**
  * React 19 `use()` primitive: unwraps a Promise (suspending via thrown thenable)

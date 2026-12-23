@@ -21,6 +21,8 @@ type StateHook = {
   dispatch: (action: unknown) => void;
   /** The latest render's reducer: it may close over newer props than the first one. */
   reduce: (prev: unknown, action: unknown) => unknown;
+  /** Actions dispatched during render are reduced with the next render's reducer. */
+  queue?: unknown[];
 };
 
 type RefHook = {
@@ -122,6 +124,7 @@ function createStateSlot<TState, TAction>(
   idx: number,
   initial: TState,
   reduce: (prev: TState, action: TAction) => TState,
+  deferInRender = false,
 ): readonly [TState, Dispatch<TAction>] {
   const owner = ctx.owner;
   const slot: StateHook = {
@@ -129,13 +132,18 @@ function createStateSlot<TState, TAction>(
     value: initial,
     reduce: reduce as (prev: unknown, action: unknown) => unknown,
     dispatch(action: unknown): void {
-      const next = slot.reduce(slot.value, action);
-      if (Object.is(slot.value, next)) return;
-      slot.value = next;
+      if (slot.queue !== undefined && activeContext?.owner === owner) {
+        slot.queue.push(action);
+      } else {
+        const next = slot.reduce(slot.value, action);
+        if (Object.is(slot.value, next)) return;
+        slot.value = next;
+      }
       if (inTransition) markTransitionUpdate();
       owner.scheduleUpdate(inTransition ? "transition" : "default");
     },
   };
+  if (deferInRender) slot.queue = [];
   ctx.hooks[idx] = slot;
   return [slot.value as TState, slot.dispatch as Dispatch<TAction>];
 }
@@ -175,11 +183,18 @@ export function useReducer<TState, TAction, TInit>(
   if (existing !== undefined) {
     const slot = assertHookTag(existing, "state");
     slot.reduce = reducer as (prev: unknown, action: unknown) => unknown;
+    const q = slot.queue;
+    if (q !== undefined && q.length > 0) {
+      let next = slot.value;
+      for (let i = 0; i < q.length; i += 1) next = slot.reduce(next, q[i]);
+      q.length = 0;
+      slot.value = next;
+    }
     return [slot.value as TState, slot.dispatch as Dispatch<TAction>];
   }
 
   const initial = init !== undefined ? init(initialArg as TInit) : (initialArg as TState);
-  return createStateSlot<TState, TAction>(ctx, idx, initial, reducer);
+  return createStateSlot<TState, TAction>(ctx, idx, initial, reducer, true);
 }
 
 export function useRef<T>(initialValue: T): RefObject<T> {
@@ -473,12 +488,10 @@ export function runTransition(scope: TransitionCallback): {
     transitionUpdated = prevUpdated || updated;
     if (threw) done();
   }
-  if (isHookThenable(result)) {
+  if (isThenable(result)) {
     const prevented =
-      submit !== null &&
-      submit.event !== null &&
-      typeof submit.event === "object" &&
-      (submit.event as { readonly defaultPrevented?: boolean }).defaultPrevented === true;
+      (submit?.event as { readonly defaultPrevented?: boolean } | null | undefined)
+        ?.defaultPrevented === true;
     if (prevented && submit !== null) {
       published = true;
       submit.channel.publish({
@@ -509,11 +522,11 @@ export function isInTransition(): boolean {
   return inTransition;
 }
 
-function isHookThenable(value: unknown): value is PromiseLike<unknown> {
+export function isThenable(value: unknown): value is PromiseLike<unknown> {
   return (
-    value !== null &&
     (typeof value === "object" || typeof value === "function") &&
-    typeof (value as PromiseLike<unknown>).then === "function"
+    value !== null &&
+    typeof (value as { then?: unknown }).then === "function"
   );
 }
 
@@ -537,7 +550,7 @@ export function useTransition(): readonly [boolean, (scope: TransitionCallback) 
         settle();
         throw err;
       }
-      if (isHookThenable(result)) result.then(settle, settle);
+      if (isThenable(result)) result.then(settle, settle);
       else settle();
     },
     [tracker],
@@ -637,7 +650,7 @@ function drainActions<TState, TPayload>(
       stop(error);
       return;
     }
-    if (isHookThenable(result)) {
+    if (isThenable(result)) {
       if (warnOutsideTransition) {
         console.error(
           "An async function with useActionState was called outside of a transition. " +
