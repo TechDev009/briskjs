@@ -191,18 +191,30 @@ function reportServerSuspenseAborts(
   onRecoverableError: (error: unknown, info?: unknown) => void,
 ): boolean {
   let reported = false;
-  for (const tpl of container.querySelectorAll("template[data-msg]")) {
-    const prev = tpl.previousSibling;
-    const msg = prev?.nodeType === 8 && prev.nodeValue === "$!" ? tpl.getAttribute("data-msg") : "";
-    if (msg) {
-      reported = true;
-      onRecoverableError(
-        new Error(
-          `Switched to client rendering because the server rendering aborted due to:\n\n${msg}`,
-        ),
-      );
+  let depth = 0;
+  let abortAt = -1;
+  const walk = (p: Node): void => {
+    for (let n = p.firstChild; n; n = n.nextSibling) {
+      const d = n.nodeType === 8 ? n.nodeValue : "";
+      if (d === "$!" || d === "$" || d === "$?") {
+        if (d === "$!" && abortAt < 0) {
+          abortAt = depth;
+          const m = (n.nextSibling as Element | null)?.getAttribute?.("data-msg");
+          if (m) {
+            reported = true;
+            onRecoverableError(
+              new Error(
+                `Switched to client rendering because the server rendering aborted due to:\n\n${m}`,
+              ),
+            );
+          }
+        }
+        depth += 1;
+      } else if (d === "/$" && depth > 0 && --depth === abortAt) abortAt = -1;
+      else if (n.nodeType === 1) walk(n);
     }
-  }
+  };
+  walk(container);
   return reported;
 }
 
