@@ -18,11 +18,11 @@ export interface EffectRecord {
 type StateHook = {
   readonly t: 0;
   value: unknown;
-  dispatch: (action: unknown) => void;
+  dp: (action: unknown) => void;
   /** The latest render's reducer: it may close over newer props than the first one. */
-  reduce: (prev: unknown, action: unknown) => unknown;
+  rd: (prev: unknown, action: unknown) => unknown;
   /** Actions dispatched during render are reduced with the next render's reducer. */
-  queue?: unknown[];
+  q?: unknown[];
 };
 
 type RefHook = {
@@ -33,7 +33,7 @@ type RefHook = {
 type MemoHook = {
   readonly t: 2;
   value: unknown;
-  deps: Deps;
+  dp: Deps;
 };
 
 type EffectHook = {
@@ -48,9 +48,9 @@ type IdHook = {
 
 type SyncStoreHook = {
   readonly t: 5;
-  snapshot: unknown;
-  getSnapshot: () => unknown;
-  subscribe: (onStoreChange: () => void) => () => void;
+  sn: unknown;
+  gs: () => unknown;
+  sb: (onStoreChange: () => void) => () => void;
   rc: EffectRecord;
 };
 
@@ -58,14 +58,14 @@ export type HookSlot = StateHook | RefHook | MemoHook | EffectHook | IdHook | Sy
 
 export interface ActiveComponentContext {
   readonly owner: HookOwner;
-  readonly treePath: string;
+  readonly tp: string;
   readonly hooks: HookSlot[];
-  hookIndex: number;
-  idCounter: number;
-  readonly isServer?: boolean;
-  readonly idPrefix?: string | undefined;
-  readContext<T>(ctx: Context<T>): T;
-  queueEffect(record: EffectRecord): void;
+  hi: number;
+  ic: number;
+  readonly sv?: boolean;
+  readonly ip?: string | undefined;
+  rc<T>(ctx: Context<T>): T;
+  qe(record: EffectRecord): void;
 }
 
 let activeContext: ActiveComponentContext | null = null;
@@ -73,8 +73,8 @@ let activeContext: ActiveComponentContext | null = null;
 export function runWithHookContext<T>(ctx: ActiveComponentContext, render: () => T): T {
   const prev = activeContext;
   activeContext = ctx;
-  ctx.hookIndex = 0;
-  ctx.idCounter = 0;
+  ctx.hi = 0;
+  ctx.ic = 0;
   try {
     return render();
   } finally {
@@ -93,7 +93,7 @@ function requireActiveContext(): ActiveComponentContext {
 
 function nextSlot(): readonly [ActiveComponentContext, number, HookSlot | undefined] {
   const ctx = requireActiveContext();
-  const idx = ctx.hookIndex++;
+  const idx = ctx.hi++;
   return [ctx, idx, ctx.hooks[idx]];
 }
 
@@ -130,12 +130,12 @@ function createStateSlot<TState, TAction>(
   const slot: StateHook = {
     t: 0,
     value: initial,
-    reduce: reduce as (prev: unknown, action: unknown) => unknown,
-    dispatch(action: unknown): void {
-      if (slot.queue !== undefined && activeContext?.owner === owner) {
-        slot.queue.push(action);
+    rd: reduce as (prev: unknown, action: unknown) => unknown,
+    dp(action: unknown): void {
+      if (slot.q !== undefined && activeContext?.owner === owner) {
+        slot.q.push(action);
       } else {
-        const next = slot.reduce(slot.value, action);
+        const next = slot.rd(slot.value, action);
         if (Object.is(slot.value, next)) return;
         slot.value = next;
       }
@@ -143,9 +143,9 @@ function createStateSlot<TState, TAction>(
       owner.scheduleUpdate(inTransition ? "transition" : "default");
     },
   };
-  if (deferInRender) slot.queue = [];
+  if (deferInRender) slot.q = [];
   ctx.hooks[idx] = slot;
-  return [slot.value as TState, slot.dispatch as Dispatch<TAction>];
+  return [slot.value as TState, slot.dp as Dispatch<TAction>];
 }
 
 export function useState<T>(
@@ -155,7 +155,7 @@ export function useState<T>(
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, 0);
-    return [slot.value as T, slot.dispatch as Dispatch<SetStateAction<T>>];
+    return [slot.value as T, slot.dp as Dispatch<SetStateAction<T>>];
   }
 
   const initial = typeof initialState === "function" ? (initialState as () => T)() : initialState;
@@ -182,15 +182,15 @@ export function useReducer<TState, TAction, TInit>(
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, 0);
-    slot.reduce = reducer as (prev: unknown, action: unknown) => unknown;
-    const q = slot.queue;
+    slot.rd = reducer as (prev: unknown, action: unknown) => unknown;
+    const q = slot.q;
     if (q !== undefined && q.length > 0) {
       let next = slot.value;
-      for (let i = 0; i < q.length; i += 1) next = slot.reduce(next, q[i]);
+      for (let i = 0; i < q.length; i += 1) next = slot.rd(next, q[i]);
       q.length = 0;
       slot.value = next;
     }
-    return [slot.value as TState, slot.dispatch as Dispatch<TAction>];
+    return [slot.value as TState, slot.dp as Dispatch<TAction>];
   }
 
   const initial = init !== undefined ? init(initialArg as TInit) : (initialArg as TState);
@@ -214,15 +214,15 @@ export function useMemo<T>(factory: () => T, deps: Deps): T {
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, 2);
-    if (!depsChanged(slot.deps, deps)) return slot.value as T;
+    if (!depsChanged(slot.dp, deps)) return slot.value as T;
     const nextValue = factory();
     slot.value = nextValue;
-    slot.deps = deps;
+    slot.dp = deps;
     return nextValue;
   }
 
   const value = factory();
-  ctx.hooks[idx] = { t: 2, value, deps };
+  ctx.hooks[idx] = { t: 2, value, dp: deps };
   return value;
 }
 
@@ -239,7 +239,7 @@ function registerEffect(timing: 0 | 1 | 2, create: EffectCallback, deps: Deps): 
       rec.cr = create;
       rec.dp = deps;
       rec.pn = true;
-      ctx.queueEffect(rec);
+      ctx.qe(rec);
     }
     return;
   }
@@ -252,7 +252,7 @@ function registerEffect(timing: 0 | 1 | 2, create: EffectCallback, deps: Deps): 
     pn: true,
   };
   ctx.hooks[idx] = { t: 3, rc: record };
-  ctx.queueEffect(record);
+  ctx.qe(record);
 }
 
 export function useInsertionEffect(create: EffectCallback, deps?: readonly unknown[]): void {
@@ -268,7 +268,7 @@ export function useEffect(create: EffectCallback, deps?: readonly unknown[]): vo
 }
 
 export function useContext<T>(context: Context<T>): T {
-  return requireActiveContext().readContext(context);
+  return requireActiveContext().rc(context);
 }
 
 let clientIdCount = 0;
@@ -290,9 +290,9 @@ export function useId(): string {
   // Server and hydration derive ids from position. A client-only mount cannot: a new node can
   // take the position of one that moved and still holds its id, so it counts instead.
   const value =
-    ctx.isServer === true
-      ? `:r${ctx.treePath}-${ctx.idCounter++}:`
-      : `:c${ctx.idPrefix ?? ""}${(clientIdCount++).toString(36)}:`;
+    ctx.sv === true
+      ? `:r${ctx.tp}-${ctx.ic++}:`
+      : `:c${ctx.ip ?? ""}${(clientIdCount++).toString(36)}:`;
   ctx.hooks[idx] = { t: 4, value };
   return value;
 }
@@ -304,16 +304,16 @@ export function useSyncExternalStore<T>(
 ): T {
   const [ctx, idx, existing] = nextSlot();
   const snapshot =
-    ctx.isServer === true && getServerSnapshot !== undefined ? getServerSnapshot() : getSnapshot();
+    ctx.sv === true && getServerSnapshot !== undefined ? getServerSnapshot() : getSnapshot();
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, 5);
-    slot.snapshot = snapshot;
-    slot.getSnapshot = getSnapshot;
-    if (slot.subscribe !== subscribe) {
-      slot.subscribe = subscribe;
+    slot.sn = snapshot;
+    slot.gs = getSnapshot;
+    if (slot.sb !== subscribe) {
+      slot.sb = subscribe;
       slot.rc.pn = true;
-      ctx.queueEffect(slot.rc);
+      ctx.qe(slot.rc);
     }
     return snapshot;
   }
@@ -321,20 +321,20 @@ export function useSyncExternalStore<T>(
   const owner = ctx.owner;
   const slot: SyncStoreHook = {
     t: 5,
-    snapshot,
-    getSnapshot,
-    subscribe,
+    sn: snapshot,
+    gs: getSnapshot,
+    sb: subscribe,
     rc: {
       tm: 1,
       cr(): EffectCleanup {
         const checkForUpdates = (): void => {
-          const nextSnapshot = slot.getSnapshot();
-          if (!Object.is(slot.snapshot, nextSnapshot)) {
-            slot.snapshot = nextSnapshot;
+          const nextSnapshot = slot.gs();
+          if (!Object.is(slot.sn, nextSnapshot)) {
+            slot.sn = nextSnapshot;
             owner.scheduleUpdate("sync" as PriorityLane);
           }
         };
-        const unsubscribe = slot.subscribe(checkForUpdates);
+        const unsubscribe = slot.sb(checkForUpdates);
         checkForUpdates();
         return unsubscribe;
       },
@@ -344,7 +344,7 @@ export function useSyncExternalStore<T>(
     },
   };
   ctx.hooks[idx] = slot;
-  ctx.queueEffect(slot.rc);
+  ctx.qe(slot.rc);
 
   return snapshot;
 }
@@ -570,15 +570,15 @@ export function useDeferredValue<T>(value: T, initialValue?: T): T {
   return deferred;
 }
 
-let debugValueSink: ((value: unknown, treePath: string) => void) | null = null;
+let debugValueSink: ((value: unknown, tp: string) => void) | null = null;
 
-export function setDebugValueSink(sink: ((value: unknown, treePath: string) => void) | null): void {
+export function setDebugValueSink(sink: ((value: unknown, tp: string) => void) | null): void {
   debugValueSink = sink;
 }
 
 export function useDebugValue<T>(value: T, format?: (value: T) => unknown): void {
   if (debugValueSink === null) return;
-  debugValueSink(format !== undefined ? format(value) : value, activeContext?.treePath ?? "");
+  debugValueSink(format !== undefined ? format(value) : value, activeContext?.tp ?? "");
 }
 
 /**

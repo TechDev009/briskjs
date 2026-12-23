@@ -10,9 +10,7 @@ export interface DomEventBridge {
     handler: DomEventHandler | undefined,
   ): void;
   setFormSubmitHandler?(handler: ((form: Element, event: Event) => void) | undefined): void;
-  setPendingHydrationHandler?(
-    handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined,
-  ): void;
+  setPH?(handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined): void;
   registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary;
   isComposing(el: Element): boolean;
   dispose(): void;
@@ -577,7 +575,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       if (handler !== undefined) ensureDelegated("submit");
     },
 
-    setPendingHydrationHandler(
+    setPH(
       handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined,
     ): void {
       pendingHydrationHandler = handler;

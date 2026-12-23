@@ -186,7 +186,7 @@ interface PendingSuspenseBoundary {
   readonly promise: PromiseLike<unknown>;
   readonly children: unknown;
   readonly contextMap: ReadonlyMap<symbol, unknown>;
-  readonly treePath: string;
+  readonly tp: string;
   readonly attempts: number;
   readonly throttle?: number;
   readonly resolvedHtml?: string;
@@ -239,24 +239,24 @@ function createPass(
 }
 
 function createServerHookContext(
-  treePath: string,
+  tp: string,
   contextMap: ReadonlyMap<symbol, unknown>,
   scheduleUpdate: () => void,
 ): ActiveComponentContext {
   return {
     owner: { id: 0, scheduleUpdate },
-    treePath,
+    tp,
     hooks: [],
-    hookIndex: 0,
-    idCounter: 0,
-    isServer: true,
-    readContext<T>(ctx: Context<T>): T {
+    hi: 0,
+    ic: 0,
+    sv: true,
+    rc<T>(ctx: Context<T>): T {
       if (contextMap.has(ctx._id)) {
         return contextMap.get(ctx._id) as T;
       }
       return ctx._defaultValue;
     },
-    queueEffect(): void {},
+    qe(): void {},
   };
 }
 
@@ -297,7 +297,7 @@ function renderChild(
   input: unknown,
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
   cursor?: TextCursor,
 ): string {
   if (typeof input === "string") return renderText(input, pass, cursor);
@@ -313,22 +313,22 @@ function renderChild(
     if (unkeyedFragment) {
       const children = input.props["children"];
       if (!isVerifiedVNode(children)) {
-        return renderChild(children, pass, contextMap, treePath, cursor);
+        return renderChild(children, pass, contextMap, tp, cursor);
       }
     }
-    return renderVNodeToString(input, pass, contextMap, treePath, cursor);
+    return renderVNodeToString(input, pass, contextMap, tp, cursor);
   }
   if (input === null || input === undefined || typeof input !== "object") return "";
   const flat = flattenChildren(input, []);
-  if (flat.length === 1) return renderChild(flat[0], pass, contextMap, treePath, cursor);
-  return renderItems(flat, pass, contextMap, treePath, cursor);
+  if (flat.length === 1) return renderChild(flat[0], pass, contextMap, tp, cursor);
+  return renderItems(flat, pass, contextMap, tp, cursor);
 }
 
 function renderItems(
   items: readonly unknown[],
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
   cursor: TextCursor = { prevWasText: false },
 ): string {
   let out = "";
@@ -338,7 +338,7 @@ function renderItems(
     else if (typeof item === "number" || typeof item === "bigint") {
       out += renderText(String(item), pass, cursor);
     } else if (isVerifiedVNode(item)) {
-      out += renderVNodeToString(item, pass, contextMap, `${treePath}.${i}`, cursor);
+      out += renderVNodeToString(item, pass, contextMap, `${tp}.${i}`, cursor);
     }
   }
   return out;
@@ -348,10 +348,10 @@ function renderList(
   input: unknown,
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
   cursor?: TextCursor,
 ): string {
-  return renderItems(flattenChildren(input, []), pass, contextMap, treePath, cursor);
+  return renderItems(flattenChildren(input, []), pass, contextMap, tp, cursor);
 }
 
 /** `<style>` and `<script>` are raw text: escaping entities corrupts them. */
@@ -490,7 +490,7 @@ function renderElementContent(
   props: VNode["props"],
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
 ): string | null {
   const html = props["dangerouslySetInnerHTML"];
   if (html !== null && html !== undefined) {
@@ -521,7 +521,7 @@ function renderElementContent(
 
   if (typeof children === "string") return escapeHtml(children);
   if (typeof children === "number" || typeof children === "bigint") return String(children);
-  return renderList(children, pass, contextMap, treePath);
+  return renderList(children, pass, contextMap, tp);
 }
 
 interface ServerFormAction {
@@ -557,14 +557,14 @@ function renderElement(
   vnode: VNode,
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
   cursor?: TextCursor,
 ): string {
   const tag = vnode.type as string;
   if (!isSafeTagName(tag)) throw new Error(`Invalid tag: ${tag}`);
   let props = vnode.props;
   if (getHydrationWrapperMode(props) !== undefined) {
-    return renderChild(props["children"], pass, contextMap, treePath, cursor);
+    return renderChild(props["children"], pass, contextMap, tp, cursor);
   }
   const hoisted =
     pass.head !== null &&
@@ -618,7 +618,7 @@ function renderElement(
   if (blocksHoist) pass.noHoist += 1;
   let content: string | null;
   try {
-    content = renderElementContent(tag, props, pass, contextMap, treePath);
+    content = renderElementContent(tag, props, pass, contextMap, tp);
   } finally {
     pass.selectValue = previousSelect;
     if (blocksHoist) pass.noHoist -= 1;
@@ -648,7 +648,7 @@ function attempt(pass: RenderPass, render: () => string): string {
 interface SuspenseListEntry {
   readonly vnode: VNode;
   readonly contextMap: ReadonlyMap<symbol, unknown>;
-  readonly treePath: string;
+  readonly tp: string;
   readonly html: string;
   readonly thrown: unknown;
   readonly suspended: boolean;
@@ -670,7 +670,7 @@ function renderSuspense(
   vnode: VNode,
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
   cursor?: TextCursor,
 ): string {
   const children = vnode.props["children"];
@@ -684,7 +684,7 @@ function renderSuspense(
     let suspended = false;
     let hasError = false;
     try {
-      html = attempt(pass, () => renderChild(children, pass, contextMap, `${treePath}.s`));
+      html = attempt(pass, () => renderChild(children, pass, contextMap, `${tp}.s`));
     } catch (err) {
       if (isThenable(err)) {
         suspended = true;
@@ -698,7 +698,7 @@ function renderSuspense(
     pass.activeList.entries.push({
       vnode,
       contextMap,
-      treePath,
+      tp,
       html,
       thrown,
       suspended,
@@ -707,12 +707,10 @@ function renderSuspense(
     return `\0SL:${idx}\0`;
   }
 
-  const resumeId = pass.collector?.resumeMap?.get(treePath);
+  const resumeId = pass.collector?.resumeMap?.get(tp);
   const throttle = readThrottle(vnode.props["unstable_throttle"]);
   try {
-    const content = attempt(pass, () =>
-      renderChild(children, pass, contextMap, `${treePath}.s`, cursor),
-    );
+    const content = attempt(pass, () => renderChild(children, pass, contextMap, `${tp}.s`, cursor));
     if (cursor !== undefined) cursor.prevWasText = false;
     if (resumeId !== undefined && pass.collector !== null) {
       pass.collector.pending.push({
@@ -720,7 +718,7 @@ function renderSuspense(
         promise: Promise.resolve(),
         children,
         contextMap,
-        treePath: `${treePath}.s`,
+        tp: `${tp}.s`,
         attempts: 0,
         resolvedHtml: content,
         ...(throttle !== undefined ? { throttle } : {}),
@@ -732,16 +730,16 @@ function renderSuspense(
     const suspended = isThenable(thrown);
     if (!suspended) pass.collector?.onError?.(thrown);
     if (cursor !== undefined) cursor.prevWasText = false;
-    const fallback = renderChild(vnode.props["fallback"], pass, contextMap, `${treePath}.sf`);
+    const fallback = renderChild(vnode.props["fallback"], pass, contextMap, `${tp}.sf`);
     if (suspended && pass.collector !== null) {
       const id = resumeId ?? pass.collector.nextId++;
-      pass.collector.unresolved?.set(id, treePath);
+      pass.collector.unresolved?.set(id, tp);
       pass.collector.pending.push({
         id,
         promise: thrown,
         children,
         contextMap,
-        treePath: `${treePath}.s`,
+        tp: `${tp}.s`,
         attempts: 0,
         ...(throttle !== undefined ? { throttle } : {}),
       });
@@ -779,10 +777,10 @@ function renderSuspenseListBody(
   bodyOrder: "forwards" | "backwards" | "legacy-backwards",
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
 ): string {
   if (bodyOrder === "forwards") {
-    return renderChild(children, pass, contextMap, `${treePath}.sl`);
+    return renderChild(children, pass, contextMap, `${tp}.sl`);
   }
   const items: unknown[] = [];
   flattenSuspenseListChildren(children, items);
@@ -791,11 +789,11 @@ function renderSuspenseListBody(
   const outputs: string[] = new Array<string>(len);
   if (bodyOrder === "legacy-backwards") {
     for (let i = len - 1; i >= 0; i -= 1) {
-      outputs[i] = renderChild(items[i], pass, contextMap, `${treePath}.sl${i}`);
+      outputs[i] = renderChild(items[i], pass, contextMap, `${tp}.sl${i}`);
     }
   } else {
     for (let i = 0; i < len; i += 1) {
-      outputs[len - 1 - i] = renderChild(items[i], pass, contextMap, `${treePath}.sl${i}`);
+      outputs[len - 1 - i] = renderChild(items[i], pass, contextMap, `${tp}.sl${i}`);
     }
   }
   return outputs.join("");
@@ -805,7 +803,7 @@ function renderSuspenseList(
   vnode: VNode,
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
   cursor?: TextCursor,
 ): string {
   const children = vnode.props["children"];
@@ -817,7 +815,7 @@ function renderSuspenseList(
         ? "backwards"
         : "forwards";
   if (pass.collector === null) {
-    return renderSuspenseListBody(children, bodyOrder, pass, contextMap, treePath);
+    return renderSuspenseListBody(children, bodyOrder, pass, contextMap, tp);
   }
   if (cursor !== undefined) cursor.prevWasText = false;
   const revealOrder =
@@ -826,14 +824,14 @@ function renderSuspenseList(
       : "forwards";
 
   if (pass.activeList !== null) {
-    return renderSuspenseListBody(children, bodyOrder, pass, contextMap, treePath);
+    return renderSuspenseListBody(children, bodyOrder, pass, contextMap, tp);
   }
 
   const activeList: ActiveSuspenseList = { entries: [] };
   pass.activeList = activeList;
   let bodyHtml: string;
   try {
-    bodyHtml = renderSuspenseListBody(children, bodyOrder, pass, contextMap, treePath);
+    bodyHtml = renderSuspenseListBody(children, bodyOrder, pass, contextMap, tp);
   } finally {
     pass.activeList = null;
   }
@@ -866,18 +864,13 @@ function renderSuspenseList(
 
     if (!showFallback) {
       if (revealOrder === "together") {
-        renderChild(sv.props["fallback"], pass, entry.contextMap, `${entry.treePath}.sf`);
+        renderChild(sv.props["fallback"], pass, entry.contextMap, `${entry.tp}.sf`);
       }
       replacements[i] = `<!--$-->${entry.html}<!--/$-->`;
       continue;
     }
 
-    const fallback = renderChild(
-      sv.props["fallback"],
-      pass,
-      entry.contextMap,
-      `${entry.treePath}.sf`,
-    );
+    const fallback = renderChild(sv.props["fallback"], pass, entry.contextMap, `${entry.tp}.sf`);
 
     if (entry.hasError) {
       replacements[i] = `<!--$!--><template></template>${fallback}<!--/$-->`;
@@ -901,7 +894,7 @@ function renderSuspenseList(
       promise: ownPromise,
       children: sv.props["children"],
       contextMap: entry.contextMap,
-      treePath: `${entry.treePath}.s`,
+      tp: `${entry.tp}.s`,
       attempts: 0,
       ...(throttle !== undefined ? { throttle } : {}),
       ...(entry.suspended ? {} : { resolvedHtml: entry.html }),
@@ -923,12 +916,12 @@ function renderComponent(
   type: VNode["type"],
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
   cursor?: TextCursor,
 ): string {
   let curVnode = vnode;
   let curType = type;
-  let curPath = treePath;
+  let curPath = tp;
   for (;;) {
     if (isContextProvider(curType)) {
       if (
@@ -1001,7 +994,7 @@ function renderClass(
   vnode: VNode,
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
   cursor?: TextCursor,
 ): string {
   const Ctor = vnode.type as ClassComponentCtor;
@@ -1033,15 +1026,13 @@ function renderClass(
     inst.state = mergeStatePartials(inst.state, queue, props);
   }
   try {
-    return attempt(pass, () =>
-      renderChild(inst.render(), pass, contextMap, `${treePath}.c`, cursor),
-    );
+    return attempt(pass, () => renderChild(inst.render(), pass, contextMap, `${tp}.c`, cursor));
   } catch (err) {
     const gds = Ctor.getDerivedStateFromError;
     if (isThenable(err) || pass.collector !== null || typeof gds !== "function") throw err;
     const derived = gds(err);
     if (derived !== null) inst.state = Object.assign({}, inst.state, derived);
-    return renderChild(inst.render(), pass, contextMap, `${treePath}.cfb`, cursor);
+    return renderChild(inst.render(), pass, contextMap, `${tp}.cfb`, cursor);
   }
 }
 
@@ -1049,46 +1040,46 @@ function renderVNodeToString(
   vnode: VNode,
   pass: RenderPass,
   contextMap: ReadonlyMap<symbol, unknown>,
-  treePath: string,
+  tp: string,
   cursor?: TextCursor,
 ): string {
   const flags = vnode.flags;
   if ((flags & VNodeFlag.Element) !== 0) {
-    return renderElement(vnode, pass, contextMap, treePath, cursor);
+    return renderElement(vnode, pass, contextMap, tp, cursor);
   }
 
   if ((flags & VNodeFlag.Fragment) !== 0) {
     if (vnode.type !== ERROR_BOUNDARY_SYMBOL) {
-      return renderList(vnode.props["children"], pass, contextMap, treePath, cursor);
+      return renderList(vnode.props["children"], pass, contextMap, tp, cursor);
     }
     const boundary = vnode.props as ErrorBoundaryProps;
     try {
       return attempt(pass, () =>
-        renderChild(boundary.children, pass, contextMap, `${treePath}.eb`, cursor),
+        renderChild(boundary.children, pass, contextMap, `${tp}.eb`, cursor),
       );
     } catch (err) {
       if (isThenable(err)) throw err;
       boundary.onError?.(err);
       const fallback =
         typeof boundary.fallback === "function" ? boundary.fallback(err) : boundary.fallback;
-      return renderChild(fallback, pass, contextMap, `${treePath}.fb`, cursor);
+      return renderChild(fallback, pass, contextMap, `${tp}.fb`, cursor);
     }
   }
 
   if ((flags & VNodeFlag.Suspense) !== 0) {
     if (vnode.props["_a"] === true) {
-      return renderChild(vnode.props["children"], pass, contextMap, `${treePath}.s`, cursor);
+      return renderChild(vnode.props["children"], pass, contextMap, `${tp}.s`, cursor);
     }
-    return renderSuspense(vnode, pass, contextMap, treePath, cursor);
+    return renderSuspense(vnode, pass, contextMap, tp, cursor);
   }
   if ((flags & VNodeFlag.ClassComponent) !== 0) {
-    return renderClass(vnode, pass, contextMap, treePath, cursor);
+    return renderClass(vnode, pass, contextMap, tp, cursor);
   }
   if ((flags & VNodeFlag.FunctionComponent) !== 0) {
     if (vnode.type === SuspenseList) {
-      return renderSuspenseList(vnode, pass, contextMap, treePath, cursor);
+      return renderSuspenseList(vnode, pass, contextMap, tp, cursor);
     }
-    return renderComponent(vnode, vnode.type, pass, contextMap, treePath, cursor);
+    return renderComponent(vnode, vnode.type, pass, contextMap, tp, cursor);
   }
   if ((flags & VNodeFlag.Portal) !== 0) {
     throw new Error(
@@ -1296,7 +1287,7 @@ function renderToReadableStreamInternal(
                 boundary.children,
                 createPass(security, nestedCollector, false, null),
                 boundary.contextMap,
-                boundary.treePath,
+                boundary.tp,
               );
             collector.nextId = nestedCollector.nextId;
             collector.unresolved?.delete(boundary.id);

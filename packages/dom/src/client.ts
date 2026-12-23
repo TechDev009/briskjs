@@ -73,8 +73,8 @@ function createInternalRoot(
     onDeleted: options.onDeleted,
     isContinuousUpdate: isContinuous,
     identifierPrefix: options.identifierPrefix,
-    setPendingHydrationHandler: (handler) => eventBridge.setPendingHydrationHandler?.(handler),
-    createPortalBoundary(portalContainer: Element, reactParentHost: Element): EventBoundary {
+    setPH: (handler) => eventBridge.setPH?.(handler),
+    mkPB(portalContainer: Element, reactParentHost: Element): EventBoundary {
       return eventBridge.registerPortal(portalContainer, reactParentHost);
     },
     mountHeadNode(
@@ -153,7 +153,7 @@ function createInternalRoot(
         cancelHydrate = null;
         task?.cancel();
         task = null;
-        eventBridge.setPendingHydrationHandler?.(undefined);
+        eventBridge.setPH?.(undefined);
       };
       const run = (target?: unknown, replay?: (() => void) | false): boolean => {
         if (replay !== undefined) {
@@ -174,7 +174,7 @@ function createInternalRoot(
         return blocked;
       };
       cancelHydrate = cancel;
-      eventBridge.setPendingHydrationHandler?.(run);
+      eventBridge.setPH?.(run);
       task = scheduler.schedule("default", () => run());
     }
   }
