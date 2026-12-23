@@ -217,62 +217,51 @@ export function use<T>(usable: PromiseLike<T> | Context<T>): T {
   if (tagged.status === "fulfilled") return tagged.value as T;
   if (tagged.status === "rejected") throw tagged.reason;
 
-  let entry = thenableCache.get(usable) as ThenableState<T> | undefined;
-  if (entry === undefined) {
-    entry = { status: "pending", promise: usable };
-    thenableCache.set(usable, entry);
-    usable.then(
-      (value: T) => {
-        thenableCache.set(usable, { status: "fulfilled", value });
-      },
-      (reason: unknown) => {
-        thenableCache.set(usable, { status: "rejected", reason });
-      },
-    );
+  const entry = thenableCache.get(usable) as ThenableState<T> | undefined;
+  if (entry !== undefined) {
+    if (entry.status === "fulfilled") return entry.value;
+    if (entry.status === "rejected") throw entry.reason;
+    throw entry.promise;
   }
-
-  if (entry.status === "fulfilled") return entry.value;
-  if (entry.status === "rejected") throw entry.reason;
-  throw entry.promise;
+  thenableCache.set(usable, { status: "pending", promise: usable });
+  usable.then(
+    (value: T) => {
+      thenableCache.set(usable, { status: "fulfilled", value });
+    },
+    (reason: unknown) => {
+      thenableCache.set(usable, { status: "rejected", reason });
+    },
+  );
+  throw usable;
 }
-
-type LazyStatus =
-  | {
-      readonly state: "uninitialized";
-      readonly loader: () => Promise<{ readonly default: AnyComponentFn }>;
-    }
-  | { readonly state: "pending"; readonly promise: Promise<AnyComponentFn> }
-  | { readonly state: "resolved"; readonly component: AnyComponentFn }
-  | { readonly state: "rejected"; readonly error: unknown };
 
 /**
  * React `lazy()` code-splitting wrapper integrated with Suspense.
  */
 export function lazy(loader: () => Promise<{ readonly default: AnyComponentFn }>): LazyComponent {
-  let status: LazyStatus = { state: "uninitialized", loader };
+  // 0 = uninitialized, 1 = pending, 2 = resolved, 3 = rejected
+  let s: 0 | 1 | 2 | 3 = 0;
+  let v: unknown = loader;
 
   const _init = (): unknown => {
-    if (status.state === "uninitialized") {
-      const promise = status.loader().then(
+    if (s === 0) {
+      const p = (v as () => Promise<{ readonly default: AnyComponentFn }>)().then(
         (mod) => {
-          status = { state: "resolved", component: mod.default };
+          s = 2;
+          v = mod.default;
           return mod.default;
         },
         (err: unknown) => {
-          status = { state: "rejected", error: err };
+          s = 3;
+          v = err;
           throw err;
         },
       );
-      status = { state: "pending", promise };
-      throw promise;
+      s = 1;
+      v = p;
     }
-    if (status.state === "pending") {
-      throw status.promise;
-    }
-    if (status.state === "rejected") {
-      throw status.error;
-    }
-    return status.component;
+    if (s === 2) return v;
+    throw v;
   };
 
   return { $$typeof: LAZY_SYMBOL, _payload: null, _init };

@@ -593,6 +593,7 @@ export function createReconciler<THostNode, TTextNode>(
     let hydrationPending = false;
     let hydrationReported = false;
     let suppressHydration = false;
+    let recoveryCaught = false;
     let hydrationErrorHandler: ((error: unknown) => void) | undefined;
     let pendingErrorHandler: ((error: unknown) => void) | undefined;
     type DirtyNode =
@@ -628,6 +629,11 @@ export function createReconciler<THostNode, TTextNode>(
       if (activeSuspense !== null) suspenseOf.set(node, activeSuspense);
     }
 
+    function emitCaught(err: unknown, componentStack: string): void {
+      recoveryCaught = true;
+      hostHooks.onCaughtError?.(err, { componentStack });
+    }
+
     function handleClassError(
       cls: MountedClassComponent<THostNode, TTextNode>,
       err: unknown,
@@ -643,7 +649,7 @@ export function createReconciler<THostNode, TTextNode>(
       didCatch?.call(cls.instance, err, { componentStack: stack });
       cls.instance.state = applyStateQueue(cls, cls.instance.state, cls.props);
       cls.force = true;
-      hostHooks.onCaughtError?.(err, { componentStack: stack });
+      emitCaught(err, stack);
       return true;
     }
 
@@ -660,7 +666,7 @@ export function createReconciler<THostNode, TTextNode>(
         if (cur.kind === K_COMPONENT) {
           cur.errorCaught = true;
           cur.caughtError = err;
-          hostHooks.onCaughtError?.(err, { componentStack });
+          emitCaught(err, componentStack);
         } else if (!handleClassError(cur, err, componentStack)) {
           continue;
         }
@@ -1055,7 +1061,7 @@ export function createReconciler<THostNode, TTextNode>(
         comp.errorCaught = true;
         comp.caughtError = err;
         ebProps.onError?.(err);
-        hostHooks.onCaughtError?.(err, { componentStack: comp.treePath });
+        emitCaught(err, comp.treePath);
         return renderFallback(err);
       } finally {
         activeErrorBoundary = prevEB;
@@ -1670,22 +1676,9 @@ export function createReconciler<THostNode, TTextNode>(
       try {
         return patch(out, ".c");
       } catch (err) {
-        if (isThenable(err) || !handleClassError(node, err)) throw err;
+        if (isThenable(err) || hydrationCursors !== null || !handleClassError(node, err)) throw err;
         activeErrorBoundary = previous;
-        const savedCursors = hydrationCursors;
-        if (savedCursors !== null) {
-          hydrationCursors = null;
-          const prevSib = savedCursors.get(node.parentHost) ?? null;
-          if (prevSib !== null) {
-            savedCursors.set(node.parentHost, host.nextSibling?.(prevSib) ?? null);
-            host.removeNode(prevSib);
-          }
-        }
-        try {
-          return patch(node.instance.render(), ".cfb");
-        } finally {
-          hydrationCursors = savedCursors;
-        }
+        return patch(node.instance.render(), ".cfb");
       } finally {
         activeErrorBoundary = previous;
       }
@@ -2950,44 +2943,78 @@ export function createReconciler<THostNode, TTextNode>(
           this.render(element);
           return false;
         }
-        hydrationPending = false;
-        pendingErrorHandler = undefined;
-        hydrationReported = false;
-        suppressHydration = false;
-        selectiveMode = deferTarget !== undefined;
-        deferBoundaries = selectiveMode;
-        hydrationCursors = new Map();
-        hydrationCursors.set(container, host.firstChild(container));
-        hydrationErrorHandler = onRecoverableError;
-        strictHydrateEffects = { layout: [], passive: [] };
-        try {
-          rootNode = patchSingleChild(
-            container,
-            rootNode,
-            element,
-            null,
-            EMPTY_CONTEXT_MAP,
-            null,
-            rootPath,
-          );
-          trimHydrationSiblings(container);
-        } catch (err) {
-          resetPendingCommit();
-          hydrationPending = isThenable(err);
-          if (hydrationPending) pendingErrorHandler = onRecoverableError;
-          reportUncaughtError(err, () => {
-            if (hydrationPending) this.hydrate(element, onRecoverableError, deferTarget);
-          });
-          return hydrationPending;
-        } finally {
-          deferBoundaries = false;
-          hydrationCursors = null;
-          hydrationErrorHandler = undefined;
-        }
-        commitEffects();
-        return deferTarget !== undefined && deferTarget !== true
-          ? interceptPendingHydration(deferTarget)
-          : false;
+        const first = host.firstChild;
+        const sib = host.siblingAfter ?? host.nextSibling;
+        const run = (hasCause: boolean, cause?: unknown): boolean => {
+          hydrationPending = false;
+          pendingErrorHandler = undefined;
+          hydrationReported = false;
+          suppressHydration = false;
+          recoveryCaught = false;
+          selectiveMode = !hasCause && deferTarget !== undefined;
+          deferBoundaries = selectiveMode;
+          hydrationCursors = hasCause ? null : new Map([[container, first(container)]]);
+          hydrationErrorHandler = onRecoverableError;
+          strictHydrateEffects = hasCause ? null : { layout: [], passive: [] };
+          const firstOld = hasCause ? (host.rawFirstChild?.(container) ?? first(container)) : null;
+          try {
+            rootNode = patchSingleChild(
+              container,
+              hasCause ? null : rootNode,
+              element,
+              null,
+              EMPTY_CONTEXT_MAP,
+              null,
+              rootPath,
+            );
+            if (hasCause) {
+              const firstNew = firstHostNode(rootNode);
+              for (let cur = firstOld; cur !== null && cur !== firstNew; ) {
+                const next = sib(cur);
+                host.removeNode(cur);
+                cur = next;
+              }
+            } else {
+              trimHydrationSiblings(container);
+            }
+          } catch (err) {
+            resetPendingCommit();
+            if (isThenable(err)) {
+              hydrationPending = true;
+              pendingErrorHandler = onRecoverableError;
+              reportUncaughtError(err, () => {
+                if (hydrationPending) run(hasCause, cause);
+              });
+              return true;
+            }
+            if (!hasCause) {
+              if (rootNode !== null) {
+                unmountNode(rootNode);
+                rootNode = null;
+              }
+              return run(true, err);
+            }
+            reportUncaughtError(err);
+            return false;
+          } finally {
+            deferBoundaries = false;
+            hydrationCursors = null;
+            hydrationErrorHandler = undefined;
+          }
+          commitEffects();
+          if (hasCause && !recoveryCaught) {
+            onRecoverableError?.(
+              new Error(
+                "There was an error while hydrating but React was able to recover by instead client rendering the entire root.",
+                { cause },
+              ),
+            );
+          }
+          return !hasCause && deferTarget !== undefined && deferTarget !== true
+            ? interceptPendingHydration(deferTarget)
+            : false;
+        };
+        return run(false);
       },
 
       scheduleHydration(target: unknown, replay?: () => void): void {

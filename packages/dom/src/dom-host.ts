@@ -323,18 +323,17 @@ export function createDomHostConfig(
       // `onclick` / `ONCLICK` as attributes would execute their string value.
       if (isInlineEventAttr(key)) return;
 
-      const isFormAction =
+      const actionMap =
         key === "action" && node.tagName === "FORM"
-          ? 1
+          ? formActionFns
           : key === "formAction" && (node.tagName === "BUTTON" || node.tagName === "INPUT")
-            ? 2
-            : 0;
-      if (isFormAction !== 0) {
-        const map = isFormAction === 1 ? formActionFns : buttonActionFns;
-        map.delete(node);
+            ? buttonActionFns
+            : null;
+      if (actionMap !== null) {
+        actionMap.delete(node);
         if (typeof nextValue === "function") {
-          node.removeAttribute(isFormAction === 1 ? "action" : "formaction");
-          map.set(node, nextValue as (formData: FormData) => unknown);
+          node.removeAttribute(actionMap === formActionFns ? "action" : "formaction");
+          actionMap.set(node, nextValue as (formData: FormData) => unknown);
           return;
         }
       }
@@ -405,12 +404,7 @@ export function createDomHostConfig(
         return;
       }
 
-      if (boolean || nextValue === true) {
-        node.setAttribute(attrName, "");
-        return;
-      }
-
-      node.setAttribute(attrName, String(nextValue));
+      node.setAttribute(attrName, boolean || nextValue === true ? "" : String(nextValue));
     },
 
     setUrlProp(node: Element, key: SafePropKey, safeUrl: SafeUrl): void {

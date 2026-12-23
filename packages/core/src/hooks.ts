@@ -89,6 +89,12 @@ function requireActiveContext(): ActiveComponentContext {
   return activeContext;
 }
 
+function nextSlot(): readonly [ActiveComponentContext, number, HookSlot | undefined] {
+  const ctx = requireActiveContext();
+  const idx = ctx.hookIndex++;
+  return [ctx, idx, ctx.hooks[idx]];
+}
+
 function assertHookTag<T extends HookSlot["tag"]>(
   slot: HookSlot,
   tag: T,
@@ -137,9 +143,7 @@ function createStateSlot<TState, TAction>(
 export function useState<T>(
   initialState: T | (() => T),
 ): readonly [T, Dispatch<SetStateAction<T>>] {
-  const ctx = requireActiveContext();
-  const idx = ctx.hookIndex++;
-  const existing = ctx.hooks[idx];
+  const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, "state");
@@ -166,9 +170,7 @@ export function useReducer<TState, TAction, TInit>(
   initialArg: TState | TInit,
   init?: (arg: TInit) => TState,
 ): readonly [TState, Dispatch<TAction>] {
-  const ctx = requireActiveContext();
-  const idx = ctx.hookIndex++;
-  const existing = ctx.hooks[idx];
+  const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, "state");
@@ -181,9 +183,7 @@ export function useReducer<TState, TAction, TInit>(
 }
 
 export function useRef<T>(initialValue: T): RefObject<T> {
-  const ctx = requireActiveContext();
-  const idx = ctx.hookIndex++;
-  const existing = ctx.hooks[idx];
+  const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
     return assertHookTag(existing, "ref").ref as RefObject<T>;
@@ -195,9 +195,7 @@ export function useRef<T>(initialValue: T): RefObject<T> {
 }
 
 export function useMemo<T>(factory: () => T, deps: Deps): T {
-  const ctx = requireActiveContext();
-  const idx = ctx.hookIndex++;
-  const existing = ctx.hooks[idx];
+  const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, "memo");
@@ -218,9 +216,7 @@ export function useCallback<T extends (...args: never[]) => unknown>(callback: T
 }
 
 function registerEffect(timing: EffectTiming, create: EffectCallback, deps: Deps): void {
-  const ctx = requireActiveContext();
-  const idx = ctx.hookIndex++;
-  const existing = ctx.hooks[idx];
+  const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
     const rec = assertHookTag(existing, "effect").record;
@@ -270,9 +266,7 @@ export function rootTreePath(options: {
 }
 
 export function useId(): string {
-  const ctx = requireActiveContext();
-  const idx = ctx.hookIndex++;
-  const existing = ctx.hooks[idx];
+  const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
     return assertHookTag(existing, "id").value;
@@ -293,9 +287,7 @@ export function useSyncExternalStore<T>(
   getSnapshot: () => T,
   getServerSnapshot?: () => T,
 ): T {
-  const ctx = requireActiveContext();
-  const idx = ctx.hookIndex++;
-  const existing = ctx.hooks[idx];
+  const [ctx, idx, existing] = nextSlot();
   const snapshot =
     ctx.isServer === true && getServerSnapshot !== undefined ? getServerSnapshot() : getSnapshot();
 
