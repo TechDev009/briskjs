@@ -10,14 +10,14 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | --- | --- |
 | TypeScript (`tsc -b tsconfig.json`) | Pass (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `isolatedDeclarations`) |
 | Lint & Format (`biome check .`) | Pass (`0` errors) |
-| Architecture DAG (`check:boundaries`) | Pass (`40` source files, `0` DAG violations, `0` cycles) |
+| Architecture DAG (`check:boundaries`) | Pass (`43` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
-| Prod Clone Check (`check:clones:prod`) | `32` files, `11,575` lines, `0` clones (`0%`) |
+| Prod Clone Check (`check:clones:prod`) | `33` files, `12,302` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **41/41** files, **358/358** tests passed (with the stock React baseline installed) |
-| Upstream React Conformance (`test:conformance`) | **678** pass, **120** fail across 28 upstream files (`0` load errors, `100%` pass on 10 files) |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `64,419 B` raw / `24,929 B` gzipped (budget: `24,960 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `73,320 B` raw / `28,176 B` gzipped (budget: `28,288 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `27,993 B` raw / `10,862 B` gzipped (budget: `12,288 B`) |
+| Upstream React Conformance (`test:conformance`) | **726** pass, **72** fail across 28 upstream files (`0` load errors, `100%` pass on 15 files) |
+| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `64,576 B` raw / `24,988 B` gzipped (budget: `25,088 B`) |
+| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `73,476 B` raw / `28,235 B` gzipped (budget: `28,288 B`) |
+| Bundle: Server SSR (`@reactant/dom/server`) | `28,041 B` raw / `10,879 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
@@ -75,29 +75,31 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **678 pass / 120 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
-- **100% pass** on 10 files:
+- **726 pass / 72 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **100% pass** on 15 files:
   - `ReactDOMEventPropagation-test.js` (`92/0`)
+  - `ReactDOMSelect-test.js` (`61/0`)
+  - `ReactDOMHydrationDiff-test.js` (`39/0`)
+  - `ReactDOMTestSelectors-test.js` (`37/0`)
   - `ReactDOMFizzForm-test.js` (`15/0`)
   - `ReactDOMFizzSuspenseList-test.js` (`13/0`)
   - `ReactDOMFizzShellHydration-test.js` (`12/0`)
+  - `ReactDOMFizzSuppressHydrationWarning-test.js` (`12/0`)
   - `ReactDOMFizzSuspenseThrottle-test.js` (`12/0`)
   - `ReactBrowserEventEmitter-test.js` (`10/0`)
   - `ReactDOMNativeEventHeuristic-test.js` (`8/0`)
+  - `ReactEventIndependence-test.js` (`3/0`)
   - `ReactDOMHooks-test.js` (`2/0`)
   - `ReactDOMNestedEvents-test.js` (`1/0`)
   - `ReactErrorBoundariesHooks-test.internal.js` (`1/0`)
 - High-coverage suites:
-  - `ReactDOMSelect-test.js` (`60/1`)
-  - `ReactDOMHydrationDiff-test.js` (`38/1`)
-  - `ReactDOMFizzSuppressHydrationWarning-test.js` (`11/1`)
   - `ReactDOMServerSuspense-test.internal.js` (`9/1`)
-  - `ReactDOMServerIntegrationSelect-test.js` (`63/8`)
+  - `ReactDOMServerIntegrationSelect-test.js` (`67/4`)
   - `ReactDOMServerIntegrationHooks-test.js` (`128/13`)
   - `ReactDOMEventListener-test.js` (`20/4`)
-  - `ReactServerRenderingHydration-test.js` (`21/3`)
-  - `ReactDOMForm-test.js` (`34/12`)
-- The 120 failures include real gaps in public behaviour (selective and partial hydration, remaining `ReactDOMForm` `useActionState` / ErrorBoundary edge cases, `react-dom/unstable_testing`) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
+  - `ReactServerRenderingHydration-test.js` (`23/1`)
+  - `ReactDOMForm-test.js` (`35/11`)
+- The 72 failures include real gaps in public behaviour (selective and partial hydration, remaining `ReactDOMForm` `useActionState` / ErrorBoundary edge cases) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
 
 ## Real-World Compatibility Fixes Found by Public OSS & Conformance Testing
 
