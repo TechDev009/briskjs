@@ -3,17 +3,12 @@ import type { EventBoundary } from "@reactant/core";
 export type DomEventHandler = (event: Event) => void;
 
 export interface DomEventBridge {
-  setHandler(
-    el: Element,
-    eventName: string,
-    capture: boolean,
-    handler: DomEventHandler | undefined,
-  ): void;
-  setFormSubmitHandler?(handler: ((form: Element, event: Event) => void) | undefined): void;
-  setPH?(handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined): void;
-  registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary;
-  isComposing(el: Element): boolean;
-  dispose(): void;
+  sh(el: Element, eventName: string, capture: boolean, handler: DomEventHandler | undefined): void;
+  sf?(handler: ((form: Element, event: Event) => void) | undefined): void;
+  sp?(handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined): void;
+  rp(portalContainer: Element, reactParentHost: Element): EventBoundary;
+  ic(el: Element): boolean;
+  ds(): void;
 }
 
 const handlerKey = (eventName: string, capture: boolean): string =>
@@ -58,8 +53,8 @@ function selectionOf(el: Element): readonly unknown[] | null {
 }
 
 interface Queued {
-  readonly node: Element;
-  readonly fn: DomEventHandler;
+  readonly n: Element;
+  readonly f: DomEventHandler;
 }
 
 export function normalizeEventName(el: Element, name: string): string {
@@ -91,9 +86,9 @@ export function normalizeEventName(el: Element, name: string): string {
 const ROOT_REGISTRY_KEY = Symbol.for("reactant.roots");
 const SELECTION_DOCS_KEY = Symbol.for("reactant.selectionDocs");
 interface SelectionDocEntry {
-  count: number;
-  listener: EventListener;
-  readonly subscribers: Set<EventListener>;
+  c: number;
+  l: EventListener;
+  readonly s: Set<EventListener>;
 }
 function getShared<T extends object>(key: symbol, make: () => T): T {
   const g = globalThis as Record<symbol, T | undefined>;
@@ -114,15 +109,15 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   if (doc !== null) {
     let entry = selDocs.get(doc);
     if (entry === undefined) {
-      const subscribers = new Set<EventListener>();
-      const listener: EventListener = (event): void => {
-        for (const subscriber of subscribers) subscriber(event);
+      const s = new Set<EventListener>();
+      const l: EventListener = (event): void => {
+        for (const subscriber of s) subscriber(event);
       };
-      entry = { count: 0, listener, subscribers };
+      entry = { c: 0, l, s };
       selDocs.set(doc, entry);
-      doc.addEventListener("selectionchange", listener, false);
+      doc.addEventListener("selectionchange", l, false);
     }
-    entry.count += 1;
+    entry.c += 1;
   }
   const handlersByElement = new WeakMap<Element, Map<string, DomEventHandler>>();
   const portalReactParent = new WeakMap<Element, Element>();
@@ -211,7 +206,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     for (let i = 0; i < length; i += 1) {
       const node = path[capture ? path.length - 1 - i : i];
       const fn = node === undefined ? undefined : handlersByElement.get(node)?.get(key);
-      if (fn !== undefined && node !== undefined) queued.push({ node, fn });
+      if (fn !== undefined && node !== undefined) queued.push({ n: node, f: fn });
     }
     return queued;
   }
@@ -221,9 +216,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     let failed: { readonly error: unknown } | null = null;
     for (const entry of queued) {
       if (stopped()) break;
-      Object.defineProperty(event, "currentTarget", { value: entry.node, configurable: true });
+      Object.defineProperty(event, "currentTarget", { value: entry.n, configurable: true });
       try {
-        entry.fn(event);
+        entry.f(event);
       } catch (error) {
         failed ??= { error };
       }
@@ -497,7 +492,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   registerContainer(rootContainer);
 
   return {
-    setHandler(
+    sh(
       el: Element,
       eventName: string,
       capture: boolean,
@@ -530,7 +525,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
           selectionListener = (event: Event): void => {
             if (!keyHeld) dispatchSelect(event);
           };
-          selDocs.get(doc)?.subscribers.add(selectionListener);
+          selDocs.get(doc)?.s.add(selectionListener);
         }
         return;
       }
@@ -570,14 +565,12 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       ensureDelegated(nativeName);
     },
 
-    setFormSubmitHandler(handler: ((form: Element, event: Event) => void) | undefined): void {
+    sf(handler: ((form: Element, event: Event) => void) | undefined): void {
       formSubmitHandler = handler;
       if (handler !== undefined) ensureDelegated("submit");
     },
 
-    setPH(
-      handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined,
-    ): void {
+    sp(handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined): void {
       pendingHydrationHandler = handler;
       if (handler !== undefined) {
         ensureDelegated("click");
@@ -585,7 +578,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       }
     },
 
-    registerPortal(portalContainer: Element, reactParentHost: Element): EventBoundary {
+    rp(portalContainer: Element, reactParentHost: Element): EventBoundary {
       portalReactParent.set(portalContainer, reactParentHost);
       portalCounts.set(portalContainer, (portalCounts.get(portalContainer) ?? 0) + 1);
       registerContainer(portalContainer);
@@ -603,22 +596,22 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       };
     },
 
-    isComposing(el: Element): boolean {
+    ic(el: Element): boolean {
       return composingTarget === el;
     },
 
-    dispose(): void {
+    ds(): void {
       allRoots.delete(rootContainer);
       if (selectionListener !== null && doc !== null) {
-        selDocs.get(doc)?.subscribers.delete(selectionListener);
+        selDocs.get(doc)?.s.delete(selectionListener);
         selectionListener = null;
       }
       if (doc !== null) {
         const entry = selDocs.get(doc);
         if (entry !== undefined) {
-          entry.count -= 1;
-          if (entry.count <= 0) {
-            doc.removeEventListener("selectionchange", entry.listener, false);
+          entry.c -= 1;
+          if (entry.c <= 0) {
+            doc.removeEventListener("selectionchange", entry.l, false);
             selDocs.delete(doc);
           }
         }

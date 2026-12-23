@@ -15,7 +15,7 @@ export interface ContextConsumerProps<T> extends Record<string, unknown> {
 export interface Context<T> {
   readonly $$typeof: symbol;
   readonly _id: symbol;
-  readonly _defaultValue: T;
+  readonly _d: T;
   readonly Provider: ComponentFn<ContextProviderProps<T>>;
   readonly Consumer: ComponentFn<ContextConsumerProps<T>>;
 }
@@ -38,9 +38,9 @@ export function isContextProvider(fn: unknown): fn is (
 }
 
 export function isContextConsumer(fn: unknown): fn is ComponentFn<ContextConsumerProps<unknown>> & {
-  readonly _consumerContext: Context<unknown>;
+  readonly _cc: Context<unknown>;
 } {
-  return typeof fn === "function" && "_consumerContext" in fn;
+  return typeof fn === "function" && "_cc" in fn;
 }
 
 export function createContext<T>(defaultValue: T): Context<T> {
@@ -52,12 +52,12 @@ export function createContext<T>(defaultValue: T): Context<T> {
 
   const Consumer = ((props: ContextConsumerProps<T>): unknown => {
     return props.children(defaultValue);
-  }) as ComponentFn<ContextConsumerProps<T>> & { _consumerContext: Context<T> };
+  }) as ComponentFn<ContextConsumerProps<T>> & { _cc: Context<T> };
 
   const context: Context<T> & { _context?: Context<T> } = {
     $$typeof: CONTEXT_SYMBOL,
     _id: id,
-    _defaultValue: defaultValue,
+    _d: defaultValue,
     Provider,
     Consumer,
   };
@@ -65,6 +65,6 @@ export function createContext<T>(defaultValue: T): Context<T> {
   context._context = context;
 
   Provider._context = context;
-  Consumer._consumerContext = context;
+  Consumer._cc = context;
   return context;
 }

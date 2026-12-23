@@ -254,7 +254,7 @@ function createServerHookContext(
       if (contextMap.has(ctx._id)) {
         return contextMap.get(ctx._id) as T;
       }
-      return ctx._defaultValue;
+      return ctx._d;
     },
     qe(): void {},
   };
@@ -940,10 +940,8 @@ function renderComponent(
       return inner;
     }
     if (isContextConsumer(curType)) {
-      const context = curType._consumerContext;
-      const value = contextMap.has(context._id)
-        ? contextMap.get(context._id)
-        : context._defaultValue;
+      const context = curType._cc;
+      const value = contextMap.has(context._id) ? contextMap.get(context._id) : context._d;
       const render = curVnode.props["children"] as (value: unknown) => unknown;
       return renderChild(render(value), pass, contextMap, `${curPath}.cn`, cursor);
     }
@@ -1003,7 +1001,7 @@ function renderClass(
     ctxType !== undefined
       ? contextMap.has(ctxType._id)
         ? contextMap.get(ctxType._id)
-        : ctxType._defaultValue
+        : ctxType._d
       : undefined;
   const props = resolveDefaultProps(Ctor, vnode.props);
   const inst = new Ctor(props, ctxVal);
@@ -1012,7 +1010,7 @@ function renderClass(
   }
   const queue: SetStatePartial[] = [];
   inst._updater = {
-    es(_instance, partial): void {
+    es(partial): void {
       queue.push(partial);
     },
     ef(): void {},

@@ -77,13 +77,11 @@ export interface LazyComponent {
   readonly _init: (payload: unknown) => unknown;
 }
 
+const hasType = (v: unknown, s: symbol): boolean =>
+  typeof v === "object" && v !== null && (v as { $$typeof?: unknown }).$$typeof === s;
+
 export function isLazyType(value: unknown): value is LazyComponent {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { $$typeof?: unknown }).$$typeof === LAZY_SYMBOL &&
-    typeof (value as { _init?: unknown })._init === "function"
-  );
+  return hasType(value, LAZY_SYMBOL) && typeof (value as { _init?: unknown })._init === "function";
 }
 
 export function forwardRef<
@@ -111,19 +109,11 @@ export function memo<TType extends VNodeType>(
 }
 
 export function isForwardRefType(value: unknown): value is ForwardRefComponent {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { $$typeof?: unknown }).$$typeof === FORWARD_REF_SYMBOL
-  );
+  return hasType(value, FORWARD_REF_SYMBOL);
 }
 
 export function isMemoType(value: unknown): value is MemoComponent {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { $$typeof?: unknown }).$$typeof === MEMO_SYMBOL
-  );
+  return hasType(value, MEMO_SYMBOL);
 }
 
 /**
@@ -164,9 +154,7 @@ export function resolveFlags(type: VNodeType): VNodeFlagMask {
     isForwardRefType(type) ||
     isMemoType(type) ||
     isLazyType(type) ||
-    (typeof type === "object" &&
-      type !== null &&
-      (type as { $$typeof?: unknown }).$$typeof === CONTEXT_SYMBOL)
+    hasType(type, CONTEXT_SYMBOL)
   ) {
     return VNodeFlag.FunctionComponent;
   }
@@ -227,9 +215,5 @@ export function createCompiledBlockVNode<THostNode>(
 }
 
 export function isVerifiedVNode(value: unknown): value is VNode {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { $$typeof?: unknown }).$$typeof === REACT_TRANSITIONAL_ELEMENT_SYMBOL
-  );
+  return hasType(value, REACT_TRANSITIONAL_ELEMENT_SYMBOL);
 }

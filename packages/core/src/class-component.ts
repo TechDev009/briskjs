@@ -6,7 +6,7 @@ export interface ClassComponentStatic {
     props: Readonly<Record<string, unknown>>,
     state: Readonly<Record<string, unknown>>,
   ) => Record<string, unknown> | null;
-  contextType?: { readonly _id: symbol; readonly _defaultValue: unknown };
+  contextType?: { readonly _id: symbol; readonly _d: unknown };
 }
 
 export type SetStatePartial =
@@ -18,15 +18,8 @@ export type SetStatePartial =
   | null;
 
 export interface ClassComponentUpdater {
-  es(
-    instance: Component<Record<string, unknown>, Record<string, unknown>>,
-    partial: SetStatePartial,
-    callback?: () => void,
-  ): void;
-  ef(
-    instance: Component<Record<string, unknown>, Record<string, unknown>>,
-    callback?: () => void,
-  ): void;
+  es(partial: SetStatePartial, callback?: () => void): void;
+  ef(callback?: () => void): void;
 }
 
 const COMPONENT_PROTO_MARKER: symbol = Symbol.for("engine.classComponent");
@@ -114,14 +107,13 @@ ComponentFn.prototype.setState = function setState(
   callback?: () => void,
 ): void {
   // As in React, a late response calling setState after unmount is ignored.
-  this._updater?.es(this, partial, callback);
+  this._updater?.es(partial, callback);
 };
 ComponentFn.prototype.forceUpdate = function forceUpdate(
   this: Component<Record<string, unknown>, Record<string, unknown>>,
   callback?: () => void,
 ): void {
-  if (this._updater === null) return;
-  this._updater.ef(this, callback);
+  this._updater?.ef(callback);
 };
 
 export function shallowEqualRecords(

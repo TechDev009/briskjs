@@ -183,9 +183,9 @@ export function SuspenseList(props: SuspenseListProps): VNode {
 }
 
 type ThenableState<T> =
-  | { readonly status: "pending"; readonly promise: PromiseLike<T> }
-  | { readonly status: "fulfilled"; readonly value: T }
-  | { readonly status: "rejected"; readonly reason: unknown };
+  | { readonly s: 0; readonly p: PromiseLike<T> }
+  | { readonly s: 1; readonly v: T }
+  | { readonly s: 2; readonly r: unknown };
 
 const thenableCache = new WeakMap<PromiseLike<unknown>, ThenableState<unknown>>();
 
@@ -210,17 +210,17 @@ export function use<T>(usable: PromiseLike<T> | Context<T>): T {
 
   const entry = thenableCache.get(usable) as ThenableState<T> | undefined;
   if (entry !== undefined) {
-    if (entry.status === "fulfilled") return entry.value;
-    if (entry.status === "rejected") throw entry.reason;
-    throw entry.promise;
+    if (entry.s === 1) return entry.v;
+    if (entry.s === 2) throw entry.r;
+    throw entry.p;
   }
-  thenableCache.set(usable, { status: "pending", promise: usable });
+  thenableCache.set(usable, { s: 0, p: usable });
   usable.then(
-    (value: T) => {
-      thenableCache.set(usable, { status: "fulfilled", value });
+    (v: T) => {
+      thenableCache.set(usable, { s: 1, v });
     },
-    (reason: unknown) => {
-      thenableCache.set(usable, { status: "rejected", reason });
+    (r: unknown) => {
+      thenableCache.set(usable, { s: 2, r });
     },
   );
   throw usable;

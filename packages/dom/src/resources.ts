@@ -114,7 +114,7 @@ function upsertHeadResource(
   const safeHref = sanitizeResourceUrl(href);
   const skipAs = tag === "script" || kind === "stylesheet";
   const opts = options as { readonly as?: unknown; readonly crossOrigin?: unknown } | undefined;
-  const cacheKey = `${kind}|${skipAs ? "" : String(opts?.as ?? "")}|${safeHref}|${String(opts?.crossOrigin ?? "")}|${precedence ?? ""}`;
+  const cacheKey = `${kind}|${skipAs ? "" : (opts?.as ?? "")}|${safeHref}|${opts?.crossOrigin ?? ""}|${precedence ?? ""}`;
   const cache = getCache(doc);
   if (cache.has(cacheKey)) return;
   cache.add(cacheKey);

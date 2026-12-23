@@ -15,13 +15,17 @@ import type { DomEventBridge, DomEventHandler } from "./events.ts";
 
 export type DomHostConfig = HostConfig<Element, Text>;
 
-function applyStyleObject(
-  el: Element,
-  prevStyle: Readonly<Record<string, unknown>> | undefined,
-  nextStyle: Readonly<Record<string, unknown>> | undefined,
-): void {
+function applyStyleObject(el: Element, prev: unknown, next: unknown): void {
   const style = (el as HTMLElement).style;
   if (style === undefined) return;
+  const prevStyle =
+    typeof prev === "object" && prev !== null
+      ? (prev as Readonly<Record<string, unknown>>)
+      : undefined;
+  const nextStyle =
+    typeof next === "object" && next !== null
+      ? (next as Readonly<Record<string, unknown>>)
+      : undefined;
 
   if (prevStyle !== undefined) {
     for (const key in prevStyle) {
@@ -180,7 +184,7 @@ export function createDomHostConfig(
     }
   }
 
-  eventBridge.setFormSubmitHandler?.(dispatchFormSubmit);
+  eventBridge.sf?.(dispatchFormSubmit);
 
   function findNextHydratable(node: Node | null): Element | Text | null {
     for (let cur = node; cur !== null; cur = cur.nextSibling) {
@@ -320,7 +324,7 @@ export function createDomHostConfig(
                     `Expected \`${key}\` listener to be a function, instead got a value of \`${typeof nextValue}\` type.`,
                   );
                 };
-        eventBridge.setHandler(node, eventName, capture, fn);
+        eventBridge.sh(node, eventName, capture, fn);
         return;
       }
 
@@ -338,21 +342,13 @@ export function createDomHostConfig(
       }
 
       if (key === "style") {
-        applyStyleObject(
-          node,
-          typeof prevValue === "object" && prevValue !== null
-            ? (prevValue as Readonly<Record<string, unknown>>)
-            : undefined,
-          typeof nextValue === "object" && nextValue !== null
-            ? (nextValue as Readonly<Record<string, unknown>>)
-            : undefined,
-        );
+        applyStyleObject(node, prevValue, nextValue);
         return;
       }
 
       if (key === "value") {
         if (node.tagName === "SELECT" && nextValue === undefined) return;
-        if (prevValue === undefined || !eventBridge.isComposing(node)) {
+        if (prevValue === undefined || !eventBridge.ic(node)) {
           setControlledValue(node, nextValue);
         }
         return;

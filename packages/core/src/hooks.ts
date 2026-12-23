@@ -17,7 +17,7 @@ export interface EffectRecord {
 
 type StateHook = {
   readonly t: 0;
-  value: unknown;
+  v: unknown;
   dp: (action: unknown) => void;
   /** The latest render's reducer: it may close over newer props than the first one. */
   rd: (prev: unknown, action: unknown) => unknown;
@@ -32,7 +32,7 @@ type RefHook = {
 
 type MemoHook = {
   readonly t: 2;
-  value: unknown;
+  v: unknown;
   dp: Deps;
 };
 
@@ -43,7 +43,7 @@ type EffectHook = {
 
 type IdHook = {
   readonly t: 4;
-  value: string;
+  v: string;
 };
 
 type SyncStoreHook = {
@@ -129,15 +129,15 @@ function createStateSlot<TState, TAction>(
   const owner = ctx.ow;
   const slot: StateHook = {
     t: 0,
-    value: initial,
+    v: initial,
     rd: reduce as (prev: unknown, action: unknown) => unknown,
     dp(action: unknown): void {
       if (slot.q !== undefined && activeContext?.ow === owner) {
         slot.q.push(action);
       } else {
-        const next = slot.rd(slot.value, action);
-        if (Object.is(slot.value, next)) return;
-        slot.value = next;
+        const next = slot.rd(slot.v, action);
+        if (Object.is(slot.v, next)) return;
+        slot.v = next;
       }
       if (inTransition) markTransitionUpdate();
       owner.scheduleUpdate(inTransition ? "transition" : "default");
@@ -145,7 +145,7 @@ function createStateSlot<TState, TAction>(
   };
   if (deferInRender) slot.q = [];
   ctx.hk[idx] = slot;
-  return [slot.value as TState, slot.dp as Dispatch<TAction>];
+  return [slot.v as TState, slot.dp as Dispatch<TAction>];
 }
 
 export function useState<T>(
@@ -155,7 +155,7 @@ export function useState<T>(
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, 0);
-    return [slot.value as T, slot.dp as Dispatch<SetStateAction<T>>];
+    return [slot.v as T, slot.dp as Dispatch<SetStateAction<T>>];
   }
 
   const initial = typeof initialState === "function" ? (initialState as () => T)() : initialState;
@@ -185,12 +185,12 @@ export function useReducer<TState, TAction, TInit>(
     slot.rd = reducer as (prev: unknown, action: unknown) => unknown;
     const q = slot.q;
     if (q !== undefined && q.length > 0) {
-      let next = slot.value;
+      let next = slot.v;
       for (let i = 0; i < q.length; i += 1) next = slot.rd(next, q[i]);
       q.length = 0;
-      slot.value = next;
+      slot.v = next;
     }
-    return [slot.value as TState, slot.dp as Dispatch<TAction>];
+    return [slot.v as TState, slot.dp as Dispatch<TAction>];
   }
 
   const initial = init !== undefined ? init(initialArg as TInit) : (initialArg as TState);
@@ -214,15 +214,15 @@ export function useMemo<T>(factory: () => T, deps: Deps): T {
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, 2);
-    if (!depsChanged(slot.dp, deps)) return slot.value as T;
+    if (!depsChanged(slot.dp, deps)) return slot.v as T;
     const nextValue = factory();
-    slot.value = nextValue;
+    slot.v = nextValue;
     slot.dp = deps;
     return nextValue;
   }
 
   const value = factory();
-  ctx.hk[idx] = { t: 2, value, dp: deps };
+  ctx.hk[idx] = { t: 2, v: value, dp: deps };
   return value;
 }
 
@@ -284,7 +284,7 @@ export function useId(): string {
   const [ctx, idx, existing] = nextSlot();
 
   if (existing !== undefined) {
-    return assertHookTag(existing, 4).value;
+    return assertHookTag(existing, 4).v;
   }
 
   // Server and hydration derive ids from position. A client-only mount cannot: a new node can
@@ -293,7 +293,7 @@ export function useId(): string {
     ctx.sv === true
       ? `:r${ctx.tp}-${ctx.ic++}:`
       : `:c${ctx.ip ?? ""}${(clientIdCount++).toString(36)}:`;
-  ctx.hk[idx] = { t: 4, value };
+  ctx.hk[idx] = { t: 4, v: value };
   return value;
 }
 
@@ -372,10 +372,10 @@ let inTransition = false;
 let activeReverts: (() => void)[] | null = null;
 let activeTypes: string[] | null = null;
 let activeSubmit: {
-  readonly channel: FormStatusChannel;
-  readonly method: string;
-  readonly action: FormStatus["action"];
-  readonly event: unknown;
+  readonly c: FormStatusChannel;
+  readonly m: string;
+  readonly a: FormStatus["action"];
+  readonly e: unknown;
 } | null = null;
 const EMPTY_TYPES: readonly string[] = Object.freeze([]);
 
@@ -387,7 +387,7 @@ export function runWithActiveSubmit<T>(
   fn: () => T,
 ): T {
   const prev = activeSubmit;
-  activeSubmit = { channel, method, action, event };
+  activeSubmit = { c: channel, m: method, a: action, e: event };
   try {
     return fn();
   } finally {
@@ -456,8 +456,8 @@ export function beginTransitionSuspense(): () => void {
 }
 
 export function runTransition(scope: TransitionCallback): {
-  readonly result: unknown;
-  readonly updated: boolean;
+  readonly r: unknown;
+  readonly u: boolean;
 } {
   const prev = inTransition;
   const prevReverts = activeReverts;
@@ -472,7 +472,7 @@ export function runTransition(scope: TransitionCallback): {
   let published = false;
   const done = (): void => {
     for (const fn of local) deferReset(fn);
-    if (published) submit?.channel.publish(IDLE_FORM_STATUS);
+    if (published) submit?.c.pu(IDLE_FORM_STATUS);
   };
   let result: unknown;
   let threw = true;
@@ -490,22 +490,22 @@ export function runTransition(scope: TransitionCallback): {
   }
   if (isThenable(result)) {
     const prevented =
-      (submit?.event as { readonly defaultPrevented?: boolean } | null | undefined)
+      (submit?.e as { readonly defaultPrevented?: boolean } | null | undefined)
         ?.defaultPrevented === true;
     if (prevented && submit !== null) {
       published = true;
-      submit.channel.publish({
+      submit.c.pu({
         pending: true,
         data: null,
-        method: submit.method,
-        action: submit.action,
+        method: submit.m,
+        action: submit.a,
       });
     }
     if (local.length > 0 || published) result.then(done, done);
   } else if (local.length > 0) {
     queueMicrotask(done);
   }
-  return { result, updated };
+  return { r: result, u: updated };
 }
 
 export function scheduleTransitionReset(fn: () => void): boolean {
@@ -534,18 +534,18 @@ export type TransitionCallback = (() => void) | (() => PromiseLike<unknown>);
 
 export function useTransition(): readonly [boolean, (scope: TransitionCallback) => void] {
   const [isPending, setIsPending] = useState(false);
-  const tracker = useMemo(() => ({ active: 0 }), []);
+  const tracker = useMemo(() => ({ a: 0 }), []);
   const start = useCallback(
     (scope: TransitionCallback): void => {
       const settle = (): void => {
-        tracker.active -= 1;
-        if (tracker.active === 0) setIsPending(false);
+        tracker.a -= 1;
+        if (tracker.a === 0) setIsPending(false);
       };
-      tracker.active += 1;
+      tracker.a += 1;
       setIsPending(true);
       let result: unknown;
       try {
-        result = runTransition(scope).result;
+        result = runTransition(scope).r;
       } catch (err) {
         settle();
         throw err;
@@ -586,9 +586,9 @@ export function useDebugValue<T>(value: T, format?: (value: T) => unknown): void
  * the latest render's closure without triggering effect re-runs.
  */
 export function useEffectEvent<T extends (...args: never[]) => unknown>(handler: T): T {
-  const box = useMemo(() => ({ fn: handler }), []);
-  box.fn = handler;
-  return useCallback(((...args: never[]) => box.fn(...args)) as T, [box]);
+  const box = useMemo(() => ({ f: handler }), []);
+  box.f = handler;
+  return useCallback(((...args: never[]) => box.f(...args)) as T, [box]);
 }
 
 /**
@@ -625,10 +625,9 @@ export function useOptimistic<TState, TAction = TState>(
 
 interface ActionQueue<TState, TPayload> {
   /** The latest result, which may be ahead of what has rendered. */
-  state: TState;
-  action: (state: TState, payload: TPayload) => TState | Promise<TState>;
-  /** Each dispatch keeps the action that was current when it was made. */
-  readonly pending: [ActionQueue<TState, TPayload>["action"], TPayload][];
+  s: TState;
+  a: (state: TState, payload: TPayload) => TState | Promise<TState>;
+  readonly p: [ActionQueue<TState, TPayload>["a"], TPayload][];
 }
 
 function drainActions<TState, TPayload>(
@@ -638,14 +637,14 @@ function drainActions<TState, TPayload>(
   warnOutsideTransition: boolean,
 ): void {
   const stop = (error: unknown): void => {
-    queue.pending.length = 0;
+    queue.p.length = 0;
     fail(error);
   };
-  let entry = queue.pending[0];
+  let entry = queue.p[0];
   while (entry !== undefined) {
     let result: TState | Promise<TState>;
     try {
-      result = entry[0](queue.state, entry[1]);
+      result = entry[0](queue.s, entry[1]);
     } catch (error) {
       stop(error);
       return;
@@ -660,17 +659,17 @@ function drainActions<TState, TPayload>(
         );
       }
       result.then((next) => {
-        queue.state = next as TState;
-        queue.pending.shift();
+        queue.s = next as TState;
+        queue.p.shift();
         drainActions(queue, done, fail, warnOutsideTransition);
       }, stop);
       return;
     }
-    queue.state = result;
-    queue.pending.shift();
-    entry = queue.pending[0];
+    queue.s = result;
+    queue.p.shift();
+    entry = queue.p[0];
   }
-  done(queue.state);
+  done(queue.s);
 }
 
 /**
@@ -684,8 +683,8 @@ export function useActionState<TState, TPayload = void>(
   const [state, setState] = useState<TState>(initialState);
   const [isPending, setIsPending] = useState<boolean>(false);
   const [thrown, setThrown] = useState<{ readonly value: unknown } | null>(null);
-  const queue = useMemo<ActionQueue<TState, TPayload>>(() => ({ state, action, pending: [] }), []);
-  queue.action = action;
+  const queue = useMemo<ActionQueue<TState, TPayload>>(() => ({ s: state, a: action, p: [] }), []);
+  queue.a = action;
 
   if (thrown !== null) {
     throw thrown.value;
@@ -698,7 +697,7 @@ export function useActionState<TState, TPayload = void>(
         throw new EngineInvariantError("Cannot update action state while rendering.");
       }
       // Anything already queued is being drained and will reach this entry.
-      if (queue.pending.push([queue.action, payload]) > 1) return;
+      if (queue.p.push([queue.a, payload]) > 1) return;
       const commitInTransition = inTransition;
       setIsPending(true);
       const apply = (fn: () => void): void => {
@@ -736,7 +735,7 @@ export interface FormStatus {
 export interface FormStatusChannel {
   getSnapshot(): FormStatus;
   subscribe(listener: () => void): () => void;
-  publish(next: FormStatus): void;
+  pu(next: FormStatus): void;
 }
 
 export const IDLE_FORM_STATUS: FormStatus = Object.freeze({
@@ -755,7 +754,7 @@ export function createFormStatusChannel(): FormStatusChannel {
       listeners.add(l);
       return () => void listeners.delete(l);
     },
-    publish: (next) => {
+    pu: (next) => {
       current = next;
       for (const l of listeners) l();
     },

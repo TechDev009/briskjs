@@ -1,9 +1,8 @@
 import type { PriorityLane, ScheduledTask, Scheduler } from "./contracts.ts";
 
 interface QueuedWork {
-  readonly lane: PriorityLane;
-  readonly work: () => void;
-  canceled: boolean;
+  readonly w: () => void;
+  c: boolean;
 }
 
 const NOOP_TASK: ScheduledTask = { cancel() {} };
@@ -30,8 +29,8 @@ export function createMicrotaskScheduler(
       while (queue.length > 0) {
         const batch = queue.splice(0, queue.length);
         for (const item of batch) {
-          if (!item.canceled) {
-            item.work();
+          if (!item.c) {
+            item.w();
           }
         }
       }
@@ -51,7 +50,7 @@ export function createMicrotaskScheduler(
         return NOOP_TASK;
       }
 
-      const item: QueuedWork = { lane, work, canceled: false };
+      const item: QueuedWork = { w: work, c: false };
       queue.push(item);
 
       if (!scheduled && !flushing) {
@@ -61,7 +60,7 @@ export function createMicrotaskScheduler(
 
       return {
         cancel(): void {
-          item.canceled = true;
+          item.c = true;
         },
       };
     },
@@ -146,8 +145,8 @@ export function createTimeSlicedScheduler(options: TimeSlicedSchedulerOptions = 
     try {
       while (hasPending()) {
         const item = nextTask();
-        if (item !== undefined && !item.canceled) {
-          item.work();
+        if (item !== undefined && !item.c) {
+          item.w();
         }
         if (respectBudget && hasPending() && now() - start >= budget) {
           break;
@@ -174,7 +173,7 @@ export function createTimeSlicedScheduler(options: TimeSlicedSchedulerOptions = 
         return NOOP_TASK;
       }
 
-      const item: QueuedWork = { lane, work, canceled: false };
+      const item: QueuedWork = { w: work, c: false };
       if (lane === "default") defaultQueue.push(item);
       else transitionQueue.push(item);
 
@@ -185,7 +184,7 @@ export function createTimeSlicedScheduler(options: TimeSlicedSchedulerOptions = 
 
       return {
         cancel(): void {
-          item.canceled = true;
+          item.c = true;
         },
       };
     },

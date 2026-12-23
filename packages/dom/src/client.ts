@@ -71,11 +71,11 @@ function createInternalRoot(
     ou: options.onUncaughtError,
     oh: options.onHydrated,
     od: options.onDeleted,
-    isCU: isContinuous,
+    ic: isContinuous,
     identifierPrefix: options.identifierPrefix,
-    setPH: (handler) => eventBridge.setPH?.(handler),
-    mkPB(portalContainer: Element, reactParentHost: Element): EventBoundary {
-      return eventBridge.registerPortal(portalContainer, reactParentHost);
+    sp: (handler) => eventBridge.sp?.(handler),
+    mp(portalContainer: Element, reactParentHost: Element): EventBoundary {
+      return eventBridge.rp(portalContainer, reactParentHost);
     },
     mh(tag: string, hostNode: Element, props: Readonly<Record<string, unknown>>): boolean {
       const head = doc.head;
@@ -102,7 +102,7 @@ function createInternalRoot(
   activeRootsForFlush.add(root);
   let cancelHydrate: (() => void) | null = null;
   let queuedExplicit: unknown[] | null = null;
-  let queuedContinuous: { readonly target: unknown; readonly replay: () => void } | null = null;
+  let queuedContinuous: { readonly t: unknown; readonly r: () => void } | null = null;
 
   const domRoot: DomRoot = {
     render(element: unknown): void {
@@ -122,7 +122,7 @@ function createInternalRoot(
       cancelHydrate = null;
       root.unmount();
       devtools.unmount();
-      eventBridge.dispose();
+      eventBridge.ds();
       activeRootsForFlush.delete(root);
     },
     unstable_scheduleHydration(target: unknown): void {
@@ -130,7 +130,7 @@ function createInternalRoot(
         if (queuedExplicit === null) queuedExplicit = [target];
         else queuedExplicit.push(target);
       } else {
-        root.scheduleHydration(target);
+        root.sh(target);
       }
     },
   };
@@ -149,28 +149,28 @@ function createInternalRoot(
         cancelHydrate = null;
         task?.cancel();
         task = null;
-        eventBridge.setPH?.(undefined);
+        eventBridge.sp?.(undefined);
       };
       const run = (target?: unknown, replay?: (() => void) | false): boolean => {
         if (replay !== undefined) {
-          if (replay !== false) queuedContinuous = { target, replay };
+          if (replay !== false) queuedContinuous = { t: target, r: replay };
           return true;
         }
         if (cancelHydrate === null) return false;
         cancel();
         const blocked = root.hydrate(hydrateChildren, onHydrateError, target ?? true);
         replayForms();
-        for (const t of queuedExplicit ?? []) root.scheduleHydration(t);
+        for (const t of queuedExplicit ?? []) root.sh(t);
         queuedExplicit = null;
         if (queuedContinuous !== null) {
           const qc = queuedContinuous;
           queuedContinuous = null;
-          if (target === undefined) root.scheduleHydration(qc.target, qc.replay);
+          if (target === undefined) root.sh(qc.t, qc.r);
         }
         return blocked;
       };
       cancelHydrate = cancel;
-      eventBridge.setPH?.(run);
+      eventBridge.sp?.(run);
       task = scheduler.schedule("default", () => run());
     }
   }
