@@ -1239,11 +1239,18 @@ export function createReconciler<THostNode, TTextNode>(
         const next = patchOwner(node, node.c, node.props.children, at, ".s");
         const sib = host.siblingAfter;
         const cd = host.commentData;
-        if (hydrationCursors !== null && at !== null && sib !== undefined && cd?.(at) === "/$") {
-          const last = edgeHostNode(next, true);
-          let cur = last !== null ? sib(last) : null;
-          while (cur !== null && cur !== at && cd(cur) !== null) cur = sib(cur);
-          if (cur !== null && cur !== at) reportHydrationMismatch();
+        if (
+          hydrationCursors !== null &&
+          at !== null &&
+          sib !== undefined &&
+          cd?.(at) === (node.props["_a"] === true ? "/&" : "/$")
+        ) {
+          let cur: THostNode | TTextNode | null = hydrationCursors.get(node.pa) ?? null;
+          let extra = false;
+          for (; cur !== null && cur !== at; cur = sib(cur)) {
+            if (cd(cur) === null) extra = true;
+          }
+          if (extra && cur === at) reportHydrationMismatch();
         }
         return next;
       } finally {
@@ -1455,7 +1462,7 @@ export function createReconciler<THostNode, TTextNode>(
       listCoord?.register(node.id);
       waitingOn.delete(node);
       if (deferBoundaries && deferHydrationBoundary(node)) return node.c;
-      const ownMarkers = hydrationCursors !== null && !act ? findBoundaryMarkers(node) : null;
+      const ownMarkers = hydrationCursors !== null ? findBoundaryMarkers(node) : null;
       if (
         ownMarkers !== null &&
         hydrationCursors !== null &&
