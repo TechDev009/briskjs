@@ -1113,8 +1113,12 @@ export function createReconciler<THostNode, TTextNode>(
         }
         if (!saved?.has(mounted.el)) {
           const prevStyle = mounted.props["style"] as Readonly<Record<string, unknown>> | undefined;
-          save(mounted.el, prevStyle?.["display"]);
+          save(mounted.el, mounted.ref !== null ? mounted : prevStyle?.["display"]);
           host.setProp(mounted.el, "style" as SafePropKey, undefined, { display: "none" });
+          if (mounted.ref !== null) {
+            detachRef(mounted.ref, mounted.rc);
+            mounted.rc = undefined;
+          }
         }
         return;
       }
@@ -1164,21 +1168,26 @@ export function createReconciler<THostNode, TTextNode>(
     function restoreSuspendedElements(node: MountedSuspense<THostNode, TTextNode>): void {
       if (node.h !== null) {
         for (const [hostNode, savedVal] of node.h) {
-          if (
-            savedVal !== null &&
-            typeof savedVal === "object" &&
-            (savedVal as MountedNode<THostNode, TTextNode>).k === K_TEXT
-          ) {
-            const textNode = savedVal as MountedText<TTextNode>;
-            host.setText(textNode.el, textNode.tx);
-          } else {
-            host.setProp(
-              hostNode as THostNode,
-              "style" as SafePropKey,
-              { display: "none" },
-              savedVal !== undefined ? { display: savedVal } : undefined,
-            );
+          let display = savedVal;
+          if (savedVal !== null && typeof savedVal === "object") {
+            const m = savedVal as MountedNode<THostNode, TTextNode>;
+            if (m.k === K_TEXT) {
+              host.setText(m.el, m.tx);
+              continue;
+            }
+            if (m.k === K_ELEMENT) {
+              display = (m.props["style"] as Readonly<Record<string, unknown>> | undefined)?.[
+                "display"
+              ];
+              if (m.ref !== null) m.rc = applyRef(null, undefined, m.ref, m.el);
+            }
           }
+          host.setProp(
+            hostNode as THostNode,
+            "style" as SafePropKey,
+            { display: "none" },
+            display !== undefined ? { display } : undefined,
+          );
         }
         node.h = null;
       }
@@ -2488,7 +2497,9 @@ export function createReconciler<THostNode, TTextNode>(
             (p.children as VNode | undefined)?.props?.["hidden"] !== true &&
             prev.h === null
           ) {
-            updateDehydratedActivity(prev, p, contextMap, anchor);
+            if (prev.props !== p || prev.cx !== contextMap) {
+              updateDehydratedActivity(prev, p, contextMap, anchor);
+            }
           } else {
             prev.props = p;
             prev.cx = contextMap;
@@ -2906,8 +2917,16 @@ export function createReconciler<THostNode, TTextNode>(
         if (remove) node.bk.unmount();
       } else if (node.k === K_ELEMENT || node.k === K_FRAGMENT || node.k === K_PORTAL) {
         if (node.k === K_PORTAL) node.bd.release?.();
-        if (node.k === K_ELEMENT && (node.ref !== null || node.rc !== undefined)) {
-          detachRef(node.ref, node.rc);
+        if (node.k === K_ELEMENT) {
+          if (node.ref !== null || node.rc !== undefined) detachRef(node.ref, node.rc);
+          if (!remove) {
+            for (const k in node.props) {
+              if (isEventPropName(k)) {
+                const sk = host.security.validatePropKey(k);
+                if (sk !== null) host.setProp(node.el, sk, node.props[k], undefined);
+              }
+            }
+          }
         }
         const rmChild =
           node.k === K_PORTAL || (node.k === K_ELEMENT && node.h)

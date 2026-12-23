@@ -73,6 +73,7 @@ const reactCjs = {
 };
 const reactDomCjs = {
   ...ReactDom,
+  unstable_runWithPriority: (_p, fn) => fn(),
   default: ReactDom,
 };
 const reactDomClientCjs = {
@@ -553,6 +554,7 @@ async function runFile(filename) {
   const SchedulerShim = {
     log: (v) => logs.push(v),
     unstable_now: () => performance.now(),
+    unstable_advanceTime: () => {},
     unstable_NormalPriority: 3,
     unstable_UserBlockingPriority: 2,
     unstable_ImmediatePriority: 1,

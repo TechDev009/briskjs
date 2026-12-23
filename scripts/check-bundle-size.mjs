@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 24 * 1024, // 24,297 B actual; includes partial/selective hydration & Activity markers
+    maxGzipBytes: 24.25 * 1024, // 24,678 B actual; includes Activity ref detach & hydration unwind listener cleanup
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 27.25 * 1024, // 27,716 B actual; includes partial/selective hydration & Activity markers
+    maxGzipBytes: 27.5 * 1024, // 27,919 B actual; includes Activity ref detach & hydration unwind listener cleanup
   },
   {
     label: "Server SSR (@reactant/dom/server)",
