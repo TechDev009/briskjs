@@ -4,7 +4,7 @@
 
 Swap your bundler aliases — keep your components, hooks, SSR pipeline, and favorite npm packages untouched.
 
-- **2.72× smaller** gzipped browser client bundle than React 19 (`24.75 KB` vs `67.32 KB`; full DOM barrel `27.86 KB`)
+- **2.72× smaller** gzipped browser client bundle than React 19 (`24.74 KB` vs `67.32 KB`; full DOM barrel `27.84 KB`)
 - **Up to 39× faster** row swaps (Block) and **1.54× faster** SSR `renderToString`
 - **22/22 unpatched npm libraries** verified in headless Chromium (Radix UI, Framer Motion, React Hook Form, TanStack Query, Zustand, Jotai, `cmdk`, `react-aria-components`, and more)
 - **18/18 public OSS component flows** verified (`excalidraw`, `calcom`, `shadcn/ui` v4) plus **10/10 `nifra/site` routes** (`8/10` byte-for-byte SSR match with React 19.3.1)
@@ -90,7 +90,7 @@ Median of 7 runs, 1,000 rows, production minified, `happy-dom` (`npm run bench`)
 
 | Benchmark | React 19 | Preact | Reactant VDOM | Reactant Block | vs React 19 |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `24.75 KB` | `24.75 KB` | **2.72× smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `24.74 KB` | `24.74 KB` | **2.72× smaller** |
 | Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46× faster** |
 | Update every 10th row | `0.91 ms` | `1.98 ms` | `0.92 ms` | `0.20 ms` | **4.45× faster** |
 | Swap 2 rows (1 ↔ 998) | `7.31 ms` | `1.98 ms` | `0.87 ms` | `0.19 ms` | **39.30× faster** |
