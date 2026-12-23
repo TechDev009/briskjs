@@ -21,6 +21,7 @@ const isTargetOnly = (n: string): boolean =>
   n === "scroll" || n === "scrollend" || n === "toggle" || n === "beforetoggle";
 const NON_BUBBLING_ROOT =
   /^(abort|beforetoggle|cancel|canplay|canplaythrough|close|durationchange|emptied|encrypted|ended|error|invalid|load|loadeddata|loadedmetadata|loadstart|pause|play|playing|progress|ratechange|resize|scroll|scrollend|seeked|seeking|stalled|suspend|timeupdate|toggle|volumechange|waiting)$/;
+const POLYFILLED = /^(textInput|composition(start|end|update))$/;
 
 /** `onSelect` is derived from whatever can move a selection, as in React. */
 const SELECT_SOURCES = [
@@ -421,8 +422,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       map = new Map<string, EventListener>();
       containerListeners.set(container, map);
     }
+    const poly = POLYFILLED.test(eventName);
     const capKey = `${eventName}:cap`;
-    if (!map.has(capKey)) {
+    if (!poly && !map.has(capKey)) {
       const capListener: EventListener = (evt: Event): void => {
         if (!owns(container, evt.target)) return;
         dispatchDelegated(eventName, evt, true);
@@ -444,7 +446,12 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     }
     if (!NON_BUBBLING_ROOT.test(eventName) && !map.has(eventName)) {
       const bubbleListener: EventListener = (evt: Event): void => {
-        if (owns(container, evt.target)) dispatchDelegated(eventName, evt, false);
+        if (!owns(container, evt.target)) return;
+        if (poly) {
+          if (!dispatchDelegated(eventName, evt, true)) dispatchDelegated(eventName, evt, false);
+        } else {
+          dispatchDelegated(eventName, evt, false);
+        }
       };
       container.addEventListener(eventName, bubbleListener, false);
       map.set(eventName, bubbleListener);

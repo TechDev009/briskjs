@@ -3040,6 +3040,7 @@ export function createReconciler<THostNode, TTextNode>(
             hydrationPending = false;
             earlyHandler = pendingErrorHandler;
             pendingErrorHandler = undefined;
+            hostHooks.sp?.(undefined);
             host.clearChildren?.(container);
           }
           const prevTrans = setRenderingTransition(fromTransition || isInTransition());
@@ -3129,6 +3130,11 @@ export function createReconciler<THostNode, TTextNode>(
               const mm = err === MISMATCH ? pendingMismatch : null;
               hydrationPending = true;
               pendingErrorHandler = onRecoverableError;
+              hostHooks.sp?.((_t, replay) => {
+                if (replay !== undefined || !hydrationPending) return false;
+                run(false);
+                return false;
+              });
               reportUncaughtError(mm !== null ? lastThrown : err, () => {
                 if (!hydrationPending) return;
                 run(mm !== null || hasCause, mm !== null ? MISMATCH : cause);
@@ -3150,6 +3156,7 @@ export function createReconciler<THostNode, TTextNode>(
             deferBoundaries = false;
             hydrationCursors = null;
           }
+          if (pendingHydrations === null) hostHooks.sp?.(undefined);
           commitEffects();
           if (hasCause && !recoveryCaught && cause !== MISMATCH) {
             onRecoverableError?.(
@@ -3181,6 +3188,7 @@ export function createReconciler<THostNode, TTextNode>(
       unmount(): void {
         if (hydrationPending) {
           hydrationPending = false;
+          hostHooks.sp?.(undefined);
           host.clearChildren?.(container);
         }
         if (rootNode !== null) {

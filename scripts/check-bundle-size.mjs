@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 27.5 * 1024, // 27,919 B actual; includes Activity ref detach & hydration unwind listener cleanup
+    maxGzipBytes: 27.625 * 1024, // 28,176 B actual; includes polyfilled event per-root dispatch & suspended root click hydration
   },
   {
     label: "Server SSR (@reactant/dom/server)",
