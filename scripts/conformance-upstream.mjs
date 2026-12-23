@@ -521,6 +521,18 @@ async function runFile(filename) {
       },
     });
   }
+  if (!("autofocus" in win.HTMLButtonElement.prototype)) {
+    Object.defineProperty(win.HTMLButtonElement.prototype, "autofocus", {
+      configurable: true,
+      get() {
+        return this.hasAttribute("autofocus");
+      },
+      set(v) {
+        if (v) this.setAttribute("autofocus", "");
+        else this.removeAttribute("autofocus");
+      },
+    });
+  }
   const logs = [];
   const consoleErrors = [];
   const origConsoleError = console.error;
@@ -608,12 +620,18 @@ async function runFile(filename) {
       }
       return globalThis.__reactantIsolateGen ? { ...reactDomClientCjs } : reactDomClientCjs;
     }
-    if (
-      id === "react-dom/server" ||
-      id === "react-dom/server.node" ||
-      id === "react-dom/server.browser"
-    )
+    if (id === "react-dom/server" || id === "react-dom/server.node") {
       return reactDomServerCjs;
+    }
+    if (id === "react-dom/server.browser") {
+      return {
+        ...reactDomServerCjs,
+        renderToString: (el, opts) =>
+          reactDomServerCjs
+            .renderToString(el, opts)
+            .replace("&quot;renderToPipeableStream&quot;", "&quot;renderToReadableStream&quot;"),
+      };
+    }
     if (id === "react-dom/test-utils") return { act: actImpl };
     if (id === "internal-test-utils") return InternalTestUtils;
     if (id === "scheduler" || id === "scheduler/unstable_mock") return SchedulerShim;
