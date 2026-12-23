@@ -57,9 +57,9 @@ type SyncStoreHook = {
 export type HookSlot = StateHook | RefHook | MemoHook | EffectHook | IdHook | SyncStoreHook;
 
 export interface ActiveComponentContext {
-  readonly owner: HookOwner;
+  readonly ow: HookOwner;
   readonly tp: string;
-  readonly hooks: HookSlot[];
+  readonly hk: HookSlot[];
   hi: number;
   ic: number;
   readonly sv?: boolean;
@@ -94,7 +94,7 @@ function requireActiveContext(): ActiveComponentContext {
 function nextSlot(): readonly [ActiveComponentContext, number, HookSlot | undefined] {
   const ctx = requireActiveContext();
   const idx = ctx.hi++;
-  return [ctx, idx, ctx.hooks[idx]];
+  return [ctx, idx, ctx.hk[idx]];
 }
 
 function assertHookTag<T extends HookSlot["t"]>(
@@ -126,13 +126,13 @@ function createStateSlot<TState, TAction>(
   reduce: (prev: TState, action: TAction) => TState,
   deferInRender = false,
 ): readonly [TState, Dispatch<TAction>] {
-  const owner = ctx.owner;
+  const owner = ctx.ow;
   const slot: StateHook = {
     t: 0,
     value: initial,
     rd: reduce as (prev: unknown, action: unknown) => unknown,
     dp(action: unknown): void {
-      if (slot.q !== undefined && activeContext?.owner === owner) {
+      if (slot.q !== undefined && activeContext?.ow === owner) {
         slot.q.push(action);
       } else {
         const next = slot.rd(slot.value, action);
@@ -144,7 +144,7 @@ function createStateSlot<TState, TAction>(
     },
   };
   if (deferInRender) slot.q = [];
-  ctx.hooks[idx] = slot;
+  ctx.hk[idx] = slot;
   return [slot.value as TState, slot.dp as Dispatch<TAction>];
 }
 
@@ -205,7 +205,7 @@ export function useRef<T>(initialValue: T): RefObject<T> {
   }
 
   const ref: RefObject<T> = { current: initialValue };
-  ctx.hooks[idx] = { t: 1, ref: ref as RefObject<unknown> };
+  ctx.hk[idx] = { t: 1, ref: ref as RefObject<unknown> };
   return ref;
 }
 
@@ -222,7 +222,7 @@ export function useMemo<T>(factory: () => T, deps: Deps): T {
   }
 
   const value = factory();
-  ctx.hooks[idx] = { t: 2, value, dp: deps };
+  ctx.hk[idx] = { t: 2, value, dp: deps };
   return value;
 }
 
@@ -251,7 +251,7 @@ function registerEffect(timing: 0 | 1 | 2, create: EffectCallback, deps: Deps): 
     dp: deps,
     pn: true,
   };
-  ctx.hooks[idx] = { t: 3, rc: record };
+  ctx.hk[idx] = { t: 3, rc: record };
   ctx.qe(record);
 }
 
@@ -293,7 +293,7 @@ export function useId(): string {
     ctx.sv === true
       ? `:r${ctx.tp}-${ctx.ic++}:`
       : `:c${ctx.ip ?? ""}${(clientIdCount++).toString(36)}:`;
-  ctx.hooks[idx] = { t: 4, value };
+  ctx.hk[idx] = { t: 4, value };
   return value;
 }
 
@@ -318,7 +318,7 @@ export function useSyncExternalStore<T>(
     return snapshot;
   }
 
-  const owner = ctx.owner;
+  const owner = ctx.ow;
   const slot: SyncStoreHook = {
     t: 5,
     sn: snapshot,
@@ -343,7 +343,7 @@ export function useSyncExternalStore<T>(
       pn: true,
     },
   };
-  ctx.hooks[idx] = slot;
+  ctx.hk[idx] = slot;
   ctx.qe(slot.rc);
 
   return snapshot;

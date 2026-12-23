@@ -244,9 +244,9 @@ function createServerHookContext(
   scheduleUpdate: () => void,
 ): ActiveComponentContext {
   return {
-    owner: { id: 0, scheduleUpdate },
+    ow: { id: 0, scheduleUpdate },
     tp,
-    hooks: [],
+    hk: [],
     hi: 0,
     ic: 0,
     sv: true,
