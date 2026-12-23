@@ -509,6 +509,18 @@ async function runFile(filename) {
       }
     };
   }
+  if (!("nonce" in win.HTMLElement.prototype)) {
+    const origGetAttr = win.Element.prototype.getAttribute;
+    Object.defineProperty(win.HTMLElement.prototype, "nonce", {
+      configurable: true,
+      get() {
+        return origGetAttr.call(this, "nonce") ?? "";
+      },
+      set(v) {
+        this.setAttribute("nonce", String(v));
+      },
+    });
+  }
   const logs = [];
   const consoleErrors = [];
   const origConsoleError = console.error;
@@ -617,10 +629,9 @@ async function runFile(filename) {
       return { ReadableStream, WritableStream, TransformStream };
     }
     if (id === "internal-test-utils/shouldIgnoreConsoleError") return () => true;
+    if (id === "react-dom/static" || id === "react-dom/static.browser") return reactDomServerCjs;
     // Not implemented or not installed: only the tests that use them should fail.
     if (
-      id === "react-dom/static" ||
-      id === "react-dom/static.browser" ||
       id === "react-noop-renderer" ||
       id === "prop-types" ||
       id === "immutable" ||

@@ -199,6 +199,9 @@ interface SuspenseStreamCollector {
   nextId: number;
   readonly onError: ((error: unknown) => unknown) | undefined;
   readonly pending: PendingSuspenseBoundary[];
+  hasFormAction?: boolean;
+  readonly resumeMap?: ReadonlyMap<string, number>;
+  readonly unresolved?: Map<number, string>;
 }
 
 /** State shared by one synchronous render pass. */
@@ -583,6 +586,8 @@ function renderElement(
       formPrefix =
         (fa.name ? `<input type="hidden" name="${escapeHtml(fa.name)}"/>` : "") +
         renderHiddenActionFields(fa.data);
+    } else if (typeof props["action"] === "function" && pass.collector !== null) {
+      pass.collector.hasFormAction = true;
     }
   } else if (tag === "button" || tag === "input") {
     const fa = resolveFormAction(props["formAction"], pass);
@@ -596,6 +601,8 @@ function renderElement(
         name: props["name"] ?? fa.name,
       };
       actionSuffix = renderHiddenActionFields(fa.data);
+    } else if (typeof props["formAction"] === "function" && pass.collector !== null) {
+      pass.collector.hasFormAction = true;
     }
   }
 
@@ -697,11 +704,25 @@ function renderSuspense(
     return `\0SL:${idx}\0`;
   }
 
+  const resumeId = pass.collector?.resumeMap?.get(treePath);
+  const throttle = readThrottle(vnode.props["unstable_throttle"]);
   try {
     const content = attempt(pass, () =>
       renderChild(children, pass, contextMap, `${treePath}.s`, cursor),
     );
     if (cursor !== undefined) cursor.prevWasText = false;
+    if (resumeId !== undefined && pass.collector !== null) {
+      pass.collector.pending.push({
+        id: resumeId,
+        promise: Promise.resolve(),
+        children,
+        contextMap,
+        treePath: `${treePath}.s`,
+        attempts: 0,
+        resolvedHtml: content,
+        ...(throttle !== undefined ? { throttle } : {}),
+      });
+    }
     return `${open}${content}${close}`;
   } catch (thrown) {
     // As in React, a boundary whose content throws ships its fallback and the client retries.
@@ -710,8 +731,8 @@ function renderSuspense(
     if (cursor !== undefined) cursor.prevWasText = false;
     const fallback = renderChild(vnode.props["fallback"], pass, contextMap, `${treePath}.sf`);
     if (suspended && pass.collector !== null) {
-      const id = pass.collector.nextId++;
-      const throttle = readThrottle(vnode.props["unstable_throttle"]);
+      const id = resumeId ?? pass.collector.nextId++;
+      pass.collector.unresolved?.set(id, treePath);
       pass.collector.pending.push({
         id,
         promise: thrown,
@@ -1109,14 +1130,51 @@ export function renderToStaticMarkup(element: unknown, options: ServerRenderOpti
 }
 
 // Removes the fallback up to this boundary's own closing marker (nested ones are counted),
-// then moves the streamed content into its place. Coalesces pending reveals onto one timer
-// and tracks when nested boundary templates become visible (`$RM`).
+// then moves the streamed content into its place. Coalesces pending reveals onto one timer,
+// waits for boundary stylesheets when passed, and tracks nested template reveal times (`$RM`).
 const STREAM_SWAP_RUNTIME =
-  'var $RG=300,$RT=typeof performance!="undefined"?performance.now():0,$RM={},$RQ=[],$RX=0,$RD=0;function $RF(){$RX=0;var n=Math.max(typeof performance!="undefined"?performance.now():0,$RD),x=1/0,i=0,j=0,e;while(i<$RQ.length){e=$RQ[i++];if(e[0]<=n)e[1](n);else{if(e[0]<x)x=e[0];$RQ[j++]=e}}$RQ.length=j;if(x<1/0){$RD=x;$RX=setTimeout($RF,x-n)}}function $RS(d,n){if($RX){if(d>=$RD)return;clearTimeout($RX)}$RD=d;$RX=setTimeout($RF,d-n)}function $RC(b,s,g){var d=document,w=typeof g=="number"?g:$RG,n=typeof performance!="undefined"?performance.now():0,r=function(u){var t=d.getElementById(b),c=d.getElementById(s),p,m,k=0,q,i;if(!t||!c)return;delete $RM[b];if(c.querySelectorAll){q=c.querySelectorAll(\'template[id^="B:"]\');for(i=0;i<q.length;i++)$RM[q[i].id]=u}p=t.parentNode;while(m=t.nextSibling){if(m.nodeType==8){if(m.data=="/$"){if(!k)break;k--}else if(m.data.charAt(0)=="$")k++}p.removeChild(m)}while(m=c.firstChild)p.insertBefore(m,t);t.remove();c.remove()};if(w>0){var a=($RM[b]!==undefined?$RM[b]:$RT)+w;if(a>n){$RQ.push([a,r]);$RS(a,n);return}}r(n)}';
+  'var $RG=300,$RT=typeof performance!="undefined"?performance.now():0,$RM={},$RQ=[],$RX=0,$RD=0;function $RF(){$RX=0;var n=Math.max(typeof performance!="undefined"?performance.now():0,$RD),x=1/0,i=0,j=0,e;while(i<$RQ.length){e=$RQ[i++];if(e[0]<=n)e[1](n);else{if(e[0]<x)x=e[0];$RQ[j++]=e}}$RQ.length=j;if(x<1/0){$RD=x;$RX=setTimeout($RF,x-n)}}function $RS(d,n){if($RX){if(d>=$RD)return;clearTimeout($RX)}$RD=d;$RX=setTimeout($RF,d-n)}function $RC(b,s,m,g){var d=document,h=Array.isArray(m),w=typeof(h?g:m)=="number"?(h?g:m):$RG,r=function(u){var t=d.getElementById(b),c=d.getElementById(s),p,k=0,q,i,x;if(!t||!c)return;delete $RM[b];if(c.querySelectorAll){q=c.querySelectorAll(\'template[id^="B:"]\');for(i=0;i<q.length;i++)$RM[q[i].id]=u}p=t.parentNode;while(x=t.nextSibling){if(x.nodeType==8){if(x.data=="/$"){if(!k)break;k--}else if(x.data.charAt(0)=="$")k++}p.removeChild(x)}while(x=c.firstChild)p.insertBefore(x,t);t.remove();c.remove()},go=function(base){var n=typeof performance!="undefined"?performance.now():0;if(w>0){var a=base+w;if(a>n){$RQ.push([a,r]);$RS(a,n);return}}r(n)};if(h&&m.length){var c=d.getElementById(s),ls=c&&c.querySelectorAll?c.querySelectorAll(\'link[rel="stylesheet"]\'):[],rem=ls.length,i,el,done=function(){if(--rem<=0)go(typeof performance!="undefined"?performance.now():0)};if(rem){for(i=0;i<ls.length;i++){el=ls[i];el.onload=el.onerror=done;if(d.head)d.head.appendChild(el)}return}}go($RM[b]!==undefined?$RM[b]:$RT)}';
+
+const FORM_REPLAY_RUNTIME =
+  '(function(d){if(d.$rfl)return;var q=d.$rfq=[];d.$rfl=function(e){var f=e.target,s=e.submitter;if(f&&f.tagName=="FORM"&&(!s||!s.getAttribute("formaction"))&&!f.getAttribute("action")){e.preventDefault();q.push([f,s||null])}};d.addEventListener("submit",d.$rfl,true);d.$rfr=function(c){if(d.$rfl){d.removeEventListener("submit",d.$rfl,true);d.$rfl=0}for(var i=0,E=(d.defaultView&&d.defaultView.Event)||Event;i<q.length;){var x=q[i];if(c.contains(x[0])){q.splice(i,1);var e=new E("submit",{bubbles:true,cancelable:true});Object.defineProperty(e,"submitter",{value:x[1],configurable:true});x[0].dispatchEvent(e)}else i++}}})(document)';
+
+function extractBoundaryStylesheets(html: string): string[][] {
+  const sheets: string[][] = [];
+  const re = /<link\b[^>]*\brel="stylesheet"[^>]*>/g;
+  for (const match of html.matchAll(re)) {
+    const tag = match[0];
+    if (!/\bprecedence="/.test(tag)) continue;
+    const href = /\bhref="([^"]+)"/.exec(tag)?.[1];
+    if (href !== undefined) sheets.push([href]);
+  }
+  return sheets;
+}
 
 export interface ServerRenderWithHeadResult {
   readonly html: string;
   readonly head: string;
+}
+
+export interface PostponedState {
+  readonly throttle?: number;
+  readonly boundaries: Readonly<Record<string, string>>;
+}
+
+export interface NodeReadableLike {
+  on(event: "data", listener: (chunk: Uint8Array) => void): this;
+  on(event: "end", listener: () => void): this;
+  on(event: "error", listener: (error: Error) => void): this;
+}
+
+export interface PrerenderNodeStreamResult {
+  readonly prelude: NodeReadableLike;
+  readonly postponed: PostponedState | null;
+}
+
+interface InternalStreamOptions extends ServerRenderOptions {
+  readonly resumeMap?: ReadonlyMap<string, number>;
+  readonly unresolved?: Map<number, string>;
+  readonly skipShell?: boolean;
 }
 
 /**
@@ -1129,12 +1187,25 @@ export function renderToReadableStream(
   element: unknown,
   options: ServerRenderOptions = {},
 ): Promise<ReactDOMServerReadableStream> {
+  return renderToReadableStreamInternal(element, options);
+}
+
+function renderToReadableStreamInternal(
+  element: unknown,
+  options: InternalStreamOptions = {},
+): Promise<ReactDOMServerReadableStream> {
   if (options.signal?.aborted) {
     return Promise.reject(options.signal.reason ?? new Error("aborted"));
   }
 
   const security = createSecuritySink(options.securityPolicy);
-  const collector: SuspenseStreamCollector = { nextId: 0, pending: [], onError: options.onError };
+  const collector: SuspenseStreamCollector = {
+    nextId: 0,
+    pending: [],
+    onError: options.onError,
+    ...(options.resumeMap !== undefined ? { resumeMap: options.resumeMap } : {}),
+    ...(options.unresolved !== undefined ? { unresolved: options.unresolved } : {}),
+  };
   const nonceAttr = options.nonce ? ` nonce="${escapeHtml(options.nonce)}"` : "";
   const throttle =
     typeof options.unstable_suspenseThrottle === "number" &&
@@ -1167,8 +1238,13 @@ export function renderToReadableStream(
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller): void {
-      if (head !== null && head.length > 0) controller.enqueue(encoder.encode(head.join("")));
-      controller.enqueue(encoder.encode(shellHtml));
+      if (options.skipShell !== true) {
+        if (head !== null && head.length > 0) controller.enqueue(encoder.encode(head.join("")));
+        controller.enqueue(encoder.encode(shellHtml));
+        if (collector.hasFormAction === true) {
+          controller.enqueue(encoder.encode(`<script${nonceAttr}>${FORM_REPLAY_RUNTIME}</script>`));
+        }
+      }
 
       const close = (): void => {
         closed = true;
@@ -1182,7 +1258,9 @@ export function renderToReadableStream(
         return;
       }
 
-      controller.enqueue(encoder.encode(`<script${nonceAttr}>${STREAM_SWAP_RUNTIME}</script>`));
+      if (options.skipShell !== true) {
+        controller.enqueue(encoder.encode(`<script${nonceAttr}>${STREAM_SWAP_RUNTIME}</script>`));
+      }
 
       let activeCount = 0;
 
@@ -1206,6 +1284,7 @@ export function renderToReadableStream(
             nextId: collector.nextId,
             pending: [],
             onError: collector.onError,
+            ...(collector.unresolved !== undefined ? { unresolved: collector.unresolved } : {}),
           };
           try {
             const resolvedHtml =
@@ -1217,13 +1296,16 @@ export function renderToReadableStream(
                 boundary.treePath,
               );
             collector.nextId = nestedCollector.nextId;
+            collector.unresolved?.delete(boundary.id);
             const throttlePrefix =
               throttle !== undefined && throttle !== 300 && !emittedThrottle
                 ? `$RG=${throttle};`
                 : "";
             if (throttlePrefix !== "") emittedThrottle = true;
+            const sheets = extractBoundaryStylesheets(resolvedHtml);
+            const sheetsArg = sheets.length > 0 ? `,${JSON.stringify(sheets)}` : "";
             const throttleArg = boundary.throttle !== undefined ? `,${boundary.throttle}` : "";
-            const chunk = `<div hidden id="S:${boundary.id}">${resolvedHtml}</div><script${nonceAttr}>${throttlePrefix}$RC("B:${boundary.id}","S:${boundary.id}"${throttleArg})</script>`;
+            const chunk = `<div hidden id="S:${boundary.id}">${resolvedHtml}</div><script${nonceAttr}>${throttlePrefix}$RC("B:${boundary.id}","S:${boundary.id}"${sheetsArg}${throttleArg})</script>`;
             if (boundary.flushGate !== undefined) {
               activeCount += 1;
               const emit = (): void => {
@@ -1290,12 +1372,19 @@ export function renderToPipeableStream(
   element: unknown,
   options: RenderToPipeableStreamOptions = {},
 ): PipeableStream {
+  return createPipeableStream(element, options);
+}
+
+function createPipeableStream(
+  element: unknown,
+  options: RenderToPipeableStreamOptions & InternalStreamOptions = {},
+): PipeableStream {
   const abortController = new AbortController();
   const signal = options.signal
     ? AbortSignal.any([options.signal, abortController.signal])
     : abortController.signal;
 
-  const streamPromise = renderToReadableStream(element, { ...options, signal });
+  const streamPromise = renderToReadableStreamInternal(element, { ...options, signal });
   let started = false;
 
   streamPromise.then(
@@ -1369,4 +1458,70 @@ export function renderToStringWithHead(
   const head: string[] = [];
   const html = renderRootToString(element, options, false, head);
   return { html, head: head.join("") };
+}
+
+/**
+ * Static prerendering with postponed Suspense state for `resumeToPipeableStream`.
+ * Captures the shell and unresolved boundary tree paths while preserving
+ * `unstable_suspenseThrottle` across the resume.
+ */
+export async function prerenderToNodeStream(
+  element: unknown,
+  options: ServerRenderOptions = {},
+): Promise<PrerenderNodeStreamResult> {
+  const unresolved = new Map<number, string>();
+  const stream = await renderToReadableStreamInternal(element, { ...options, unresolved });
+  const chunks: Uint8Array[] = [];
+  const reader = stream.getReader();
+  while (true) {
+    const step = await reader.read();
+    if (step.done) break;
+    chunks.push(step.value);
+  }
+  const boundaries: Record<string, string> = {};
+  for (const [id, path] of unresolved) boundaries[String(id)] = path;
+  const hasBoundaries = unresolved.size > 0;
+  const postponed: PostponedState | null = hasBoundaries
+    ? {
+        ...(options.unstable_suspenseThrottle !== undefined
+          ? { throttle: options.unstable_suspenseThrottle }
+          : {}),
+        boundaries,
+      }
+    : null;
+  const prelude: NodeReadableLike = {
+    on(event, listener) {
+      if (event === "data") {
+        queueMicrotask(() => {
+          for (const c of chunks) (listener as (chunk: Uint8Array) => void)(c);
+        });
+      } else if (event === "end") {
+        queueMicrotask(() => (listener as () => void)());
+      }
+      return this;
+    },
+  };
+  return { prelude, postponed };
+}
+
+/**
+ * Resumes a postponed prerender, flushing newly resolved Suspense boundaries
+ * while preserving the prerender's `unstable_suspenseThrottle`.
+ */
+export function resumeToPipeableStream(
+  element: unknown,
+  postponedState: PostponedState,
+  options: RenderToPipeableStreamOptions = {},
+): PipeableStream {
+  const resumeMap = new Map<string, number>();
+  for (const [id, path] of Object.entries(postponedState.boundaries)) {
+    resumeMap.set(path, Number(id));
+  }
+  const throttle = options.unstable_suspenseThrottle ?? postponedState.throttle;
+  return createPipeableStream(element, {
+    ...options,
+    ...(throttle !== undefined ? { unstable_suspenseThrottle: throttle } : {}),
+    resumeMap,
+    skipShell: true,
+  });
 }

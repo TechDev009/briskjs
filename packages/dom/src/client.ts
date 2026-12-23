@@ -140,8 +140,12 @@ function createInternalRoot(
   };
 
   if (shouldHydrate) {
+    const replayForms = (): void => {
+      (doc as Document & { $rfr?: (c: Element | Document) => void }).$rfr?.(container);
+    };
     if (!options.deferHydration) {
       root.hydrate(hydrateChildren, onHydrateError);
+      replayForms();
     } else {
       let task: { cancel(): void } | null = null;
       const cancel = (): void => {
@@ -159,6 +163,7 @@ function createInternalRoot(
         if (cancelHydrate === null) return false;
         cancel();
         const blocked = root.hydrate(hydrateChildren, onHydrateError, target ?? true);
+        replayForms();
         for (const t of queuedExplicit ?? []) root.scheduleHydration(t);
         queuedExplicit = null;
         if (queuedContinuous !== null) {

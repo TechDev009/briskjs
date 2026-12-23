@@ -1888,7 +1888,7 @@ export function createReconciler<THostNode, TTextNode>(
             }
             return { kind: K_TEXT, key: null, text: item, hostNode: cur };
           }
-          if (item !== "") reportHydrationMismatch(true);
+          if (item !== "") reportHydrationMismatch();
           const textNode = host.createText(item);
           let insertAt = cur ?? anchor;
           if (item === "" && cur !== null && host.commentData !== undefined) {
