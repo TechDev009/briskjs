@@ -1395,7 +1395,8 @@ export function createReconciler<THostNode, TTextNode>(
         if (pendingReplay !== null && findPendingBoundary(pendingReplay.t) === null) {
           const { r } = pendingReplay;
           pendingReplay = null;
-          r();
+          if (selectiveMode && pendingHydrations === null) setTimeout(r, 0);
+          else r();
         }
         return false;
       } catch (err) {
@@ -1810,6 +1811,7 @@ export function createReconciler<THostNode, TTextNode>(
       comp: MountedComponent<THostNode, TTextNode>,
       anchor: THostNode | TTextNode | null,
     ): MountedNode<THostNode, TTextNode> | null {
+      comp.d = false;
       comp.st = true;
       const child = renderComponentBody(comp, positionAfter(comp, anchor));
       comp.st = false;

@@ -34,8 +34,6 @@ function compileResolver(path: readonly number[]): SlotResolver {
   if (len === 1) return (root) => walkStep(root, p0);
   const p1 = path[1] ?? 0;
   if (len === 2) return (root) => walkStep(walkStep(root, p0), p1);
-  const p2 = path[2] ?? 0;
-  if (len === 3) return (root) => walkStep(walkStep(walkStep(root, p0), p1), p2);
   return (root) => {
     let cur: Node | null = root;
     for (let i = 0; i < len && cur !== null; i += 1) {
@@ -53,25 +51,26 @@ function applyAttrValue(
   security: SecuritySink,
 ): boolean {
   // `aria-expanded={false}` is a value, not a removal.
-  const removes = val === false && !isStringBooleanAttr(htmlAttr);
-  if (val === null || val === undefined || removes || isInlineEventAttr(htmlAttr)) {
+  const isStrBool = isStringBooleanAttr(htmlAttr);
+  if (
+    val === null ||
+    val === undefined ||
+    (val === false && !isStrBool) ||
+    isInlineEventAttr(htmlAttr)
+  ) {
     el.removeAttribute(htmlAttr);
     return false;
   }
-  if (isStringBooleanAttr(htmlAttr)) {
-    el.setAttribute(htmlAttr, String(val));
-    return true;
-  }
-  if (htmlAttr === "class") {
-    // Not `el.className`: on SVG elements it is a read-only object.
-    el.setAttribute("class", val === true ? "" : String(val));
-    return true;
-  }
-  if (needsUrlSanitizing(safeKey, val, el.localName)) {
-    el.setAttribute(htmlAttr, security.sanitizeUrl(val, safeKey));
-    return true;
-  }
-  el.setAttribute(htmlAttr, val === true ? "" : String(val));
+  el.setAttribute(
+    htmlAttr,
+    isStrBool
+      ? String(val)
+      : needsUrlSanitizing(safeKey, val, el.localName)
+        ? security.sanitizeUrl(val, safeKey)
+        : val === true
+          ? ""
+          : String(val),
+  );
   return true;
 }
 

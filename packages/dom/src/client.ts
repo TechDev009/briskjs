@@ -40,7 +40,7 @@ export function flushSync<T>(fn?: () => T): T | undefined {
 }
 
 const CONTINUOUS_EVENTS =
-  /^(mouse(over|out|enter|leave|move)|pointer(over|out|enter|leave|move)|scroll|wheel|touchmove|drag(over|enter|leave)?)$/;
+  /^((mouse|pointer)(over|out|enter|leave|move)|scroll|wheel|touchmove|drag(over|enter|leave)?)$/;
 
 function isContinuousNativeEvent(win?: Window | null): boolean {
   const evt = ((win ?? globalThis) as { readonly event?: { readonly type?: unknown } }).event;
@@ -102,13 +102,12 @@ function createInternalRoot(
   const devtools = registerDevToolsRoot(container);
   domRoots.set(container, root);
   let cancelHydrate: (() => void) | null = null;
-  let queuedExplicit: unknown[] | null = null;
+  const queuedExplicit: unknown[] = [];
   let queuedContinuous: { readonly t: unknown; readonly r: () => void } | null = null;
 
   const domRoot: DomRoot = {
     render(element: unknown): void {
       cancelHydrate?.();
-      cancelHydrate = null;
       const commit = (): void => {
         const t0 = performance.now();
         root.render(element);
@@ -119,19 +118,14 @@ function createInternalRoot(
     },
     unmount(): void {
       cancelHydrate?.();
-      cancelHydrate = null;
       root.unmount();
       devtools.unmount();
       domRoots.delete(container);
       eventBridge.ds();
     },
     unstable_scheduleHydration(target: unknown): void {
-      if (cancelHydrate !== null) {
-        if (queuedExplicit === null) queuedExplicit = [target];
-        else queuedExplicit.push(target);
-      } else {
-        root.sh(target);
-      }
+      if (cancelHydrate !== null) queuedExplicit.push(target);
+      else root.sh(target);
     },
   };
 
@@ -160,13 +154,12 @@ function createInternalRoot(
         cancel();
         const blocked = root.hydrate(hydrateChildren, onHydrateError, target ?? true);
         replayForms();
-        for (const t of queuedExplicit ?? []) root.sh(t);
-        queuedExplicit = null;
-        if (queuedContinuous !== null) {
-          const qc = queuedContinuous;
-          queuedContinuous = null;
-          if (target === undefined) root.sh(qc.t, qc.r);
+        for (const t of queuedExplicit) root.sh(t);
+        queuedExplicit.length = 0;
+        if (queuedContinuous !== null && target === undefined) {
+          root.sh(queuedContinuous.t, queuedContinuous.r);
         }
+        queuedContinuous = null;
         return blocked;
       };
       cancelHydrate = cancel;

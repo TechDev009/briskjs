@@ -358,7 +358,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       if (pendingHydrationHandler !== undefined && capture && !replaying) {
         const replay = over
           ? (): void => {
-              if (!dispatchDelegated(eventName, nativeEvent, true, true)) {
+              if (!rootContainer.contains(targetEl)) {
+                targetEl.dispatchEvent(new Event(eventName, { bubbles: true }));
+              } else if (!dispatchDelegated(eventName, nativeEvent, true, true)) {
                 dispatchDelegated(eventName, nativeEvent, false, true);
               }
             }
@@ -609,18 +611,16 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
 
     ds(): void {
       allRoots.delete(rootContainer);
-      if (selectionListener !== null && doc !== null) {
-        selDocs.get(doc)?.s.delete(selectionListener);
-        selectionListener = null;
-      }
-      if (doc !== null) {
-        const entry = selDocs.get(doc);
-        if (entry !== undefined) {
-          entry.c -= 1;
-          if (entry.c <= 0) {
-            doc.removeEventListener("selectionchange", entry.l, false);
-            selDocs.delete(doc);
-          }
+      const entry = doc !== null ? selDocs.get(doc) : undefined;
+      if (entry !== undefined) {
+        if (selectionListener !== null) {
+          entry.s.delete(selectionListener);
+          selectionListener = null;
+        }
+        entry.c -= 1;
+        if (entry.c <= 0) {
+          doc?.removeEventListener("selectionchange", entry.l, false);
+          selDocs.delete(doc as Document);
         }
       }
       if (compositionAttached) {

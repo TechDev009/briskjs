@@ -550,20 +550,28 @@ async function runFile(filename) {
   const origConsoleError = console.error;
 
   const actImpl = async (cb) => {
-    const r = await cb();
-    // Flush microtasks & scheduled Reactant work
-    for (let i = 0; i < 6; i++) {
-      await new Promise((res) => queueMicrotask(res));
+    let uncaught;
+    const onRej = (err) => {
+      if (uncaught === undefined) uncaught = err;
+    };
+    process.on("unhandledRejection", onRej);
+    try {
+      const r = await cb();
+      // Flush microtasks & scheduled Reactant work
+      for (let i = 0; i < 6; i++) {
+        await new Promise((res) => queueMicrotask(res));
+      }
+      for (let t = 0; t < 6; t++) {
+        await new Promise((res) => setTimeout(res, 0));
+        for (let i = 0; i < 4; i++) {
+          await new Promise((res) => queueMicrotask(res));
+        }
+      }
+      if (uncaught !== undefined) throw uncaught;
+      return r;
+    } finally {
+      process.off("unhandledRejection", onRej);
     }
-    await new Promise((res) => setTimeout(res, 0));
-    for (let i = 0; i < 4; i++) {
-      await new Promise((res) => queueMicrotask(res));
-    }
-    await new Promise((res) => setTimeout(res, 0));
-    for (let i = 0; i < 4; i++) {
-      await new Promise((res) => queueMicrotask(res));
-    }
-    return r;
   };
 
   const SchedulerShim = {
