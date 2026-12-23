@@ -190,8 +190,9 @@ export function createDomHostConfig(
       const t = el.tagName;
       const p = el.parentNode;
       if (t === "HEAD" && p === doc.documentElement) continue;
-      if (t === "INPUT" && el.getAttribute("type") === "hidden" && !el.hasAttribute("name")) {
-        continue;
+      if (t === "INPUT" && (el as HTMLInputElement).type === "hidden") {
+        const n = (el as HTMLInputElement).name;
+        if (!n || n.startsWith("$ACTION_")) continue;
       }
       if (
         p === doc.body &&

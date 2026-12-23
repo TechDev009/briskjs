@@ -212,6 +212,7 @@ interface RenderPass {
   noHoist: number;
   selectValue: unknown;
   activeList: ActiveSuspenseList | null;
+  actionId: number;
 }
 
 const HOISTABLE_TAGS: ReadonlySet<string> = new Set(["title", "meta", "link"]);
@@ -230,6 +231,7 @@ function createPass(
     noHoist: 0,
     selectValue: undefined,
     activeList: null,
+    actionId: 0,
   };
 }
 
@@ -516,6 +518,35 @@ function renderElementContent(
   return renderList(children, pass, contextMap, treePath);
 }
 
+interface ServerFormAction {
+  readonly action?: string;
+  readonly name?: string;
+  readonly method?: string;
+  readonly encType?: string;
+  readonly target?: string;
+  readonly data?: FormData;
+}
+
+function resolveFormAction(fn: unknown, pass: RenderPass): ServerFormAction | null {
+  if (typeof fn !== "function") return null;
+  const getAction = (fn as { readonly $$FORM_ACTION?: (prefix: string) => ServerFormAction })
+    .$$FORM_ACTION;
+  if (typeof getAction !== "function") return null;
+  pass.actionId += 1;
+  return getAction.call(fn, `$ACTION_${pass.actionId}:`) ?? null;
+}
+
+function renderHiddenActionFields(data: FormData | undefined): string {
+  if (data === undefined) return "";
+  let out = "";
+  data.forEach((value, key) => {
+    if (typeof value === "string") {
+      out += `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(value)}"/>`;
+    }
+  });
+  return out;
+}
+
 function renderElement(
   vnode: VNode,
   pass: RenderPass,
@@ -525,7 +556,7 @@ function renderElement(
 ): string {
   const tag = vnode.type as string;
   if (!isSafeTagName(tag)) throw new Error(`Invalid tag: ${tag}`);
-  const props = vnode.props;
+  let props = vnode.props;
   if (getHydrationWrapperMode(props) !== undefined) {
     return renderChild(props["children"], pass, contextMap, treePath, cursor);
   }
@@ -536,6 +567,37 @@ function renderElement(
     props["itemProp"] === undefined;
   // A hoisted tag leaves no markup behind, so the surrounding text stays adjacent.
   if (!hoisted && cursor !== undefined) cursor.prevWasText = false;
+
+  let formPrefix = "";
+  let actionSuffix = "";
+  if (tag === "form") {
+    const fa = resolveFormAction(props["action"], pass);
+    if (fa !== null) {
+      props = {
+        ...props,
+        ...(fa.action !== undefined ? { action: fa.action } : {}),
+        method: props["method"] ?? fa.method,
+        encType: props["encType"] ?? fa.encType,
+        target: props["target"] ?? fa.target,
+      };
+      formPrefix =
+        (fa.name ? `<input type="hidden" name="${escapeHtml(fa.name)}"/>` : "") +
+        renderHiddenActionFields(fa.data);
+    }
+  } else if (tag === "button" || tag === "input") {
+    const fa = resolveFormAction(props["formAction"], pass);
+    if (fa !== null) {
+      props = {
+        ...props,
+        ...(fa.action !== undefined ? { formAction: fa.action } : {}),
+        formMethod: props["formMethod"] ?? fa.method,
+        formEncType: props["formEncType"] ?? fa.encType,
+        formTarget: props["formTarget"] ?? fa.target,
+        name: props["name"] ?? fa.name,
+      };
+      actionSuffix = renderHiddenActionFields(fa.data);
+    }
+  }
 
   const open = `<${tag}${renderAttributes(tag, tag === "input" ? inputAttributeOrder(props) : props, pass)}`;
   const previousSelect = pass.selectValue;
@@ -552,10 +614,11 @@ function renderElement(
     if (blocksHoist) pass.noHoist -= 1;
   }
 
+  const inner = formPrefix !== "" ? formPrefix + (content ?? "") : content;
   const markup =
-    content === null && VOID_ELEMENTS_RE.test(tag)
-      ? `${open}/>`
-      : `${open}>${content ?? ""}</${tag}>`;
+    inner === null && VOID_ELEMENTS_RE.test(tag)
+      ? `${open}/>${actionSuffix}`
+      : `${open}>${inner ?? ""}</${tag}>${actionSuffix}`;
   if (!hoisted) return markup;
   pass.head?.push(markup);
   return "";
