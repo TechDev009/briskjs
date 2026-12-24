@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** Server render, then hydrate: any recoverable error, replaced node or changed id fails. */
 import {
+  Activity,
   Suspense,
   createContext,
   createElement,
@@ -168,5 +169,62 @@ describe("SSR then hydrate", () => {
     }
     expect(hydrate(host, element)).toEqual([]);
     expect(snapshot(host)).toEqual(before);
+  });
+
+  const hidden = (text: string): unknown =>
+    createElement(Activity, { mode: "hidden" }, createElement("i", null, text));
+  const boundary = (...children: unknown[]): unknown =>
+    createElement(Suspense, { fallback: null }, ...children);
+  const b = createElement("b", null, "b");
+
+  for (const [name, children] of [
+    ["an element", [hidden("h"), b]],
+    ["text", [hidden("h"), "tail"]],
+    ["a Suspense boundary", [hidden("h"), boundary(b)]],
+    ["a boundary holding another", [hidden("h"), boundary(hidden("i"))]],
+    ["the end of its boundary", [boundary(hidden("h")), b]],
+  ] as const) {
+    it(`hydrates a hidden Activity followed by ${name}`, async () => {
+      const element = createElement("main", null, createElement("p", null, "p"), ...children);
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      host.innerHTML = renderToString(element);
+      const nodes = [...host.querySelectorAll("*")];
+
+      const errors = hydrate(host, element);
+      // Suspense boundaries hydrate in a later task.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(errors).toEqual([]);
+      expect(nodes.every((node) => host.contains(node))).toBe(true);
+
+      const client = document.createElement("div");
+      createRoot(client).render(element);
+      flushSync();
+      const shape = (root: Element): string[] =>
+        [...root.querySelectorAll("*")].map((el) => `${el.tagName}:${el.textContent}`);
+      expect(shape(host)).toEqual(shape(client));
+    });
+  }
+
+  it("hydrates a hidden Activity between a visible one and an element", async () => {
+    const element = createElement(
+      "main",
+      null,
+      createElement(Activity, null, createElement("p", null, "p")),
+      hidden("h"),
+      b,
+    );
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    host.innerHTML = renderToString(element);
+
+    const errors = hydrate(host, element);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(errors).toEqual([]);
+    expect([...(host.firstElementChild?.children ?? [])].map((el) => el.textContent)).toEqual([
+      "p",
+      "h",
+      "b",
+    ]);
   });
 });
