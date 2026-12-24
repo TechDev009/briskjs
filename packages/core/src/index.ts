@@ -10,6 +10,7 @@ export {
   resolveDefaultProps,
   type SetStatePartial,
 } from "./class-component.ts";
+export { callWithContext, EMPTY_OBJECT, readLegacyContext, withChildContext } from "./legacy.ts";
 export {
   type Context,
   type ContextProviderProps,
@@ -100,6 +101,7 @@ export {
   ACTIVITY_HIDDEN_CONTEXT,
   type ActivityProps,
   getHydrationWrapperMode,
+  HIDDEN_STYLE,
   isThenable,
   _ssr,
   lazy,

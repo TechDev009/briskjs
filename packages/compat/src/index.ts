@@ -112,6 +112,14 @@ export function Profiler(props: ProfilerProps): unknown {
   return props.children ?? null;
 }
 
+/** React 18 `createFactory(type)`, removed in React 19. */
+export function createFactory(
+  type: Parameters<typeof createElement>[0],
+): (props?: object, ...children: unknown[]) => VNode {
+  return (props, ...children) =>
+    createElement(type, props as Record<string, unknown> | undefined, ...children);
+}
+
 export function createRef<T = unknown>(): RefObject<T | null> {
   return { current: null };
 }
@@ -278,6 +286,7 @@ export interface ReactCompatDefaultExport {
   readonly PureComponent: typeof PureComponent;
   readonly createElement: typeof createElement;
   readonly cloneElement: typeof cloneElement;
+  readonly createFactory: typeof createFactory;
   readonly createRef: typeof createRef;
   readonly isValidElement: typeof isValidElement;
   readonly Children: ReactChildrenApi;
@@ -330,6 +339,7 @@ const ReactDefault: ReactCompatDefaultExport = {
   PureComponent,
   createElement,
   cloneElement,
+  createFactory,
   createRef,
   isValidElement,
   Children,

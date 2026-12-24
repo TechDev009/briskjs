@@ -21,6 +21,8 @@ export interface CreateRootOptions {
   readonly onRecoverableError?: (error: unknown, info?: unknown) => void;
   readonly onCaughtError?: (error: unknown, info?: unknown) => void;
   readonly onUncaughtError?: (error: unknown, info?: unknown) => void;
+  /** Set by `ReactDOM.render`: React 18's legacy roots do not retry a failed render. */
+  readonly legacyRoot?: boolean;
 }
 
 export const version: string = "19.0.0";
@@ -74,6 +76,8 @@ function createInternalRoot(
   const reconciler = createReconciler(host, scheduler, {
     oc: options.onCaughtError,
     ou: options.onUncaughtError,
+    ore: options.onRecoverableError,
+    nr: options.legacyRoot,
     oh: options.onHydrated,
     od: options.onDeleted,
     ic: isContinuous,

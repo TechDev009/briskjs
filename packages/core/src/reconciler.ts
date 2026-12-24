@@ -48,7 +48,16 @@ import {
 } from "./hooks.ts";
 import { ERROR_BOUNDARY_SYMBOL, type ErrorBoundaryProps, type PortalVNode } from "./jsx-runtime.ts";
 import {
+  EMPTY_OBJECT,
+  callWithContext,
+  classOwner,
+  readLegacyContext,
+  withChildContext,
+} from "./legacy.ts";
+import { yieldToHost } from "./scheduler.ts";
+import {
   ACTIVITY_HIDDEN_CONTEXT,
+  HIDDEN_STYLE,
   STRICT_MODE_CONTEXT,
   SUSPENSE_LIST_CONTEXT,
   type SuspenseProps,
@@ -58,7 +67,6 @@ import {
 import {
   type CompiledBlockFactory,
   type CompiledBlockVNode,
-  type ComponentFn,
   type VNode,
   type VNodeKey,
   type VNodeType,
@@ -68,6 +76,9 @@ import {
   isVerifiedVNode,
   resolveFlags,
 } from "./vnode.ts";
+
+/** React's frame budget. */
+const HYDRATION_SLICE_MS = 5;
 
 const K_TEXT = 0;
 const K_ELEMENT = 1;
@@ -89,6 +100,8 @@ export interface ReconcilerRoot {
   unmount(): void;
   flushSync(): void;
   rt(): unknown;
+  /** What React 18's `render` returns: the root's class instance or DOM node. */
+  pi(): unknown;
 }
 
 interface MountedText<TTextNode> {
@@ -109,6 +122,10 @@ interface MountedElement<THostNode, TTextNode> {
   ch: MountedNode<THostNode, TTextNode>[];
   fc?: FormStatusChannel;
   h?: boolean;
+  /** Hidden: its ref is not attached. */
+  off?: boolean;
+  /** The ref to hold once the attached one has been detached by the hide. */
+  nr?: RefTarget<unknown> | null | undefined;
 }
 
 interface MountedFragment<THostNode, TTextNode> {
@@ -157,6 +174,8 @@ interface MountedSuspense<THostNode, TTextNode> {
   h1?: THostNode | TTextNode | null;
   r?: number;
   p?: readonly [SuspenseProps | undefined, ReadonlyMap<symbol, unknown>] | undefined;
+  /** An `<Activity>` whose content has been taken off screen. */
+  of?: boolean;
 }
 
 interface MountedClassComponent<THostNode, TTextNode> {
@@ -175,6 +194,9 @@ interface MountedClassComponent<THostNode, TTextNode> {
   f: boolean;
   ref: RefTarget<unknown> | null;
   rc: RefCleanup | undefined;
+  /** Hidden: no ref, and `componentWillUnmount` has run or `componentDidMount` never did. */
+  off?: boolean;
+  nr?: RefTarget<unknown> | null | undefined;
   cx: ReadonlyMap<symbol, unknown>;
   bd: EventBoundary | null;
   pa: THostNode;
@@ -184,6 +206,8 @@ interface MountedClassComponent<THostNode, TTextNode> {
 }
 
 interface MountedComponent<THostNode, TTextNode> {
+  /** Hidden: its layout and passive effects are not running. */
+  off?: boolean;
   readonly k: typeof K_COMPONENT;
   readonly id: number;
   readonly tp: string;
@@ -245,6 +269,10 @@ function provideContext(
 }
 
 export interface ReconcilerHostHooks<THostNode> {
+  /** `onRecoverableError`, for a render that succeeded when retried. */
+  readonly ore?: ((error: unknown) => void) | undefined;
+  /** Set for a React 18 legacy root, which never retries. */
+  readonly nr?: boolean | undefined;
   readonly mp?: (
     container: THostNode,
     reactParentHost: THostNode,
@@ -350,7 +378,7 @@ export function createReconciler<THostNode, TTextNode>(
     if (node.k === K_COMPONENT || node.k === K_CLASS) return edgeHostNode(node.c, last);
     if (node.k === K_SUSPENSE) {
       if (node.hs === 1) {
-        return (last ? node.h1 : node.h0) ?? null;
+        return (last ? (node.h0 !== null ? node.h1 : null) : node.h0) ?? null;
       }
       // Hidden content comes first, then the fallback that stands in for it.
       const [near, far] = last ? [node.fb, node.c] : [node.c, node.fb];
@@ -593,6 +621,11 @@ export function createReconciler<THostNode, TTextNode>(
     const claimedMarkers = new WeakSet<object>();
     const hiddenWrappers = new Set<MountedSuspense<THostNode, TTextNode>>();
     let sawDehydrated = false;
+    /**
+     * Set when hidden content may have changed. Walking it costs a visit per outermost node, so an
+     * unrelated commit must not, as React does not.
+     */
+    let rehide = false;
     const namedWrappers = new Set<MountedFragment<THostNode, TTextNode>>();
     type HostValues = Map<THostNode | TTextNode, unknown>;
     let ihNode: MountedSuspense<THostNode, TTextNode> | null = null;
@@ -614,6 +647,7 @@ export function createReconciler<THostNode, TTextNode>(
     let pendingInsertIdx = -1;
     let explicitPri = 2;
     let pendingReplay: { readonly t: unknown; readonly r: () => void } | null = null;
+    let hydratingBoundary: MountedSuspense<THostNode, TTextNode> | null = null;
     /** Set while a suspended hydration unwinds, so the server's HTML survives for the retry. */
     let keepHostNodes = false;
     let hydrationPending = false;
@@ -720,10 +754,22 @@ export function createReconciler<THostNode, TTextNode>(
         ref: RefTarget<unknown> | null;
         rc: RefCleanup | undefined;
         lv?: boolean;
+        off?: boolean;
+        nr?: RefTarget<unknown> | null | undefined;
       },
       nextRef: RefTarget<unknown> | null,
       instance: unknown,
+      hidden: boolean,
     ): void {
+      if (hidden || node.off === true) {
+        // Attached means the hide is in this very commit: it detaches, then takes the new ref.
+        if (node.off !== true && node.ref !== null) node.nr = nextRef;
+        else {
+          node.ref = nextRef;
+          node.off = true;
+        }
+        return;
+      }
       const prevRef = node.ref;
       const prevCleanup = node.rc;
       node.ref = nextRef;
@@ -855,8 +901,11 @@ export function createReconciler<THostNode, TTextNode>(
         }
       }
       // After the reveals, so showing an outer wrapper cannot undo an inner one.
-      for (const node of hiddenWrappers) {
-        hideSuspendedElements(node.c as MountedNode<THostNode, TTextNode>, node.h as HostValues);
+      if (rehide) {
+        rehide = false;
+        for (const node of hiddenWrappers) {
+          hideSuspendedElements(node.c as MountedNode<THostNode, TTextNode>, node.h as HostValues);
+        }
       }
       // Each commit, since a child can swap its elements on its own. Before layout effects.
       namedWrappers.forEach(nameHostNodes);
@@ -865,11 +914,148 @@ export function createReconciler<THostNode, TTextNode>(
       hostHooks.cm?.();
     }
 
+    /** Whether `node` is in hidden content, which renders later at low priority. */
+    const offscreen = (node: DirtyNode): boolean =>
+      isHidden(node.cx) ||
+      (node.k === K_SUSPENSE ? isAct(node) && isHid(node.props) : node.off === true);
+
+    const idleNodes = new Set<DirtyNode>();
+    let idleScheduled = false;
+    /** Set while hidden content renders. */
+    let idle = false;
+
+    function scheduleIdle(node: DirtyNode): void {
+      idleNodes.add(node);
+      if (idleScheduled) return;
+      idleScheduled = true;
+      setTimeout(() => {
+        idleScheduled = false;
+        guarded(() => {
+          for (const next of idleNodes) dirtyComponents.add(next);
+          idleNodes.clear();
+          idle = true;
+          try {
+            flushDirtyComponents();
+          } finally {
+            idle = false;
+          }
+        });
+      }, 0);
+    }
+
+    function inBoundary(source: object, run: () => void): void {
+      try {
+        run();
+      } catch (err) {
+        if (!bubbleErrorToBoundary(source, err)) reportUncaughtError(err);
+      }
+    }
+
+    function takeRef(node: {
+      ref: RefTarget<unknown> | null;
+      rc: RefCleanup | undefined;
+      off?: boolean;
+      nr?: RefTarget<unknown> | null | undefined;
+    }): void {
+      if (node.off !== true) detachRef(node.ref, node.rc);
+      node.off = true;
+      node.rc = undefined;
+      if (node.nr !== undefined) node.ref = node.nr;
+      node.nr = undefined;
+    }
+
+    /**
+     * React's "disappear": what a subtree loses on hide, parents first. Refs are detached, classes
+     * are told they unmount and effects are cleaned up, while state and DOM stay.
+     */
+    function disappear(node: MountedNode<THostNode, TTextNode> | null | undefined): void {
+      if (node == null || node.k === K_TEXT || node.k === K_COMPILED) return;
+      if (node.k === K_ELEMENT || node.k === K_FRAGMENT || node.k === K_PORTAL) {
+        if (node.k === K_ELEMENT) takeRef(node);
+        for (const child of node.ch) disappear(child);
+        return;
+      }
+      if (node.k === K_SUSPENSE) {
+        if (isAct(node) && isHid(node.props)) return;
+        disappear(node.c);
+        disappear(node.fb);
+        return;
+      }
+      if (node.off !== true) {
+        if (node.k === K_CLASS) {
+          takeRef(node);
+          inBoundary(node, () => node.it.componentWillUnmount?.());
+        } else {
+          node.off = true;
+          inBoundary(node, () => cleanupHooks(node.hk, cleanPassiveLater, 1));
+        }
+      }
+      disappear(node.c);
+    }
+
+    /** A passive cleanup runs after the commit, and the effect stays resumable. */
+    function cleanPassiveLater(record: EffectRecord): void {
+      const later: EffectRecord = { tm: 2, cr: noSetup, cl: record.cl, dp: undefined, pn: false };
+      record.cl = undefined;
+      const boundary = errorBoundaryOf.get(record);
+      if (boundary !== undefined) errorBoundaryOf.set(later, boundary);
+      cleanUpLater(later);
+    }
+
+    function attachLater(
+      node: { ref: RefTarget<unknown> | null; rc: RefCleanup | undefined; off?: boolean },
+      instance: unknown,
+    ): void {
+      queueLayout(() => {
+        if (node.off !== true && node.ref !== null) {
+          node.rc = applyRef(null, undefined, node.ref, instance);
+        }
+      });
+    }
+
+    /** The reverse of `disappear`, queued children first as React runs it. */
+    function reappear(node: MountedNode<THostNode, TTextNode> | null | undefined): void {
+      if (node == null || node.k === K_TEXT || node.k === K_COMPILED) return;
+      if (node.k === K_ELEMENT || node.k === K_FRAGMENT || node.k === K_PORTAL) {
+        for (const child of node.ch) reappear(child);
+        if (node.k === K_ELEMENT && node.off === true) {
+          node.off = false;
+          if (node.ref !== null) attachLater(node, node.el);
+        }
+        return;
+      }
+      if (node.k === K_SUSPENSE) {
+        if (isAct(node) && isHid(node.props)) return;
+        reappear(node.c);
+        reappear(node.fb);
+        return;
+      }
+      reappear(node.c);
+      if (node.off !== true) return;
+      node.off = false;
+      const previous = activeErrorBoundary;
+      activeErrorBoundary = errorBoundaryOf.get(node) ?? null;
+      if (node.k === K_COMPONENT) {
+        resumeHooks(node.hk, qe);
+      } else {
+        const instance = node.it;
+        if (typeof instance.componentDidMount === "function") {
+          queueLayout(() => instance.componentDidMount?.());
+        }
+        if (node.ref !== null) attachLater(node, instance);
+      }
+      activeErrorBoundary = previous;
+    }
+
     function scheduleDirtyNode(node: DirtyNode, lane: PriorityLane): void {
       if (!node.lv) return;
       if (node.k !== K_SUSPENSE) node.d = true;
       if (lane === "transition") transitionNodes.add(node);
       else transitionNodes.delete(node);
+      if (offscreen(node)) {
+        scheduleIdle(node);
+        return;
+      }
 
       if (hostHooks.ic?.()) {
         continuousDirty.add(node);
@@ -956,6 +1142,17 @@ export function createReconciler<THostNode, TTextNode>(
                 dirtyComponents.add(node);
                 passes -= 1;
                 suspended = true;
+              }
+              continue;
+            }
+            // A boundary inside the hidden tree handles it there, as usual.
+            const handler = (isThenable(err) ? suspenseOf : errorBoundaryOf).get(node);
+            if (idle && offscreen(node) && (handler === undefined || !isHidden(handler.cx))) {
+              // As in React, hidden content shows no fallback and reports no error until shown.
+              if (node.k !== K_SUSPENSE) node.d = true;
+              if (isThenable(err)) {
+                const wake = (): void => scheduleDirtyNode(node, "default");
+                err.then(wake, wake);
               }
               continue;
             }
@@ -1106,22 +1303,49 @@ export function createReconciler<THostNode, TTextNode>(
       type: VNodeType,
       props: Readonly<Record<string, unknown>>,
       ref: RefTarget<unknown> | null,
+      contextMap: ReadonlyMap<symbol, unknown>,
     ): unknown {
       if (isForwardRefType(type)) {
         return type.render(props, ref);
       }
       if (isMemoType(type)) {
-        return invokeFunctionType(type.type, props, ref);
+        return invokeFunctionType(type.type, props, ref, contextMap);
       }
       if (isLazyType(type)) {
-        return invokeFunctionType(type._init(type._payload) as VNodeType, props, ref);
+        return invokeFunctionType(type._init(type._payload) as VNodeType, props, ref, contextMap);
       }
       if (typeof type === "function") {
         // React 19 passes `ref` inside props when present so function components can accept ref directly.
         const callProps = ref !== null ? { ...props, ref } : props;
-        return (type as ComponentFn)(callProps);
+        return callWithContext(type, callProps, contextMap);
       }
       throw new EngineInvariantError("Not callable.");
+    }
+
+    /**
+     * As React does under `createRoot`, a render that threw runs once more before the error counts:
+     * a read of changing outside data can fail once and then succeed.
+     */
+    function withRetry<T>(render: () => T, reset?: () => void): T {
+      try {
+        return render();
+      } catch (error) {
+        if (isThenable(error) || hydrationCursors !== null || hostHooks.nr === true) throw error;
+        reset?.();
+        const out = render();
+        queueMicrotask(() => reportRecovered(error));
+        return out;
+      }
+    }
+
+    function reportRecovered(cause: unknown): void {
+      const error = new Error(
+        "A render failed, and React was able to recover by rendering it again.",
+        { cause },
+      );
+      const report =
+        hostHooks.ore ?? (globalThis as { reportError?: (e: unknown) => void }).reportError;
+      report?.(error);
     }
 
     let lastOwnEffects: EffectRecord[] | undefined;
@@ -1130,6 +1354,7 @@ export function createReconciler<THostNode, TTextNode>(
       let ownEffects: EffectRecord[] | undefined;
       let rendering = true;
       let renderUpdated = false;
+      const hb = hydratingBoundary;
       lastOwnEffects = undefined;
       const activeCtx: ActiveComponentContext = {
         ow: {
@@ -1137,6 +1362,10 @@ export function createReconciler<THostNode, TTextNode>(
           scheduleUpdate(lane: PriorityLane): void {
             if (rendering) {
               renderUpdated = true;
+              return;
+            }
+            if (!comp.lv && hb !== null && hb.lv && hb.hs === 1) {
+              scheduleDrain();
               return;
             }
             scheduleDirtyNode(comp, lane);
@@ -1162,15 +1391,23 @@ export function createReconciler<THostNode, TTextNode>(
       const invoke = (): unknown => {
         activeCtx.hi = 0;
         activeCtx.ic = 0;
-        return invokeFunctionType(comp.type, comp.props, comp.ref);
+        return invokeFunctionType(comp.type, comp.props, comp.ref, comp.cx);
       };
+      // A failed first render leaves no hooks behind, as in React.
+      const forget =
+        comp.hk.length === 0
+          ? (): void => {
+              comp.hk.length = 0;
+              ownEffects = undefined;
+            }
+          : undefined;
       try {
         const rendered = runWithHookContext(activeCtx, () => {
           for (let passes = 0; ; passes += 1) {
             if (passes >= MAX_RENDER_PASSES) throw new EngineInvariantError(TOO_MANY_RENDERS);
             renderUpdated = false;
             if (strictModeDoubleInvoke) invoke();
-            const out = invoke();
+            const out = withRetry(invoke, forget);
             if (renderUpdated) continue;
             // An effect queued by an earlier pass is not queued again, so all passes are kept.
             if (passes > 0) ownEffects = inHookOrder(comp.hk, ownEffects);
@@ -1254,6 +1491,10 @@ export function createReconciler<THostNode, TTextNode>(
       wrapper.ch.forEach(visit);
     }
 
+    /** The inline `display` of a host element, on a host that has styles. */
+    const displayOf = (el: THostNode | TTextNode): string | undefined =>
+      (el as { readonly style?: { readonly display?: string } }).style?.display;
+
     function hideSuspendedElements(
       mounted: MountedNode<THostNode, TTextNode>,
       saved?: Map<THostNode | TTextNode, unknown>,
@@ -1265,12 +1506,13 @@ export function createReconciler<THostNode, TTextNode>(
       // Hiding again is how a patch that overwrote a hidden value is undone: only detach refs once.
       if (mounted.k === K_ELEMENT && !mounted.h) {
         const first = !saved?.has(mounted.el);
-        if (first) {
-          const prevStyle = mounted.props["style"] as Readonly<Record<string, unknown>> | undefined;
-          save(mounted.el, mounted.ref !== null ? mounted : prevStyle?.["display"]);
+        // The node, not its display: the reveal restores whatever the props say by then.
+        if (first) save(mounted.el, mounted);
+        // Every commit comes through here, so an element still hidden is not written again.
+        if (first || displayOf(mounted.el) !== "none") {
+          host.setProp(mounted.el, "style" as SafePropKey, undefined, HIDDEN_STYLE);
         }
-        host.setProp(mounted.el, "style" as SafePropKey, undefined, { display: "none" });
-        if (first && mounted.ref !== null) {
+        if (first && mounted.ref !== null && mounted.off !== true) {
           detachRef(mounted.ref, mounted.rc);
           mounted.rc = undefined;
         }
@@ -1278,7 +1520,9 @@ export function createReconciler<THostNode, TTextNode>(
       }
       if (mounted.k === K_TEXT) {
         if (!saved?.has(mounted.el)) save(mounted.el, mounted);
-        host.setText(mounted.el, "");
+        if ((mounted.el as { readonly nodeValue?: string }).nodeValue !== "") {
+          host.setText(mounted.el, "");
+        }
         return;
       }
       if (mounted.k === K_SUSPENSE && mounted.hs === 1) {
@@ -1302,6 +1546,7 @@ export function createReconciler<THostNode, TTextNode>(
               host.setText(cur, "");
             } else if (host.commentData?.(cur) === null) {
               save(cur, undefined);
+              // Not yet hydrated: React hides this without `!important`.
               host.setProp(cur as THostNode, "style" as SafePropKey, undefined, {
                 display: "none",
               });
@@ -1310,17 +1555,31 @@ export function createReconciler<THostNode, TTextNode>(
         }
         return;
       }
-      if (mounted.k === K_FRAGMENT || mounted.k === K_ELEMENT) {
+      if (mounted.k === K_COMPILED) {
+        const el = mounted.bk.firstHostNode();
+        if (el === null) return;
+        if (!saved?.has(el)) save(el, displayOf(el) || undefined);
+        host.setProp(el, "style" as SafePropKey, undefined, HIDDEN_STYLE);
+        return;
+      }
+      // A boundary showing its fallback has hidden the content itself.
+      if (mounted.k === K_SUSPENSE && mounted.fb !== null) {
+        hideSuspendedElements(mounted.fb, saved);
+        return;
+      }
+      // A portal is content of this tree too, wherever its DOM sits.
+      if (mounted.k === K_FRAGMENT || mounted.k === K_ELEMENT || mounted.k === K_PORTAL) {
         for (const child of mounted.ch) {
           if (child !== undefined) hideSuspendedElements(child, saved);
         }
-      } else if (mounted.k !== K_COMPILED && mounted.k !== K_PORTAL && mounted.c !== null) {
+      } else if (mounted.c !== null) {
         hideSuspendedElements(mounted.c, saved);
       }
     }
 
     function restoreSuspendedElements(node: MountedSuspense<THostNode, TTextNode>): void {
       if (node.h !== null) {
+        rehide = true;
         for (const [hostNode, savedVal] of node.h) {
           let display = savedVal;
           if (savedVal !== null && typeof savedVal === "object") {
@@ -1333,7 +1592,10 @@ export function createReconciler<THostNode, TTextNode>(
               display = (m.props["style"] as Readonly<Record<string, unknown>> | undefined)?.[
                 "display"
               ];
-              if (m.ref !== null) m.rc = applyRef(null, undefined, m.ref, m.el);
+              // An `<Activity>` gives its refs back through `reappear`.
+              if (m.ref !== null && m.off !== true && !isAct(node)) {
+                m.rc = applyRef(null, undefined, m.ref, m.el);
+              }
             }
           }
           host.setProp(
@@ -1459,15 +1721,25 @@ export function createReconciler<THostNode, TTextNode>(
       return null;
     }
 
-    function drainPendingHydrations(): void {
+    interface DrainState {
+      readonly initial: Set<MountedSuspense<THostNode, TTextNode>>;
+      readonly tried: Set<MountedSuspense<THostNode, TTextNode>>;
+    }
+    let drainPaused = false;
+    let wokenWhilePaused = false;
+
+    function drainPendingHydrations(carried?: DrainState): void {
       drainScheduled = false;
-      if (pendingHydrations === null) return;
-      const tried = new Set<MountedSuspense<THostNode, TTextNode>>();
+      if (drainPaused || pendingHydrations === null) return;
+      const state = carried ?? { initial: new Set(pendingHydrations), tried: new Set() };
+      const { initial, tried } = state;
+      const start = performance.now();
+      let ran = false;
       while (pendingHydrations !== null) {
         let best: MountedSuspense<THostNode, TTextNode> | null = null;
         let bestPri = -1;
         for (const b of pendingHydrations) {
-          if (!b.lv || b.hs !== 1 || tried.has(b)) continue;
+          if (!b.lv || b.hs !== 1 || tried.has(b) || (b.h0 === null && !initial.has(b))) continue;
           const p = b.r ?? 0;
           if (p > bestPri) {
             bestPri = p;
@@ -1475,16 +1747,34 @@ export function createReconciler<THostNode, TTextNode>(
           }
         }
         if (best === null) break;
+        // As in React, the page takes input between boundaries. A click on a waiting one does
+        // not wait: it hydrates that boundary at once.
+        if (ran && performance.now() - start >= HYDRATION_SLICE_MS) {
+          pauseDrain(state);
+          return;
+        }
+        ran = true;
         tried.add(best);
         hydrateBoundaryNow(best);
       }
     }
 
+    function pauseDrain(state: DrainState): void {
+      drainPaused = true;
+      // Something woke during this slice: the next one looks at every boundary again.
+      wokenWhilePaused = drainScheduled;
+      yieldToHost(() => {
+        drainPaused = false;
+        guarded(() => drainPendingHydrations(wokenWhilePaused ? undefined : state));
+      });
+    }
+
     function scheduleDrain(): void {
-      if (drainScheduled) return;
+      if (drainPaused) wokenWhilePaused = true;
+      if (drainScheduled || drainPaused) return;
       drainScheduled = true;
-      if (selectiveMode) setTimeout(drainPendingHydrations, 0);
-      else scheduler.schedule("default", drainPendingHydrations);
+      if (selectiveMode) setTimeout(() => drainPendingHydrations(), 0);
+      else scheduler.schedule("default", () => drainPendingHydrations());
     }
 
     function hasHiddenAncestor(node: MountedSuspense<THostNode, TTextNode>): boolean {
@@ -1496,13 +1786,30 @@ export function createReconciler<THostNode, TTextNode>(
 
     function hydrateBoundaryNow(node: MountedSuspense<THostNode, TTextNode>): boolean {
       const act = isAct(node);
-      if (!node.lv || node.hs !== 1 || (act && isHid(node.props)) || hasHiddenAncestor(node)) {
+      const hiddenAct = act && isHid(node.props);
+      if (!node.lv || node.hs !== 1 || (hiddenAct && node.h0 !== null) || hasHiddenAncestor(node)) {
         return false;
       }
       const start = node.h0 ?? null;
       const end = node.h1 ?? null;
       if (start === null || host.nextSibling === undefined) {
         removePendingHydration(node);
+        if (hiddenAct) {
+          const at =
+            end !== null &&
+            (!("parentNode" in (end as object)) ||
+              (end as { readonly parentNode?: unknown }).parentNode === node.pa)
+              ? end
+              : null;
+          const wasIdle = idle;
+          idle = true;
+          try {
+            node.c = renderSuspenseChild(node, at);
+          } finally {
+            idle = wasIdle;
+          }
+          commitEffects();
+        }
         return false;
       }
       if (host.commentData?.(start) === "$!") {
@@ -1521,7 +1828,9 @@ export function createReconciler<THostNode, TTextNode>(
       hydrationCursors = new Map([[node.pa, nextSib(start)]]);
       const prevIn = inSuspenseHydrate;
       const prevSuspense = activeSuspense;
+      const prevHb = hydratingBoundary;
       inSuspenseHydrate = true;
+      hydratingBoundary = node;
       if (!act) activeSuspense = node;
       claimedMarkers.add(start as object);
       strictHydrateEffects = [[], []];
@@ -1598,6 +1907,7 @@ export function createReconciler<THostNode, TTextNode>(
         return false;
       } finally {
         claimedMarkers.delete(start as object);
+        hydratingBoundary = prevHb;
         activeSuspense = prevSuspense;
         hydrationCursors = prevCursors;
         inSuspenseHydrate = prevIn;
@@ -1682,13 +1992,7 @@ export function createReconciler<THostNode, TTextNode>(
       node.hs = 1;
       node.h0 = start;
       node.h1 = end;
-      if (pendingHydrations === null) {
-        pendingHydrations = [node];
-        hostHooks.sp?.(interceptPendingHydration);
-      } else if (!pendingHydrations.includes(node)) {
-        if (pendingInsertIdx >= 0) pendingHydrations.splice(++pendingInsertIdx, 0, node);
-        else pendingHydrations.push(node);
-      }
+      enqueuePendingHydration(node);
       if (thrown !== undefined) {
         lastThrown = thrown;
         attachWakeable(node.sn, thrown, scheduleDrain);
@@ -1696,6 +2000,16 @@ export function createReconciler<THostNode, TTextNode>(
         scheduleDrain();
       }
       return true;
+    }
+
+    function enqueuePendingHydration(node: MountedSuspense<THostNode, TTextNode>): void {
+      if (pendingHydrations === null) {
+        pendingHydrations = [node];
+        hostHooks.sp?.(interceptPendingHydration);
+      } else if (!pendingHydrations.includes(node)) {
+        if (pendingInsertIdx >= 0) pendingHydrations.splice(++pendingInsertIdx, 0, node);
+        else pendingHydrations.push(node);
+      }
     }
 
     const runClient = <T>(fn: () => T): T => {
@@ -1717,6 +2031,7 @@ export function createReconciler<THostNode, TTextNode>(
     ): MountedNode<THostNode, TTextNode> | null {
       const at = positionAfter(node, anchor);
       const act = isAct(node);
+      if (act || (hiddenWrappers.size > 0 && isHidden(node.cx))) rehide = true;
       const listCoord = act
         ? undefined
         : (node.cx.get(SUSPENSE_LIST_CONTEXT._id) as
@@ -1729,7 +2044,16 @@ export function createReconciler<THostNode, TTextNode>(
       listCoord?.rg(node.id);
       waitingOn.delete(node);
       // A hidden Activity has no server markers, and a search would take a sibling's.
-      const searchable = hydrationCursors !== null && !(act && isHid(node.props));
+      const hiddenAct = act && isHid(node.props);
+      if (hydrationCursors !== null && hiddenAct && deferBoundaries) {
+        node.hs = 1;
+        node.h0 = null;
+        node.h1 = hydrationInsertionPoint(node.pa);
+        enqueuePendingHydration(node);
+        if (!inSuspenseHydrate) scheduleDrain();
+        return node.c;
+      }
+      const searchable = hydrationCursors !== null && !hiddenAct;
       if (searchable && deferBoundaries && deferHydrationBoundary(node)) return node.c;
       const ownMarkers = searchable ? findBoundaryMarkers(node) : null;
       if (
@@ -1754,6 +2078,24 @@ export function createReconciler<THostNode, TTextNode>(
         if (hasHiddenAncestor(node)) return node.c;
         deleteDehydrated(node);
       }
+      const hiding = act && isHid(node.props);
+      if (hiding && node.of !== true) {
+        node.of = true;
+        if (node.c !== null) {
+          if (pendingDetaches === null) pendingDetaches = [];
+          pendingDetaches.push(() => disappear(node.c));
+        }
+      }
+      if (hiding && hydrationCursors === null && !idle) {
+        // As in React, hidden content renders after what is on screen.
+        if (node.c === null) node.c = patchOwner(node, null, "", at, ".s");
+        else {
+          node.h ??= new Map();
+          hiddenWrappers.add(node);
+        }
+        scheduleIdle(node);
+        return node.c;
+      }
       const prevIn = inSuspenseHydrate;
       if (ownMarkers !== null) {
         inSuspenseHydrate = true;
@@ -1776,6 +2118,10 @@ export function createReconciler<THostNode, TTextNode>(
         } else {
           restoreSuspendedElements(node);
         }
+        if (!hiding && node.of === true) {
+          if (!isHidden(node.cx)) reappear(nextChild);
+          node.of = false;
+        }
         return nextChild;
       } catch (thrown) {
         if (thrown === MISMATCH && ownMarkers !== null && hydrationCursors !== null) {
@@ -1790,6 +2136,8 @@ export function createReconciler<THostNode, TTextNode>(
             return out;
           });
         }
+        // The failed mount took the marker down with it; the retry still needs the place.
+        if (act && node.c?.k === K_TEXT) node.c = patchOwner(node, null, "", at, ".s");
         if (hydrationCursors !== null) {
           if (isThenable(thrown) && deferHydrationBoundary(node, thrown, ownMarkers)) {
             if (!act && pendingMismatch !== null) {
@@ -1875,7 +2223,7 @@ export function createReconciler<THostNode, TTextNode>(
         qe: noop,
       };
       try {
-        const out = runWithHookContext(ctx, () => invokeFunctionType(type, props, ref));
+        const out = runWithHookContext(ctx, () => invokeFunctionType(type, props, ref, contextMap));
         prewarmSuspenseTree(out, contextMap, `${tp}.0`, onSuspend);
       } catch (err) {
         if (isThenable(err)) onSuspend(err);
@@ -1923,7 +2271,11 @@ export function createReconciler<THostNode, TTextNode>(
       const prevProps = node.props;
       const prevState = inst.state;
       const gdsfp = node.ct.getDerivedStateFromProps;
-      if (typeof gdsfp !== "function" && nextProps !== prevProps) {
+      // As in React, a class with either modern method gets none of the legacy lifecycles.
+      const legacy =
+        typeof gdsfp !== "function" && typeof inst.getSnapshotBeforeUpdate !== "function";
+      if (legacy && nextProps !== prevProps) {
+        inst.componentWillReceiveProps?.(nextProps);
         inst.UNSAFE_componentWillReceiveProps?.(nextProps);
       }
       let state = applyStateQueue(node, prevState, nextProps);
@@ -1931,7 +2283,7 @@ export function createReconciler<THostNode, TTextNode>(
         const derived = gdsfp(nextProps, state);
         if (derived !== null) state = { ...state, ...derived };
       }
-      const context = resolveClassContext(node.ct, node.cx);
+      const context = resolveClassContext(node.ct, node.cx, inst.context);
       const changed =
         nextProps !== prevProps || state !== prevState || context !== inst.context || node.f;
       const shouldUpdate =
@@ -1939,7 +2291,8 @@ export function createReconciler<THostNode, TTextNode>(
         (node.f ||
           context !== inst.context ||
           (inst.shouldComponentUpdate?.(nextProps, state) ?? true));
-      if (shouldUpdate && typeof gdsfp !== "function") {
+      if (shouldUpdate && legacy) {
+        inst.componentWillUpdate?.(nextProps, state);
         inst.UNSAFE_componentWillUpdate?.(nextProps, state);
       }
       node.props = nextProps;
@@ -1948,14 +2301,16 @@ export function createReconciler<THostNode, TTextNode>(
       inst.context = context;
       node.d = false;
       if (shouldUpdate) {
+        // Off screen there is no update to report: showing it mounts it again.
+        const off = node.off === true || isHidden(node.cx);
         let snapshot: unknown;
         // Stays set if the render throws or suspends, so the retry is not skipped.
         node.f = true;
         node.c = renderClassChild(node, anchor, () => {
-          snapshot = inst.getSnapshotBeforeUpdate?.(prevProps, prevState);
+          if (!off) snapshot = inst.getSnapshotBeforeUpdate?.(prevProps, prevState);
         });
         node.f = false;
-        if (typeof inst.componentDidUpdate === "function") {
+        if (!off && typeof inst.componentDidUpdate === "function") {
           queueLayout(() => inst.componentDidUpdate?.(prevProps, prevState, snapshot));
         }
       }
@@ -1968,9 +2323,24 @@ export function createReconciler<THostNode, TTextNode>(
       beforeCommit?: () => void,
     ): MountedNode<THostNode, TTextNode> | null {
       const at = positionAfter(node, anchor);
-      const patch = (out: unknown, suffix: string) => patchOwner(node, node.c, out, at, suffix);
+      if (hiddenWrappers.size > 0 && isHidden(node.cx)) rehide = true;
+      const render = (): unknown => {
+        const outer = classOwner.c;
+        classOwner.c = node.it;
+        try {
+          return withRetry(() => node.it.render());
+        } finally {
+          classOwner.c = outer;
+        }
+      };
+      const patch = (out: unknown, suffix: string) => {
+        const added =
+          node.ct.childContextTypes === undefined ? undefined : node.it.getChildContext?.();
+        const cx = added === undefined ? node.cx : withChildContext(node.cx, added);
+        return patchOwner(node, node.c, out, at, suffix, cx);
+      };
       // Outside the `try`: a boundary catches its descendants' errors, never its own.
-      const out = node.it.render();
+      const out = render();
       beforeCommit?.();
       const catches =
         typeof node.ct.getDerivedStateFromError === "function" ||
@@ -1984,7 +2354,7 @@ export function createReconciler<THostNode, TTextNode>(
       } catch (err) {
         if (isThenable(err) || hydrationCursors !== null || !handleClassError(node, err)) throw err;
         activeErrorBoundary = previous;
-        return patch(node.it.render(), ".cfb");
+        return patch(render(), ".cfb");
       } finally {
         activeErrorBoundary = previous;
       }
@@ -2005,6 +2375,7 @@ export function createReconciler<THostNode, TTextNode>(
       comp: MountedComponent<THostNode, TTextNode>,
       anchor: THostNode | TTextNode | null,
     ): MountedNode<THostNode, TTextNode> | null {
+      if (hiddenWrappers.size > 0 && isHidden(comp.cx)) rehide = true;
       if (isContextProvider(comp.type)) {
         const ctx = comp.type._context;
         const nextMap = provideContext(comp, ctx._id, comp.props["value"]);
@@ -2026,10 +2397,14 @@ export function createReconciler<THostNode, TTextNode>(
         isVerifiedVNode(rendered) && rendered.type === ERROR_BOUNDARY_SYMBOL
           ? renderErrorBoundary(comp, rendered.props as ErrorBoundaryProps, anchor)
           : patchOwner(comp, comp.c, rendered, anchor, ".0");
-      if (ownEffects !== undefined && !isHidden(comp.cx)) {
+      const hidden = isHidden(comp.cx);
+      if (hidden) comp.off = true;
+      if (ownEffects !== undefined) {
         const inStrictHydrate =
           strictHydrateEffects !== null && comp.cx.get(STRICT_MODE_CONTEXT._id) === true;
         for (const rec of ownEffects) {
+          // Hidden, or about to be shown by `reappear`: only insertion effects run from here.
+          if (comp.off === true && rec.tm !== 0) continue;
           qe(rec);
           if (inStrictHydrate && rec.tm > 0) {
             strictHydrateEffects?.[rec.tm - 1]?.push(rec);
@@ -2209,10 +2584,24 @@ export function createReconciler<THostNode, TTextNode>(
 
         const wrapperMode = getHydrationWrapperMode(vnode.props);
         const vt = vnode.props["vt"] as string | undefined;
-        if (
-          wrapperMode === 1 &&
-          (vt !== undefined || inClientFallback || hydrationCursors !== null)
-        ) {
+        /** For content the server did not write: mount it as a client render at `at`. */
+        const mountUnhydrated = (
+          at: THostNode | TTextNode | null,
+        ): MountedNode<THostNode, TTextNode> => {
+          const savedCursors = hydrationCursors;
+          hydrationCursors = null;
+          try {
+            return mountNormalizedChild(parentHost, item, at, contextMap, boundary, tp);
+          } finally {
+            hydrationCursors = savedCursors;
+          }
+        };
+        if (wrapperMode === 2 && hydrationCursors !== null) {
+          return mountUnhydrated(hydrationInsertionPoint(parentHost));
+        }
+
+        // `<Activity>` and `<ViewTransition>` add no element, as in React.
+        if (wrapperMode !== undefined) {
           const wrapper: MountedFragment<THostNode, TTextNode> = {
             k: K_FRAGMENT,
             key: vnode.key,
@@ -2229,22 +2618,6 @@ export function createReconciler<THostNode, TTextNode>(
           };
           if (vt) namedWrappers.add(wrapper);
           return wrapper;
-        }
-
-        /** For content the server did not write: mount it as a client render at `at`. */
-        const mountUnhydrated = (
-          at: THostNode | TTextNode | null,
-        ): MountedNode<THostNode, TTextNode> => {
-          const savedCursors = hydrationCursors;
-          hydrationCursors = null;
-          try {
-            return mountNormalizedChild(parentHost, item, at, contextMap, boundary, tp);
-          } finally {
-            hydrationCursors = savedCursors;
-          }
-        };
-        if (wrapperMode === 2 && hydrationCursors !== null) {
-          return mountUnhydrated(hydrationInsertionPoint(parentHost));
         }
 
         let el: THostNode;
@@ -2391,7 +2764,7 @@ export function createReconciler<THostNode, TTextNode>(
           el: el,
           ch: mountedChildren,
         };
-        if (vnode.ref !== null) scheduleRef(mounted, vnode.ref, el);
+        if (vnode.ref !== null) scheduleRef(mounted, vnode.ref, el, isHidden(contextMap));
         if (formCh !== undefined) mounted.fc = formCh;
         if (hoisted) mounted.h = true;
         return mounted;
@@ -2490,6 +2863,11 @@ export function createReconciler<THostNode, TTextNode>(
           lv: true,
         };
         instance._updater = {
+          dn(): unknown {
+            // The empty text node is only a placeholder: React has no node for `null`.
+            const child = classNode.c;
+            return child?.k === K_TEXT && child.tx === "" ? null : firstHostNode(classNode);
+          },
           es(partial, callback): void {
             if (!classNode.lv) return;
             classNode.q.push(partial);
@@ -2508,7 +2886,10 @@ export function createReconciler<THostNode, TTextNode>(
           const derived = gdsfpMount(resolvedProps, instance.state);
           if (derived !== null) instance.state = { ...instance.state, ...derived };
         } else {
-          instance.UNSAFE_componentWillMount?.();
+          if (typeof instance.getSnapshotBeforeUpdate !== "function") {
+            instance.componentWillMount?.();
+            instance.UNSAFE_componentWillMount?.();
+          }
           instance.state = applyStateQueue(classNode, instance.state, resolvedProps);
           classNode.d = false;
           dirtyComponents.delete(classNode);
@@ -2521,8 +2902,10 @@ export function createReconciler<THostNode, TTextNode>(
           throw err;
         }
         classNode.f = false;
-        if (vnode.ref !== null) scheduleRef(classNode, vnode.ref, instance);
-        if (typeof instance.componentDidMount === "function") {
+        const hiddenClass = isHidden(contextMap);
+        if (hiddenClass) classNode.off = true;
+        if (vnode.ref !== null) scheduleRef(classNode, vnode.ref, instance, hiddenClass);
+        if (!hiddenClass && typeof instance.componentDidMount === "function") {
           qe({
             tm: 1,
             cr: () => {
@@ -2705,7 +3088,9 @@ export function createReconciler<THostNode, TTextNode>(
               host.setProp(prev.el, "value" as SafePropKey, undefined, selVal);
             }
           }
-          if (prev.ref !== vnode.ref) scheduleRef(prev, vnode.ref, prev.el);
+          if (prev.ref !== vnode.ref) {
+            scheduleRef(prev, vnode.ref, prev.el, isHidden(contextMap));
+          }
           return prev;
         }
 
@@ -2742,11 +3127,18 @@ export function createReconciler<THostNode, TTextNode>(
           prev.bd = boundary;
           prev.pa = parentHost;
           const p = vnode.props as SuspenseProps;
-          if (prev.hs === 1 && hydrationCursors === null && !isHid(p) && prev.h === null) {
+          if (
+            prev.hs === 1 &&
+            prev.h0 !== null &&
+            hydrationCursors === null &&
+            !isHid(p) &&
+            prev.h === null
+          ) {
             if (prev.props !== p || prev.cx !== contextMap) {
               updateDehydratedActivity(prev, p, contextMap, anchor);
             }
           } else {
+            if (prev.hs === 1 && prev.h0 === null) removePendingHydration(prev);
             prev.props = p;
             prev.cx = contextMap;
             prev.c = renderSuspenseChild(prev, anchor);
@@ -2759,7 +3151,9 @@ export function createReconciler<THostNode, TTextNode>(
           prev.cx = contextMap;
           prev.bd = boundary;
           prev.pa = parentHost;
-          if (prev.ref !== vnode.ref) scheduleRef(prev, vnode.ref, prev.it);
+          if (prev.ref !== vnode.ref) {
+            scheduleRef(prev, vnode.ref, prev.it, isHidden(contextMap));
+          }
           if (!reused) {
             const nextProps = resolveDefaultProps(prev.ct, vnode.props);
             prev.ep = vnode.props;
@@ -2791,7 +3185,6 @@ export function createReconciler<THostNode, TTextNode>(
           prev.bd = boundary;
           prev.pa = parentHost;
           prev.d = false;
-          syncActivityEffects(prev, prevMap, contextMap, qe);
           prev.c = renderComponentChild(prev, anchor);
           return prev;
         }
@@ -3138,6 +3531,10 @@ export function createReconciler<THostNode, TTextNode>(
           return;
         }
         node.cx = contextMap;
+        if (act && isHid(node.props)) {
+          scheduleIdle(node);
+          return;
+        }
         const prevSuspense = activeSuspense;
         if (!act) activeSuspense = node;
         try {
@@ -3154,7 +3551,8 @@ export function createReconciler<THostNode, TTextNode>(
       if (node.k === K_CLASS) {
         node.cx = contextMap;
         const nextCtx = resolveClassContext(node.ct, contextMap);
-        if (node.ct.contextType !== undefined && node.it.context !== nextCtx) {
+        // `d` here is an update that waited while the tree was hidden.
+        if (node.d || (node.ct.contextType !== undefined && node.it.context !== nextCtx)) {
           updateClass(node, node.props, anchor);
         } else if (node.c !== null) {
           propagateContext(node.c, contextMap, anchor);
@@ -3168,8 +3566,7 @@ export function createReconciler<THostNode, TTextNode>(
         if (node.c !== null) propagateContext(node.c, nextMap, anchor);
         return;
       }
-      syncActivityEffects(node, prevMap, contextMap, qe);
-      if (isContextConsumer(node.type) || anyChanged(node.rx, prevMap, contextMap)) {
+      if (node.d || isContextConsumer(node.type) || anyChanged(node.rx, prevMap, contextMap)) {
         node.d = false;
         node.c = renderComponentChild(node, anchor);
         return;
@@ -3187,7 +3584,7 @@ export function createReconciler<THostNode, TTextNode>(
         if (node.k === K_PORTAL) node.bd.release?.();
         namedWrappers.delete(node as MountedFragment<THostNode, TTextNode>);
         if (node.k === K_ELEMENT) {
-          detachRef(node.ref, node.rc);
+          if (node.off !== true) detachRef(node.ref, node.rc);
           if (!remove) {
             for (const k in node.props) {
               if (isEventPropName(k)) {
@@ -3216,10 +3613,11 @@ export function createReconciler<THostNode, TTextNode>(
         hiddenWrappers.delete(node as MountedSuspense<THostNode, TTextNode>);
         dirtyComponents.delete(node);
         continuousDirty.delete(node);
+        idleNodes.delete(node);
         if (node.k === K_CLASS) {
-          node.it.componentWillUnmount?.();
+          if (node.off !== true) node.it.componentWillUnmount?.();
           node.it._updater = null;
-          detachRef(node.ref, node.rc);
+          if (node.off !== true) detachRef(node.ref, node.rc);
         }
         if (node.k === K_COMPONENT) cleanupHooks(node.hk, cleanUpLater);
         if (node.k === K_SUSPENSE) {
@@ -3469,6 +3867,8 @@ export function createReconciler<THostNode, TTextNode>(
         }
       },
       rt: () => rootNode,
+      pi: () =>
+        rootNode?.k === K_CLASS ? rootNode.it : rootNode?.k === K_ELEMENT ? rootNode.el : null,
     };
   }
 
@@ -3491,20 +3891,6 @@ function isTextVal(v: unknown): v is string | number | bigint {
 
 const isHidden = (map: ReadonlyMap<symbol, unknown>): boolean =>
   map.get(ACTIVITY_HIDDEN_CONTEXT._id) === true;
-
-function syncActivityEffects(
-  comp: { readonly hk: HookSlot[] },
-  prevMap: ReadonlyMap<symbol, unknown>,
-  nextMap: ReadonlyMap<symbol, unknown>,
-  queue: (record: EffectRecord) => void,
-): void {
-  if (prevMap === nextMap) return;
-  const was = isHidden(prevMap);
-  const now = isHidden(nextMap);
-  if (was === now) return;
-  if (now) cleanupHooks(comp.hk);
-  else resumeHooks(comp.hk, queue);
-}
 
 function isHeadHoistTag(tag: string): boolean {
   return tag === "title" || tag === "meta" || tag === "link";
@@ -3683,8 +4069,10 @@ function hasOnlyCtxKey(
 function resolveClassContext(
   ctor: ClassComponentCtor,
   contextMap: ReadonlyMap<symbol, unknown>,
+  previous?: unknown,
 ): unknown {
   const ctxType = ctor.contextType;
-  if (ctxType === undefined) return undefined;
-  return readCtx(contextMap, ctxType);
+  if (ctxType !== undefined) return readCtx(contextMap, ctxType);
+  if (ctor.contextTypes === undefined) return EMPTY_OBJECT;
+  return readLegacyContext(ctor.contextTypes, contextMap, previous);
 }

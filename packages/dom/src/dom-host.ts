@@ -1,4 +1,4 @@
-import { type HostConfig, deferReset, isThenable } from "@graftdom/core";
+import { HIDDEN_STYLE, type HostConfig, deferReset, isThenable } from "@graftdom/core";
 import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@graftdom/security";
 import {
   DOM_PROPERTY_ATTRIBUTES,
@@ -22,6 +22,10 @@ const asObj = (v: unknown): Readonly<Record<string, unknown>> | undefined =>
 function applyStyleObject(el: Element, prev: unknown, next: unknown): void {
   const style = (el as HTMLElement).style;
   if (style === undefined) return;
+  if (next === HIDDEN_STYLE) {
+    style.setProperty("display", "none", "important");
+    return;
+  }
   const prevStyle = asObj(prev);
   const nextStyle = asObj(next);
   if (prevStyle !== undefined) {

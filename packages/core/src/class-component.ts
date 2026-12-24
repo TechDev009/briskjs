@@ -1,3 +1,4 @@
+import { EMPTY_OBJECT } from "./legacy.ts";
 import { castCtor } from "./unsafe.ts";
 
 export interface ClassComponentStatic {
@@ -7,6 +8,8 @@ export interface ClassComponentStatic {
     state: Readonly<Record<string, unknown>>,
   ) => Record<string, unknown> | null;
   contextType?: { readonly _id: symbol; readonly _d: unknown };
+  contextTypes?: object;
+  childContextTypes?: object;
 }
 
 export type SetStatePartial =
@@ -18,6 +21,8 @@ export type SetStatePartial =
   | null;
 
 export interface ClassComponentUpdater {
+  /** The first DOM node of the mounted instance, for `findDOMNode`. */
+  dn?(): unknown;
   es(partial: SetStatePartial, callback?: () => void): void;
   ef(callback?: () => void): void;
 }
@@ -28,6 +33,7 @@ export interface Component<
   TProps extends Record<string, unknown> = Record<string, unknown>,
   TState extends Record<string, unknown> = Record<string, unknown>,
 > {
+  refs: Readonly<Record<string, unknown>>;
   props: Readonly<TProps>;
   state: Readonly<TState>;
   context: unknown;
@@ -41,6 +47,10 @@ export interface Component<
   ): void;
   forceUpdate(callback?: () => void): void;
   shouldComponentUpdate?(nextProps: Readonly<TProps>, nextState: Readonly<TState>): boolean;
+  componentWillMount?(): void;
+  componentWillReceiveProps?(nextProps: Readonly<TProps>): void;
+  componentWillUpdate?(nextProps: Readonly<TProps>, nextState: Readonly<TState>): void;
+  getChildContext?(): object;
   UNSAFE_componentWillMount?(): void;
   UNSAFE_componentWillReceiveProps?(nextProps: Readonly<TProps>): void;
   UNSAFE_componentWillUpdate?(nextProps: Readonly<TProps>, nextState: Readonly<TState>): void;
@@ -96,6 +106,7 @@ function ComponentFn(
   this.props = props;
   this.state = {};
   this.context = context;
+  this.refs = EMPTY_OBJECT;
   this._updater = null;
 }
 

@@ -96,6 +96,21 @@ function createMacrotaskPoster(): (fn: () => void) => void {
   };
 }
 
+/** Runs `fn` after the host has had a turn to paint and handle input. */
+export function yieldToHost(fn: () => void): void {
+  if (typeof MessageChannel === "undefined") {
+    setTimeout(fn, 0);
+    return;
+  }
+  const channel = new MessageChannel();
+  channel.port1.onmessage = (): void => {
+    // Closed each time: an open port would keep a Node process alive.
+    channel.port1.close();
+    fn();
+  };
+  channel.port2.postMessage(null);
+}
+
 /**
  * Priority time-sliced scheduler with O(1) head-pointer FIFO queues (zero splice/shift
  * allocations). Drains `"default"` before `"transition"` and yields back to the host

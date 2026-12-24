@@ -393,9 +393,18 @@ export function App() {
             </p>
             <ul className="facts">
               <li>Development warnings are not emitted.</li>
-              <li>Hydration does not yield in the middle of a render.</li>
               <li>
-                The legacy <code>findDOMNode</code> API is not provided.
+                Hydration pauses between <code>{"<Suspense>"}</code> boundaries, not inside one.
+                Splitting a very large list into several boundaries avoids most of the wait.
+              </li>
+              <li>After a failed render only that component is retried, not the whole tree.</li>
+              <li>
+                Under <code>ReactDOM.render</code>, <code>setState</code> in a timeout or promise is
+                batched; React 18 applies it at once.
+              </li>
+              <li>
+                A <code>{"<Suspense>"}</code> fallback shown over existing content does not run that
+                content's layout effect cleanups or class lifecycles.
               </li>
             </ul>
           </div>

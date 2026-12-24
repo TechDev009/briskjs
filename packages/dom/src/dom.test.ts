@@ -813,16 +813,13 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
     flushSync();
     expect(container.querySelector("#cnt")?.textContent).toBe("1");
 
-    // Hide subtree: DOM stays hidden with state preserved
+    // Hide subtree: DOM stays hidden with state preserved, and no element is added
     root.render(createElement(Activity, { mode: "hidden" }, createElement(Counter, null)));
-    const wrapper = container.firstChild as HTMLElement;
-    expect(wrapper.hasAttribute("hidden")).toBe(true);
-    expect(wrapper.style.display).toBe("none");
-    expect(container.querySelector("#cnt")?.textContent).toBe("1");
+    expect(container.innerHTML).toBe('<span id="cnt" style="display: none !important;">1</span>');
 
     // Show subtree again: state is still 1
     root.render(createElement(Activity, { mode: "visible" }, createElement(Counter, null)));
-    expect(wrapper.hasAttribute("hidden")).toBe(false);
+    expect(container.firstElementChild?.getAttribute("style") || null).toBe(null);
     expect(container.querySelector("#cnt")?.textContent).toBe("1");
 
     root.unmount();

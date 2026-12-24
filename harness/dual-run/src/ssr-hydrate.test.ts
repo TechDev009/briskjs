@@ -65,6 +65,11 @@ function App(): unknown {
   );
 }
 
+/** Boundaries hydrate in later tasks, one or more. Counting turns holds on a loaded machine. */
+async function laterTasks(): Promise<void> {
+  for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setTimeout(resolve, 1));
+}
+
 const snapshot = (root: ParentNode): string[] =>
   [...root.querySelectorAll("*")].map((el) => `${el.tagName}#${el.id}`);
 
@@ -77,6 +82,46 @@ function hydrate(host: Element, element: unknown, identifierPrefix?: string): un
   flushSync();
   return errors;
 }
+
+describe("hydrating a page with several boundaries", () => {
+  it("hands the page back between them, and a click hydrates the one it hits", async () => {
+    const hydrated: string[] = [];
+    const clicks: string[] = [];
+    let slow = false;
+    let atPause: string[] = [];
+    const host = document.createElement("div");
+    const Part = ({ name }: { name: string }): unknown => {
+      if (slow) {
+        // Longer than a slice.
+        const end = performance.now() + 8;
+        while (performance.now() < end);
+        if (hydrated.length === 0) {
+          queueMicrotask(() => {
+            atPause = [...hydrated];
+            host.querySelectorAll("button")[2]?.click();
+          });
+        }
+        hydrated.push(name);
+      }
+      return createElement("button", { onClick: () => clicks.push(name) }, name);
+    };
+    const element = createElement(
+      "main",
+      null,
+      ["a", "b", "c"].map((name) =>
+        createElement(Suspense, { key: name, fallback: null }, createElement(Part, { name })),
+      ),
+    );
+    document.body.appendChild(host);
+    host.innerHTML = renderToString(element);
+    slow = true;
+    expect(hydrate(host, element)).toEqual([]);
+    await laterTasks();
+    expect(atPause).toEqual(["a"]);
+    expect(clicks).toEqual(["c"]);
+    expect(hydrated).toEqual(["a", "c", "b"]);
+  });
+});
 
 describe("updates inside a hydrated wrapper", () => {
   /** Hydrates `<main>{render(state)}</main>` and returns a state setter that commits at once. */
@@ -93,7 +138,7 @@ describe("updates inside a hydrated wrapper", () => {
     host.innerHTML = renderToString(element);
     expect(hydrate(host, element)).toEqual([]);
     // Suspense boundaries hydrate in a later task.
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await laterTasks();
     return {
       main: host.firstElementChild as HTMLElement,
       set: (state: S) => {
@@ -236,7 +281,7 @@ describe("updates inside a hydrated wrapper", () => {
       set(mode);
       flushSync();
     }
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await laterTasks();
     const main = host.firstElementChild as HTMLElement;
     expect(shown(main)).toEqual(["y"]);
     expect(main.textContent).toBe("ytext");
@@ -359,13 +404,14 @@ describe("SSR then hydrate", () => {
 
       const errors = hydrate(host, element);
       // Suspense boundaries hydrate in a later task.
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await laterTasks();
       expect(errors).toEqual([]);
       expect(nodes.every((node) => host.contains(node))).toBe(true);
 
       const client = document.createElement("div");
       createRoot(client).render(element);
       flushSync();
+      await laterTasks();
       const shape = (root: Element): string[] =>
         [...root.querySelectorAll("*")].map((el) => `${el.tagName}:${el.textContent}`);
       expect(shape(host)).toEqual(shape(client));
@@ -385,7 +431,7 @@ describe("SSR then hydrate", () => {
     host.innerHTML = renderToString(element);
 
     const errors = hydrate(host, element);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await laterTasks();
     expect(errors).toEqual([]);
     expect([...(host.firstElementChild?.children ?? [])].map((el) => el.textContent)).toEqual([
       "p",

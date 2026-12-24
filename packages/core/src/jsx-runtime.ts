@@ -1,5 +1,6 @@
 import { REACT_FRAGMENT_SYMBOL, VNodeFlag } from "@graftdom/shared";
 import type { RefTarget } from "./contracts.ts";
+import { classOwner, stringRef } from "./legacy.ts";
 import {
   type PortalVNode,
   type VNode,
@@ -63,7 +64,12 @@ function extractSpecialProps(
     if (propName === "key") {
       if (typeof val === "string" || typeof val === "number") key = val;
     } else if (propName === "ref") {
-      if (val !== null && val !== undefined) ref = val as RefTarget<unknown>;
+      if (val !== null && val !== undefined) {
+        const owner = classOwner.c;
+        ref = (
+          typeof val === "string" && owner !== null ? stringRef(owner, val) : val
+        ) as RefTarget<unknown>;
+      }
     } else if (propName === "__proto__") {
       Object.defineProperty(clean, propName, {
         value: val,

@@ -111,7 +111,7 @@ describe("Suspense", () => {
     };
     const { host } = mount(h(R.Suspense, { fallback: "wait" }, h(View)));
     flushSync(() => load());
-    expect(host.innerHTML).toBe('<b style="display: none;">one</b>wait');
+    expect(host.innerHTML).toBe('<b style="display: none !important;">one</b>wait');
     data.release();
     await tick();
     expect(host.textContent).toBe("two");

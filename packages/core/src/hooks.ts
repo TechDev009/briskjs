@@ -800,8 +800,9 @@ export function cancelledOut(hooks: readonly HookSlot[]): boolean {
 export function cleanupHooks(
   hooks: readonly HookSlot[],
   later?: (record: EffectRecord) => void,
+  from = 0,
 ): void {
-  for (let timing = 0; timing < 3; timing += 1) {
+  for (let timing = from; timing < 3; timing += 1) {
     for (const slot of hooks) {
       if (slot.t !== 3 && slot.t !== 5) continue;
       const record = slot.rc;
@@ -821,7 +822,8 @@ export function cleanupHooks(
 
 export function resumeHooks(hooks: readonly HookSlot[], queue: (r: EffectRecord) => void): void {
   for (const s of hooks) {
-    if (s.t === 3 || s.t === 5) {
+    // Insertion effects stay while a tree is hidden, so there is nothing to resume.
+    if ((s.t === 3 && s.rc.tm !== 0) || s.t === 5) {
       s.rc.pn = true;
       queue(s.rc);
     }

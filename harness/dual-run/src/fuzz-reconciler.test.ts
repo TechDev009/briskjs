@@ -183,7 +183,7 @@ describe("Property-based reconciler & Direct List fuzzing", () => {
     expect(vdomHost.children.length).toBe(0);
   });
 
-  it("maintains hook state, memoization, effect cleanup symmetry, and Activity preservation across 200 random steps", () => {
+  it("maintains hook state, memoization, effect cleanup symmetry, and Activity preservation across 200 random steps", async () => {
     const rng = createRng(0xcafebabe);
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -239,6 +239,9 @@ describe("Property-based reconciler & Direct List fuzzing", () => {
         tag += 1;
         root.render(createElement(Activity, { mode }, createElement(StatefulWidget, { tag })));
       }
+
+      // Hidden content renders in a later task, as in React.
+      if (mode === "hidden") await new Promise((resolve) => setTimeout(resolve, 1));
 
       expect(container.querySelector("#out")?.textContent).toBe(
         `${expectedCount}:${expectedCount * 2}:${note}:${tag}`,

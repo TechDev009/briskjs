@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** Expected values are what React 19 produces for the same components. */
 import {
+  Activity,
   Component,
   Suspense,
   createContext,
@@ -42,6 +43,172 @@ function type(field: Element, value: string): void {
 
 const get = <T extends Element = HTMLInputElement>(root: Element, selector: string): T =>
   root.querySelector(selector) as T;
+
+describe("a hidden Activity", () => {
+  it("adds no element and hides each node, in a portal and a nested fallback too", async () => {
+    const target = document.body.appendChild(document.createElement("section"));
+    const never = new Promise(() => {});
+    const Never = (): unknown => {
+      throw never;
+    };
+    let set: (next: { hidden: boolean; display: string }) => void = () => {};
+    const App = (): unknown => {
+      const [state, setState] = useState({ hidden: true, display: "block" });
+      set = setState;
+      return h(
+        Activity,
+        { mode: state.hidden ? "hidden" : "visible" },
+        h("i", { style: { display: state.display } }, "s"),
+        "text",
+        createPortal(h("b", null, "p"), target),
+        h(Suspense, { fallback: h("em", null, "wait") }, h(Never, null)),
+      );
+    };
+    const { container } = mount(h(App, null));
+    // Hidden content renders in a later task.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const hidden = 'style="display: none !important;"';
+    expect(container.innerHTML).toBe(`<i ${hidden}>s</i><em ${hidden}>wait</em>`);
+    expect(target.innerHTML).toBe(`<b ${hidden}>p</b>`);
+
+    // A new display while hidden is the one restored.
+    flushSync(() => set({ hidden: true, display: "grid" }));
+    flushSync(() => set({ hidden: false, display: "grid" }));
+    expect(container.innerHTML.replaceAll(' style=""', "")).toBe(
+      '<i style="display: grid;">s</i>text<em>wait</em>',
+    );
+    expect(target.innerHTML.replaceAll(' style=""', "")).toBe("<b>p</b>");
+  });
+});
+
+describe("showing and hiding an Activity", () => {
+  const nextTask = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 10));
+  const log: string[] = [];
+  class Watched extends Component {
+    override componentDidMount(): void {
+      log.push("didMount");
+    }
+    override componentDidUpdate(): void {
+      log.push("didUpdate");
+    }
+    override componentWillUnmount(): void {
+      log.push("willUnmount");
+    }
+    override render(): unknown {
+      return h("i", null, (this.props as { v: number }).v);
+    }
+  }
+  const watch = h as unknown as (type: unknown, props: object) => unknown;
+
+  function activity(render: (v: number) => unknown, hidden = false) {
+    let set: (next: { hidden: boolean; v: number }) => void = () => {};
+    const App = (): unknown => {
+      const [state, setState] = useState({ hidden, v: 1 });
+      set = setState;
+      return h(Activity, { mode: state.hidden ? "hidden" : "visible" }, render(state.v));
+    };
+    log.length = 0;
+    const mounted = mount(h(App, null));
+    return {
+      ...mounted,
+      set: (next: { hidden: boolean; v: number }) => flushSync(() => set(next)),
+    };
+  }
+
+  it("tells classes and refs, and reports no update while hidden", async () => {
+    const ref = (node: unknown): void => void log.push(node ? "ref" : "unref");
+    const { set, container } = activity((v) => watch(Watched, { v, ref }));
+    await nextTask();
+    set({ hidden: true, v: 1 });
+    expect(log.splice(0).sort()).toEqual(["didMount", "ref", "unref", "willUnmount"]);
+    set({ hidden: true, v: 2 });
+    await nextTask();
+    expect(container.textContent).toBe("2");
+    expect(log).toEqual([]);
+    set({ hidden: false, v: 2 });
+    expect(log.sort()).toEqual(["didMount", "ref"]);
+  });
+
+  it("neither mounts nor attaches anything while hidden from the start", async () => {
+    const ref = (node: unknown): void => void log.push(node ? "ref" : "unref");
+    const { root } = activity(
+      (v) => [watch(Watched, { v, key: "c" }), h("b", { ref, key: "b" })],
+      true,
+    );
+    await nextTask();
+    expect(log).toEqual([]);
+    root.unmount();
+    expect(log).toEqual([]);
+  });
+
+  it("applies an update to hidden content in a later task", async () => {
+    let bump: () => void = () => {};
+    const Count = (): unknown => {
+      const [n, setN] = useState(0);
+      bump = () => setN((value) => value + 1);
+      return h("b", null, n);
+    };
+    const { container } = activity(() => h(Count, null), true);
+    await nextTask();
+    flushSync(() => bump());
+    expect(container.textContent).toBe("0");
+    await nextTask();
+    expect(container.textContent).toBe("1");
+  });
+
+  it("keeps hidden whatever changes inside, an error boundary's fallback included", async () => {
+    let fail: () => void = () => {};
+    let grow: () => void = () => {};
+    const Fail = (): unknown => {
+      const [bad, setBad] = useState(false);
+      fail = () => setBad(true);
+      if (bad) throw new Error("x");
+      return h("q", null, "ok");
+    };
+    class Catch extends Component {
+      override state = { failed: false };
+      static getDerivedStateFromError(): { failed: boolean } {
+        return { failed: true };
+      }
+      override render(): unknown {
+        return this.state.failed ? h("s", null, "caught") : (this.props as { c: unknown }).c;
+      }
+    }
+    const Grow = (): unknown => {
+      const [more, setMore] = useState(false);
+      grow = () => setMore(true);
+      return more ? h("u", null, "u") : "";
+    };
+    const { container } = activity(
+      () => [watch(Catch, { key: "c", c: h(Fail, null), v: 0 }), h(Grow, { key: "g" })],
+      true,
+    );
+    await nextTask();
+    fail();
+    grow();
+    await nextTask();
+    const hidden = 'style="display: none !important;"';
+    expect(container.innerHTML).toBe(`<s ${hidden}>caught</s><u ${hidden}>u</u>`);
+  });
+
+  it("shows no fallback for content that suspends while hidden", async () => {
+    const never = new Promise(() => {});
+    const Never = (): unknown => {
+      throw never;
+    };
+    const { container } = mount(
+      h(
+        Suspense,
+        { fallback: h("s", null, "wait") },
+        h("u", null, "1"),
+        h(Activity, { mode: "hidden" }, h(Never, null)),
+        h("u", null, "2"),
+      ),
+    );
+    await nextTask();
+    expect(container.innerHTML).toBe("<u>1</u><u>2</u>");
+  });
+});
 
 describe("effect cleanup order", () => {
   const log: string[] = [];
@@ -181,6 +348,40 @@ describe("useActionState", () => {
     flushSync(() => startTransition(() => dispatch("first")));
     flushSync(() => startTransition(() => dispatch("after the error")));
     expect(ran).toEqual(["first"]);
+  });
+});
+
+describe("a render that throws", () => {
+  function failing(times: number) {
+    let left = times;
+    let attempts = 0;
+    function App() {
+      const [value] = useState("content");
+      attempts += 1;
+      if (left-- > 0) throw new Error("boom");
+      return h("b", null, value);
+    }
+    return { App, attempts: () => attempts };
+  }
+
+  it("is retried once, and a recovery is reported", async () => {
+    const { App, attempts } = failing(1);
+    const reported: unknown[] = [];
+    const { container } = mount(h(App), {
+      onRecoverableError: (error) => void reported.push((error as Error).cause),
+    });
+    await Promise.resolve();
+    expect(container.textContent).toBe("content");
+    expect(attempts()).toBe(2);
+    expect((reported[0] as Error).message).toBe("boom");
+  });
+
+  it("counts as an error when the retry throws too", () => {
+    const { App, attempts } = failing(2);
+    const caught: string[] = [];
+    mount(h(App), { onUncaughtError: (error) => void caught.push((error as Error).message) });
+    expect(caught).toEqual(["boom"]);
+    expect(attempts()).toBe(2);
   });
 });
 

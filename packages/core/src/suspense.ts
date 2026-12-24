@@ -30,7 +30,10 @@ export interface ActivityProps extends Record<string, unknown> {
   readonly children?: unknown;
 }
 
-const HIDDEN_STYLE: Readonly<{ readonly display: "none" }> = Object.freeze({ display: "none" });
+/** How hidden content is styled. A host applies this exact object with `!important`, as React does. */
+export const HIDDEN_STYLE: Readonly<{ readonly display: "none" }> = Object.freeze({
+  display: "none",
+});
 
 export const ACTIVITY_HIDDEN_CONTEXT: Context<boolean> = createContext<boolean>(false);
 export const STRICT_MODE_CONTEXT: Context<boolean> = createContext<boolean>(false);
@@ -46,6 +49,7 @@ export function getHydrationWrapperMode(props: object): 1 | 2 | undefined {
   return hydrationWrapperMode.get(props);
 }
 
+/** A marker: the reconciler mounts the children and never creates this element. */
 function createWrapperVNode(props: Record<string, unknown>, mode: 1 | 2): VNode {
   hydrationWrapperMode.set(props, mode);
   return createVNode("div", props, null, null, VNodeFlag.Element);
@@ -60,12 +64,7 @@ export function Activity(props: ActivityProps): VNode {
   );
   return Suspense({
     fallback: null,
-    children: createWrapperVNode(
-      hidden
-        ? { hidden: true, style: HIDDEN_STYLE, children: child }
-        : { hidden: false, children: child },
-      hidden ? 2 : 1,
-    ),
+    children: createWrapperVNode({ hidden, children: child }, hidden ? 2 : 1),
     _a: true,
   });
 }

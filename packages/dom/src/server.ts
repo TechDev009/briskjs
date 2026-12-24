@@ -2,14 +2,15 @@ import {
   ACTIVITY_HIDDEN_CONTEXT,
   type ActiveComponentContext,
   type ClassComponentCtor,
-  type ComponentFn,
   type Context,
+  EMPTY_OBJECT,
   ERROR_BOUNDARY_SYMBOL,
   type ErrorBoundaryProps,
   type SetStatePartial,
   SuspenseList,
   type VNode,
   _ssr,
+  callWithContext,
   getHydrationWrapperMode,
   isContextConsumer,
   isContextProvider,
@@ -19,10 +20,12 @@ import {
   isThenable,
   isVerifiedVNode,
   mergeStatePartials,
+  readLegacyContext,
   resolveDefaultProps,
   rootTreePath,
   runWithHookContext,
   use,
+  withChildContext,
 } from "@graftdom/core";
 import {
   type SecurityPolicy,
@@ -905,8 +908,9 @@ function renderComponent(
     const curProps = curVnode.props;
     let fn: () => unknown;
     if (isForwardRefType(activeType)) fn = () => activeType.render(curProps, curVnode.ref);
-    else if (typeof activeType === "function") fn = () => (activeType as ComponentFn)(curProps);
-    else return "";
+    else if (typeof activeType === "function") {
+      fn = () => callWithContext(activeType, curProps, contextMap);
+    } else return "";
 
     let updated = false;
     const hooks = createServerHookContext(curPath, contextMap, () => {
@@ -957,10 +961,12 @@ function renderClass(
       ? contextMap.has(ctxType._id)
         ? contextMap.get(ctxType._id)
         : ctxType._d
-      : undefined;
+      : Ctor.contextTypes === undefined
+        ? EMPTY_OBJECT
+        : readLegacyContext(Ctor.contextTypes, contextMap);
   const props = resolveDefaultProps(Ctor, vnode.props);
   const inst = new Ctor(props, ctxVal);
-  if (ctxVal !== undefined && inst.context === undefined) {
+  if (inst.context === undefined) {
     inst.context = ctxVal;
   }
   const queue: SetStatePartial[] = [];
@@ -975,17 +981,22 @@ function renderClass(
     const derived = derive(props, inst.state);
     if (derived !== null) inst.state = Object.assign({}, inst.state, derived);
   } else {
-    inst.UNSAFE_componentWillMount?.();
+    if (typeof inst.getSnapshotBeforeUpdate !== "function") {
+      inst.componentWillMount?.();
+      inst.UNSAFE_componentWillMount?.();
+    }
     inst.state = mergeStatePartials(inst.state, queue, props);
   }
+  const added = Ctor.childContextTypes === undefined ? undefined : inst.getChildContext?.();
+  const childMap = added === undefined ? contextMap : withChildContext(contextMap, added);
   try {
-    return attempt(pass, () => renderChild(inst.render(), pass, contextMap, `${tp}.c`, cursor));
+    return attempt(pass, () => renderChild(inst.render(), pass, childMap, `${tp}.c`, cursor));
   } catch (err) {
     const gds = Ctor.getDerivedStateFromError;
     if (isThenable(err) || pass.collector !== null || typeof gds !== "function") throw err;
     const derived = gds(err);
     if (derived !== null) inst.state = Object.assign({}, inst.state, derived);
-    return renderChild(inst.render(), pass, contextMap, `${tp}.cfb`, cursor);
+    return renderChild(inst.render(), pass, childMap, `${tp}.cfb`, cursor);
   }
 }
 

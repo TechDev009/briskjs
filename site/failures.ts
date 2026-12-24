@@ -2,8 +2,12 @@
 // its log or warning count relaxed. A failure not listed here shows as unexplained.
 
 export const KINDS = [
-  { id: "legacy", label: "Legacy API not provided", affects: "Only React 18 code that uses it" },
   { id: "timing", label: "Same screen, different timing", affects: "No visible difference" },
+  {
+    id: "blocking",
+    label: "Pauses only between boundaries",
+    affects: "One very large boundary responds later",
+  },
   { id: "warning", label: "Missing development warning", affects: "No, development only" },
   { id: "harness", label: "Test setup, not the runtime", affects: "No" },
   { id: "internal", label: "Tests React's private code", affects: "No" },
@@ -17,29 +21,20 @@ const badMarkup = "with client render on top of bad server markup";
 
 const REASONS: readonly Reason[] = [
   [
-    "legacy",
-    "findDOMNode was removed in React 19. React 18 libraries that still call it will not work.",
-    [
-      "should not get confused by disappearing elements",
-      "can call legacy findDOMNode() in a suspended component commit phase (#2)",
-    ],
-  ],
-  [
     "timing",
-    "The screen is the same. React renders the error or fallback twice, Graftdom once.",
+    "Both retry the failed render and show the same error screen. React redraws the whole tree and so draws that screen twice.",
     [
       "sync errors in form actions can be captured by an error boundary",
       "async errors in form actions can be captured by an error boundary",
       "useActionState: error handling (sync action)",
       "useActionState: error handling (async action)",
       "useActionState: when an action errors, subsequent actions are canceled",
-      "useActionState warns if async action is dispatched outside of a transition",
     ],
   ],
   [
     "timing",
-    "The screen is the same. Graftdom hydrates during hydrateRoot, React a moment later, so the test sees a different order.",
-    ["warns but works if setState is called before commit in a dehydrated component"],
+    "The screen is the same. React tries the suspended component a second time.",
+    ["useActionState warns if async action is dispatched outside of a transition"],
   ],
   [
     "timing",
@@ -47,17 +42,12 @@ const REASONS: readonly Reason[] = [
     ["Outer hydrates first then Inner"],
   ],
   [
-    "timing",
-    "The result is the same. React can pause part way through hydrating a boundary; Graftdom hydrates it in one go, so a very large one blocks input for longer.",
+    "blocking",
+    "The result is the same. React can pause part way through hydrating a boundary; Graftdom pauses only between boundaries, so a very large one blocks input for longer. Splitting a large list into several boundaries avoids most of that.",
     [
       "hydrates before an update even if hydration moves away from it",
       "regression test: can unwind context on selective hydration interruption",
     ],
-  ],
-  [
-    "timing",
-    "The result is the same. Graftdom hydrates hidden Activity content at once instead of later.",
-    ["a hidden Activity component is skipped over during server rendering"],
   ],
   [
     "warning",

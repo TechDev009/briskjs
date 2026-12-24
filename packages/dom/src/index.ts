@@ -6,6 +6,7 @@ import {
 } from "@graftdom/core";
 import { createRoot, flushSync } from "./client.ts";
 import { hydrateRoot } from "./hydrate.ts";
+import { findDOMNode, hydrate, render, unmountComponentAtNode } from "./legacy.ts";
 import {
   type PreinitOptions,
   preconnect,
@@ -39,6 +40,7 @@ export {
   hydrateRoot,
   hydrateRootWithReplay,
 } from "./hydrate.ts";
+export { findDOMNode, hydrate, render, unmountComponentAtNode } from "./legacy.ts";
 export {
   type CrossOriginMode,
   type FetchPriority,
@@ -105,10 +107,12 @@ export interface ReactDomDispatcher {
 
 export interface ReactDomInternals {
   readonly d: ReactDomDispatcher;
+  readonly findDOMNode: typeof findDOMNode;
 }
 
 /** React 19 / Next.js 16 RSC Flight client hint dispatcher bridge. */
 export const __DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: ReactDomInternals = {
+  findDOMNode,
   d: {
     D: prefetchDNS,
     C: preconnect,
@@ -141,6 +145,10 @@ export interface ReactDomDefaultExport {
   readonly version: string;
   readonly browser: typeof browser;
   readonly createPortal: typeof createPortal;
+  readonly findDOMNode: typeof findDOMNode;
+  readonly hydrate: typeof hydrate;
+  readonly render: typeof render;
+  readonly unmountComponentAtNode: typeof unmountComponentAtNode;
   readonly createRoot: typeof createRoot;
   readonly hydrateRoot: typeof hydrateRoot;
   readonly flushSync: typeof flushSync;
@@ -162,6 +170,10 @@ const ReactDomDefault: ReactDomDefaultExport = {
   browser,
   createPortal,
   createRoot,
+  findDOMNode,
+  hydrate,
+  render,
+  unmountComponentAtNode,
   hydrateRoot,
   flushSync,
   useFormStatus,
