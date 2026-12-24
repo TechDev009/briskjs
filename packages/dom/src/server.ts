@@ -23,13 +23,13 @@ import {
   rootTreePath,
   runWithHookContext,
   use,
-} from "@reactant/core";
+} from "@graftdom/core";
 import {
   type SecurityPolicy,
   type SecuritySink,
   createSecuritySink,
   needsUrlSanitizing,
-} from "@reactant/security";
+} from "@graftdom/security";
 import {
   REACT_FRAGMENT_SYMBOL,
   VNodeFlag,
@@ -41,7 +41,7 @@ import {
   isSafeTagName,
   isStringBooleanAttr,
   normalizeHtmlAttrName,
-} from "@reactant/shared";
+} from "@graftdom/shared";
 
 export const version: string = "19.0.0";
 

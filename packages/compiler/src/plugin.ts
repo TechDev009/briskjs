@@ -26,19 +26,19 @@ export type BundlerAliasMap = {
 
 export function createEngineBundlerAliases(): BundlerAliasMap {
   return {
-    react: "@reactant/compat",
-    "react/jsx-runtime": "@reactant/core/jsx-runtime",
-    "react/jsx-dev-runtime": "@reactant/core/jsx-dev-runtime",
-    "react-dom": "@reactant/dom",
-    "react-dom/client": "@reactant/dom/client",
-    "react-dom/server": "@reactant/dom/server",
-    "react-dom/server.edge": "@reactant/dom/server.edge",
-    "react-dom/server.browser": "@reactant/dom/server.browser",
-    "@vitejs/plugin-rsc/rsc/server": "@reactant/compat/rsc",
-    "@vitejs/plugin-rsc/ssr": "@reactant/compat/rsc",
-    "@vitejs/plugin-rsc/browser": "@reactant/compat/rsc",
-    "react-server-dom-webpack/server.edge": "@reactant/compat/rsc",
-    "react-server-dom-webpack/client.edge": "@reactant/compat/rsc",
+    react: "@graftdom/compat",
+    "react/jsx-runtime": "@graftdom/core/jsx-runtime",
+    "react/jsx-dev-runtime": "@graftdom/core/jsx-dev-runtime",
+    "react-dom": "@graftdom/dom",
+    "react-dom/client": "@graftdom/dom/client",
+    "react-dom/server": "@graftdom/dom/server",
+    "react-dom/server.edge": "@graftdom/dom/server.edge",
+    "react-dom/server.browser": "@graftdom/dom/server.browser",
+    "@vitejs/plugin-rsc/rsc/server": "@graftdom/compat/rsc",
+    "@vitejs/plugin-rsc/ssr": "@graftdom/compat/rsc",
+    "@vitejs/plugin-rsc/browser": "@graftdom/compat/rsc",
+    "react-server-dom-webpack/server.edge": "@graftdom/compat/rsc",
+    "react-server-dom-webpack/client.edge": "@graftdom/compat/rsc",
   };
 }
 
@@ -55,7 +55,7 @@ export interface ViteCompatiblePlugin {
 }
 
 /**
- * Drop-in Vite/Rollup/Rspack plugin that aliases React packages to `@reactant/*`
+ * Drop-in Vite/Rollup/Rspack plugin that aliases React packages to `@graftdom/*`
  * and lowers eligible JSX subtrees to compiled fast-path blocks.
  */
 export function createVitePlugin(options: EnginePluginOptions = {}): ViteCompatiblePlugin {

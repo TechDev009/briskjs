@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>@reactant vs React 19 — Real Browser Benchmark</title>
+  <title>@graftdom vs React 19 — Real Browser Benchmark</title>
   <style>
     :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
     body { max-width: 960px; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.5; }
@@ -22,7 +22,7 @@
   </style>
 </head>
 <body>
-  <h1>@reactant vs React 19 — Real Browser Benchmark</h1>
+  <h1>@graftdom vs React 19 — Real Browser Benchmark</h1>
   <p class="sub">1,000 keyed rows &middot; batched 15–60x per sample (beats Firefox 1ms timer clamping) &middot; median of 7 runs (production minified bundles inlined)</p>
   <div class="controls">
     <button id="run">Run Benchmark</button>
@@ -34,8 +34,8 @@
         <th>Benchmark</th>
         <th>Raw cloneNode</th>
         <th>React 19</th>
-        <th>@reactant VDOM</th>
-        <th>@reactant Block</th>
+        <th>@graftdom VDOM</th>
+        <th>@graftdom Block</th>
         <th>Direct List</th>
         <th>vs React 19</th>
       </tr>
@@ -331,15 +331,15 @@
       await nextTick();
       const react = runReact();
 
-      statusEl.textContent = "Running @reactant VDOM...";
+      statusEl.textContent = "Running @graftdom VDOM...";
       await nextTick();
       const vdom = runEngine(renderVdomRows);
 
-      statusEl.textContent = "Running @reactant Block...";
+      statusEl.textContent = "Running @graftdom Block...";
       await nextTick();
       const block = runEngine(renderBlockRows);
 
-      statusEl.textContent = "Running @reactant Direct List...";
+      statusEl.textContent = "Running @graftdom Direct List...";
       await nextTick();
       const direct = runDirect();
 

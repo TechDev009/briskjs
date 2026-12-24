@@ -1,12 +1,12 @@
-# Contributing to Reactant
+# Contributing to Graftdom
 
-Thank you for helping improve `@reactant/*`. Reactant is designed as a lean, security-hardened, drop-in React 18/19 replacement — every change is held to strict TypeScript, architecture, bundle-size, and conformance gates.
+Thank you for helping improve `@graftdom/*`. Graftdom is designed as a lean, security-hardened, drop-in React 18/19 replacement — every change is held to strict TypeScript, architecture, bundle-size, and conformance gates.
 
 ## Development Setup
 
 ```bash
 git clone <your-repo-url>
-cd reactant
+cd graftdom
 npm ci
 npm run check
 ```
@@ -41,16 +41,16 @@ Individual commands:
 Packages form a strict acyclic DAG enforced by `scripts/check-boundaries.mjs`:
 
 ```text
-@reactant/shared
-  └── @reactant/security
-        └── @reactant/core       (zero DOM lib dependency)
-              ├── @reactant/dom
-              ├── @reactant/compat
-              └── @reactant/compiler
+@graftdom/shared
+  └── @graftdom/security
+        └── @graftdom/core       (zero DOM lib dependency)
+              ├── @graftdom/dom
+              ├── @graftdom/compat
+              └── @graftdom/compiler
 ```
 
 - Never introduce cycles or cross-layer shortcuts.
-- `@reactant/core` must remain DOM-free so it runs cleanly across browser, server, and edge runtimes.
+- `@graftdom/core` must remain DOM-free so it runs cleanly across browser, server, and edge runtimes.
 
 ## Code Standards
 

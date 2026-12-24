@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const PW_DIR = process.env["REACTANT_PW_DIR"] ?? "/tmp/reactant-playwright";
+const PW_DIR = process.env["GRAFTDOM_PW_DIR"] ?? "/tmp/graftdom-playwright";
 const STRICT = process.argv.includes("--strict");
 const browsersArg = process.argv.find((a) => a.startsWith("--browsers="));
 const REQUESTED_BROWSERS = browsersArg
@@ -46,11 +46,11 @@ const ALIAS_MAP = new Map([
     "use-sync-external-store/shim/with-selector",
     join(ROOT, "harness/dual-run/src/shims/use-sync-external-store-with-selector.ts"),
   ],
-  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@graftdom/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@graftdom/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@graftdom/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@graftdom/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@graftdom/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const engineAliasPlugin = {
@@ -284,10 +284,10 @@ const bundle = await build({
 });
 
 const js = bundle.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-const htmlFile = join(tmpdir(), `reactant-tier4-${process.pid}.html`);
+const htmlFile = join(tmpdir(), `graftdom-tier4-${process.pid}.html`);
 writeFileSync(
   htmlFile,
-  `<!doctype html><html><head><meta charset="utf-8"><title>Reactant Tier 4 Cross-Browser</title></head><body><script>${js}</script></body></html>`,
+  `<!doctype html><html><head><meta charset="utf-8"><title>Graftdom Tier 4 Cross-Browser</title></head><body><script>${js}</script></body></html>`,
   "utf8",
 );
 
@@ -350,6 +350,6 @@ try {
   rmSync(htmlFile, { force: true });
 }
 
-console.log("\n=== Tier 4 Cross-Browser Playwright Matrix (@reactant) ===");
+console.log("\n=== Tier 4 Cross-Browser Playwright Matrix (@graftdom) ===");
 console.table(matrix);
 process.exit(failed > 0 ? 1 : 0);

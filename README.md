@@ -1,33 +1,73 @@
-# Reactant
+# Graftdom
 
-**A fast, smaller, security-hardened drop-in replacement for React 18 & 19.**
+**A drop-in runtime for React 18 and 19 apps. Keep your code, swap the engine.**
 
-Swap your bundler aliases — keep your components, hooks, SSR pipeline, and favorite npm packages untouched.
+Point your bundler's `react` and `react-dom` aliases at Graftdom. The gzipped browser client is **2.7x smaller** than React 19's.
 
-- **2.72× smaller** gzipped browser client bundle than React 19 (`24.74 KB` vs `67.32 KB`; full DOM barrel `27.84 KB`)
-- **Up to 39× faster** row swaps (Block) and **1.54× faster** SSR `renderToString`
-- **22/22 unpatched npm libraries** verified in headless Chromium (Radix UI, Framer Motion, React Hook Form, TanStack Query, Zustand, Jotai, `cmdk`, `react-aria-components`, and more)
-- **18/18 public OSS component flows** verified (`excalidraw`, `calcom`, `shadcn/ui` v4) plus **10/10 `nifra/site` routes** (`8/10` byte-for-byte SSR match with React 19.3.1)
-- **URL sanitization and opt-in raw HTML lockdown** built directly into `@reactant/security`
-- **Zero production clones**, strict TypeScript, acyclic SOLID package DAG
+> **Pre-release (0.0.1).** The packages are not on npm yet. Run your own test suite before you ship it.
 
-> Read the interactive showcase site in [`docs/`](docs/index.html) or inspect full test parity in [`COMPATIBILITY.md`](COMPATIBILITY.md).
+## Measured
 
-## Why Drop-In?
+Apple M3 Max (16 cores), Node 26.15.1, React 19.3.1, Preact 11.3.0, on 2026-12-24. The machine was busy (load average 23 to 47), so treat small differences as noise.
 
-Migrating a React codebase shouldn't mean rewriting your app or abandoning the ecosystem. Reactant mirrors React 18/19's public entrypoints (`react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `react-dom/server`, and React 19.2 additions) so existing TSX, class components, portals, Suspense boundaries, hydration output, and third-party libraries run unmodified.
+### Size (gzipped browser client)
 
-### Quick Start (Alias Drop-In)
+| React 19 | Graftdom | Preact |
+| ---: | ---: | ---: |
+| 67.32 KB | 25.01 KB | 4.56 KB |
 
-Install the core packages:
+The full DOM barrel is 28.06 KB. Preact is far smaller than both.
+
+### Headless Chromium, median of 9 runs
+
+"Noise" means the two ranges of samples overlap.
+
+| Operation | Graftdom | React 19 | Result |
+| --- | ---: | ---: | --- |
+| Swap 2 of 1,000 rows | 1.10 ms | 11.1 ms | **10.1x faster** |
+| Create 10,000 rows | 122.9 ms | 339.6 ms | **2.8x faster** |
+| Remove a row | 0.90 ms | 1.00 ms | 1.11x faster (noise) |
+| Clear 1,000 rows | 1.80 ms | 1.90 ms | 1.06x faster (noise) |
+| Append 1,000 rows | 12.8 ms | 13.2 ms | 1.03x faster (noise) |
+| Replace 1,000 rows | 14.7 ms | 15.1 ms | 1.03x faster (noise) |
+| Update every 10th row | 2.90 ms | 2.90 ms | even |
+| Select a row | 0.30 ms | 0.30 ms | even |
+| Create 1,000 rows | 12.1 ms | 11.7 ms | 1.03x slower (noise) |
+
+Heap grew 66 KB over 2,000 mount and unmount cycles, with no leaked DOM nodes or listeners.
+
+### Simulated DOM (happy-dom), 1,000 rows, median of 9 runs
+
+This isolates script cost and says nothing about layout or paint. "Block" needs the compiled block API; aliasing alone gives you the "Graftdom" column.
+
+| Operation (ms) | React 19 | Preact | Graftdom | Graftdom Block |
+| --- | ---: | ---: | ---: | ---: |
+| Create | 32.5 | 26.8 | 28.1 | 22.0 |
+| Update every 10th row | 0.90 | 2.40 | 1.24 | 0.25 |
+| Swap 2 rows | 8.55 | 2.05 | 1.27 | 0.38 |
+| Clear | 8.11 | 3.09 | 2.94 | 2.43 |
+| `renderToString` | 0.95 | 0.59 | 0.76 | - |
+
+Reproduce both timing tables (needs the baseline install under [Development](#development)):
 
 ```bash
-npm install @reactant/compat @reactant/core @reactant/dom
+node site/measure.mjs 9
 ```
 
-Then alias `react` and `react-dom` in your bundler — zero edits to your application code.
+## Quick start
 
-#### Vite (`vite.config.ts`)
+Build from source:
+
+```bash
+npm ci
+npm run typecheck
+```
+
+Then alias React in your bundler. Your application code does not change.
+
+### Vite (`vite.config.ts`)
+
+Vite uses the first alias that matches, so subpaths come before their package.
 
 ```ts
 import { defineConfig } from "vite";
@@ -35,20 +75,20 @@ import { defineConfig } from "vite";
 export default defineConfig({
   resolve: {
     alias: {
-      react: "@reactant/compat",
-      "react/jsx-runtime": "@reactant/core/jsx-runtime",
-      "react/jsx-dev-runtime": "@reactant/core/jsx-dev-runtime",
-      "react-dom": "@reactant/dom",
-      "react-dom/client": "@reactant/dom/client",
-      "react-dom/server": "@reactant/dom/server",
-      "react-dom/server.edge": "@reactant/dom/server.edge",
-      "react-dom/server.browser": "@reactant/dom/server.browser",
+      "react/jsx-runtime": "@graftdom/core/jsx-runtime",
+      "react/jsx-dev-runtime": "@graftdom/core/jsx-dev-runtime",
+      react: "@graftdom/compat",
+      "react-dom/client": "@graftdom/dom/client",
+      "react-dom/server.edge": "@graftdom/dom/server.edge",
+      "react-dom/server.browser": "@graftdom/dom/server.browser",
+      "react-dom/server": "@graftdom/dom/server",
+      "react-dom": "@graftdom/dom",
     },
   },
 });
 ```
 
-#### esbuild
+### esbuild
 
 ```js
 import { build } from "esbuild";
@@ -57,100 +97,88 @@ await build({
   entryPoints: ["src/main.tsx"],
   bundle: true,
   jsx: "automatic",
-  jsxImportSource: "@reactant/core",
+  jsxImportSource: "@graftdom/core",
   alias: {
-    react: "@reactant/compat",
-    "react-dom": "@reactant/dom",
-    "react-dom/client": "@reactant/dom/client",
-    "react-dom/server": "@reactant/dom/server",
+    react: "@graftdom/compat",
+    "react-dom": "@graftdom/dom",
+    "react-dom/client": "@graftdom/dom/client",
+    "react-dom/server": "@graftdom/dom/server",
   },
 });
 ```
 
-#### TypeScript (`tsconfig.json`)
+### TypeScript (`tsconfig.json`)
 
 ```json
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "@reactant/core",
+    "jsxImportSource": "@graftdom/core",
     "paths": {
-      "react": ["./node_modules/@reactant/compat"],
-      "react-dom": ["./node_modules/@reactant/dom"],
-      "react-dom/client": ["./node_modules/@reactant/dom/client"],
-      "react-dom/server": ["./node_modules/@reactant/dom/server"]
+      "react": ["./node_modules/@graftdom/compat"],
+      "react-dom": ["./node_modules/@graftdom/dom"],
+      "react-dom/client": ["./node_modules/@graftdom/dom/client"],
+      "react-dom/server": ["./node_modules/@graftdom/dom/server"]
     }
   }
 }
 ```
 
-## Benchmarks
+## Compatibility
 
-Median of 7 runs, 1,000 rows, production minified, `happy-dom` (`npm run bench`):
+- **React 19 and 19.2 APIs:** `<Context value={x}>`, `useActionState`, `useOptimistic`, `<Activity>`, `<ViewTransition>`, `addTransitionType`, `cacheSignal`.
+- **React's own `react-dom` tests:** 764 pass, 34 fail. See [`CONFORMANCE.md`](CONFORMANCE.md).
+- **22 of 22 npm libraries pass one interactive flow each, unpatched:** `framer-motion`, `@radix-ui/react-dialog`, `@radix-ui/react-tabs`, `@radix-ui/react-accordion`, `@radix-ui/react-toast`, `@ariakit/react`, `react-aria-components`, `zustand`, `@tanstack/react-store`, `@xstate/react`, `@preact/signals-react`, `@legendapp/state`, `jotai`, `react-hook-form`, `cmdk`, `input-otp`, `react-call`, `react-zoom-pan-pinch`, `@tanstack/react-query`, `lucide-react`, `use-stick-to-bottom`, `react-confetti`.
 
-| Benchmark | React 19 | Preact | Reactant VDOM | Reactant Block | vs React 19 |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `24.74 KB` | `24.74 KB` | **2.72× smaller** |
-| Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46× faster** |
-| Update every 10th row | `0.91 ms` | `1.98 ms` | `0.92 ms` | `0.20 ms` | **4.45× faster** |
-| Swap 2 rows (1 ↔ 998) | `7.31 ms` | `1.98 ms` | `0.87 ms` | `0.19 ms` | **39.30× faster** |
-| Clear 1,000 rows | `7.95 ms` | `2.74 ms` | `2.54 ms` | `2.21 ms` | **3.59× faster** |
-| SSR `renderToString` (1,000 rows) | `0.97 ms` | `0.63 ms` | `0.63 ms` | — | **1.54× faster** |
+### Known gaps
 
-## Packages & Architecture
+Not every failing upstream test has been read, so this list is not complete.
 
-Reactant enforces a strict acyclic DAG across six publishable ESM packages (`npm run check:boundaries`):
+- Development warnings are not emitted.
+- Hydration does not yield in the middle of a render.
+- An invalid hook call inside a reducer does not throw during server rendering.
+- The legacy `findDOMNode` API is not provided.
 
-```text
-@reactant/shared
-  └── @reactant/security
-        └── @reactant/core       (DOM-free runtime)
-              ├── @reactant/dom
-              ├── @reactant/compat
-              └── @reactant/compiler
-```
+## Packages
 
 | Package | Exports | Role |
 | --- | --- | --- |
-| `@reactant/shared` | `.` | Shared symbols, prop classifiers, event metadata |
-| `@reactant/security` | `.` | HTML sink policy, URL sanitization, safe text sinks |
-| `@reactant/core` | `.`, `./jsx-runtime`, `./jsx-dev-runtime` | DOM-free reconciler, hooks, Suspense, `<Activity>`, `<ViewTransition>` |
-| `@reactant/dom` | `.`, `./client`, `./server`, `./server.edge`, `./server.browser` | DOM renderer, event delegation, hydration, SSR |
-| `@reactant/compat` | `.`, `./rsc` | React 18/19 public compatibility surface & RSC helpers |
-| `@reactant/compiler` | `.` | Compiler utilities & optimizations |
+| `@graftdom/shared` | `.` | Shared symbols, prop classifiers, event metadata |
+| `@graftdom/security` | `.` | HTML sink policy, URL sanitization, safe text sinks |
+| `@graftdom/core` | `.`, `./jsx-runtime`, `./jsx-dev-runtime` | DOM-free reconciler, hooks, Suspense |
+| `@graftdom/dom` | `.`, `./client`, `./server`, `./server.edge`, `./server.browser` | DOM renderer, events, hydration, SSR |
+| `@graftdom/compat` | `.`, `./rsc` | React public API surface and RSC helpers |
+| `@graftdom/compiler` | `.` | Compiler utilities |
 
-## Security by Default
+## Security
 
-Unlike runtimes that treat XSS safety as an external concern, `@reactant/security` protects render and hydration paths automatically:
+- `dangerouslySetInnerHTML` is raw by default, as in React, so never pass it untrusted input. Set `allowRawHtml: false` or `trustedHtmlSanitizer` to [lock it down](SECURITY.md#locking-down-raw-html).
+- `<style>` content is written as text, never parsed as HTML.
+- `javascript:` URLs are neutralised on client render and on hydration.
 
-- **`dangerouslySetInnerHTML` matches React:** Raw HTML is injected unescaped by default, so never pass it untrusted input. Set `allowRawHtml: false` or `trustedHtmlSanitizer` to [lock it down](SECURITY.md#locking-down-raw-html).
-- **Safe `<style>` text sink:** Style elements never parse raw HTML strings.
-- **URL sanitization:** Dangerous schemes like `javascript:` are neutralized on both client render and SSR hydration.
+Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 
-See [`SECURITY.md`](SECURITY.md) for details and vulnerability reporting.
-
-## Compatibility Highlights
-
-- **React 19 / 19.2 APIs:** Direct `<Context value={x}>`, `useActionState`, `useOptimistic` (with async-transition auto-revert), `<Activity>` (pause/resume effects while keeping DOM & state), `<ViewTransition>`, `addTransitionType`, `cacheSignal`.
-- **Event & Hydration Parity:** Synthetic `mouseenter`/`mouseleave`/`pointerenter`/`pointerleave`, bubbling `focusin`/`focusout`, target-only `beforetoggle`, refcounted `selectionchange`, synthetic `beforeinput`/`select`, cross-boundary `<!-- -->` SSR text markers.
-- **Upstream Conformance:** **764 passing tests** (34 failing, 0 load errors; see [`CONFORMANCE.md`](CONFORMANCE.md) for harness caveats) across 28 upstream `facebook/react` DOM test files (including 100% pass on 16 of them), enforced with CI regression floors.
-- **22/22 Unpatched npm Packages:** `framer-motion`, `@radix-ui/react-dialog`, `@radix-ui/react-tabs`, `@radix-ui/react-accordion`, `@radix-ui/react-toast`, `@ariakit/react`, `react-aria-components`, `zustand`, `@tanstack/react-store`, `@xstate/react`, `@preact/signals-react`, `@legendapp/state`, `jotai`, `react-hook-form`, `cmdk`, `input-otp`, `react-call`, `react-zoom-pan-pinch`, `@tanstack/react-query`, `lucide-react`, `use-stick-to-bottom`, `react-confetti`.
-
-Full parity matrix and intentional trade-offs are documented in [`COMPATIBILITY.md`](COMPATIBILITY.md).
-
-## Quality Gates & Development
+## Development
 
 ```bash
-npm ci
-npm run check              # typecheck + lint + boundaries + clones + vitest + bundle size
-npm run check:clones:prod  # 0 production clones across packages/
-npm run test:conformance   # upstream facebook/react DOM conformance suite
-npm run pack:check         # dry-run npm tarballs for all publishable packages
-npm run bench              # head-to-head benchmark vs React 19 and Preact
+npm run check
 ```
 
-## Contributing & License
+That runs typecheck, lint, boundary and clone checks, unit tests and the size budget.
 
-Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md) for architecture rules, strict TypeScript standards, and PR checks.
+| Command | Does |
+| --- | --- |
+| `npm run test:conformance` | React's `react-dom` tests; set `REACT_UPSTREAM_DIR` to a `facebook/react` checkout |
+| `npm run bench` | Simulated-DOM benchmark |
+| `npm run check:size` | Gzipped size budgets |
+| `npm run test:pack` | Install and build the packed tarballs |
 
-Licensed under the [MIT License](LICENSE).
+The benchmarks compare against React and Preact installed outside the workspace:
+
+```bash
+npm install --prefix /tmp/react-bench-baseline react react-dom preact preact-render-to-string
+```
+
+## Contributing and license
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). MIT licensed, see [`LICENSE`](LICENSE).

@@ -1,4 +1,4 @@
-import { createSecuritySink } from "@reactant/security";
+import { createSecuritySink } from "@graftdom/security";
 
 export type ResourceAs =
   | "audio"

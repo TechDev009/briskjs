@@ -7,7 +7,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const BUDGETS = [
   {
-    label: "Browser client (@reactant/core + @reactant/dom/client)",
+    label: "Browser client (@graftdom/core + @graftdom/dom/client)",
     code: `
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
@@ -15,7 +15,7 @@ const BUDGETS = [
     maxGzipBytes: 25.125 * 1024, // 25,602 B actual; adds child naming for <ViewTransition>
   },
   {
-    label: "Full DOM barrel (@reactant/core + @reactant/dom)",
+    label: "Full DOM barrel (@graftdom/core + @graftdom/dom)",
     code: `
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
@@ -23,17 +23,17 @@ const BUDGETS = [
     maxGzipBytes: 28.125 * 1024, // 28,721 B actual; adds child naming for <ViewTransition>
   },
   {
-    label: "Server SSR (@reactant/dom/server)",
+    label: "Server SSR (@graftdom/dom/server)",
     code: `export * from "./packages/dom/src/server.ts";`,
     maxGzipBytes: 12 * 1024, // 12 KB hard budget
   },
 ];
 
 const alias = {
-  "@reactant/shared": join(ROOT, "packages/shared/src/index.ts"),
-  "@reactant/security": join(ROOT, "packages/security/src/index.ts"),
-  "@reactant/core": join(ROOT, "packages/core/src/index.ts"),
-  "@reactant/dom": join(ROOT, "packages/dom/src/index.ts"),
+  "@graftdom/shared": join(ROOT, "packages/shared/src/index.ts"),
+  "@graftdom/security": join(ROOT, "packages/security/src/index.ts"),
+  "@graftdom/core": join(ROOT, "packages/core/src/index.ts"),
+  "@graftdom/dom": join(ROOT, "packages/dom/src/index.ts"),
 };
 
 let failed = false;

@@ -9,14 +9,14 @@ const REACT_BASELINE_DIR = process.env["REACT_BASELINE_DIR"] ?? "/tmp/react-benc
 const OUT_FILE = join(ROOT, "benchmark.html");
 
 const engineAlias = {
-  "@reactant/shared": join(ROOT, "packages/shared/src/index.ts"),
-  "@reactant/security": join(ROOT, "packages/security/src/index.ts"),
-  "@reactant/core": join(ROOT, "packages/core/src/index.ts"),
-  "@reactant/dom": join(ROOT, "packages/dom/src/index.ts"),
-  "@reactant/compat": join(ROOT, "packages/compat/src/index.ts"),
+  "@graftdom/shared": join(ROOT, "packages/shared/src/index.ts"),
+  "@graftdom/security": join(ROOT, "packages/security/src/index.ts"),
+  "@graftdom/core": join(ROOT, "packages/core/src/index.ts"),
+  "@graftdom/dom": join(ROOT, "packages/dom/src/index.ts"),
+  "@graftdom/compat": join(ROOT, "packages/compat/src/index.ts"),
 };
 
-// 1. @reactant client + server
+// 1. @graftdom client + server
 const engineClientBuild = await build({
   stdin: {
     contents: `
@@ -219,7 +219,7 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>React 19 vs Preact vs @reactant — Browser Benchmark</title>
+<title>React 19 vs Preact vs @graftdom — Browser Benchmark</title>
 <style>
   :root {
     --bg: #0f1115;
@@ -316,7 +316,7 @@ const html = `<!doctype html>
 </head>
 <body>
 <div class="wrap">
-  <h1>React 19 vs Preact vs @reactant — Interactive Browser Benchmark</h1>
+  <h1>React 19 vs Preact vs @graftdom — Interactive Browser Benchmark</h1>
   <div class="sub">All runtimes are bundled locally &amp; production-minified. Click <strong>Run Benchmarks</strong> to measure real browser DOM performance (median of N runs).</div>
 
   <div class="sizes" id="size-cards"></div>
@@ -353,8 +353,8 @@ const html = `<!doctype html>
         <th>Benchmark</th>
         <th><span class="tag" style="background:var(--react)"></span>React 19</th>
         <th><span class="tag" style="background:var(--preact)"></span>Preact</th>
-        <th><span class="tag" style="background:var(--vdom)"></span>@reactant VDOM</th>
-        <th><span class="tag" style="background:var(--block)"></span>@reactant Block</th>
+        <th><span class="tag" style="background:var(--vdom)"></span>@graftdom VDOM</th>
+        <th><span class="tag" style="background:var(--block)"></span>@graftdom Block</th>
         <th><span class="tag" style="background:var(--direct)"></span>Direct List</th>
         <th>Fastest vs React</th>
       </tr>
@@ -396,8 +396,8 @@ const html = `<!doctype html>
   const sizeEntries = [
     { label: "React 19 (gzip)", value: SIZES.reactKb + " KB", color: "var(--react)" },
     { label: "Preact (gzip)", value: SIZES.preactKb != null ? SIZES.preactKb + " KB" : "Not installed", color: "var(--preact)" },
-    { label: "@reactant client (gzip)", value: SIZES.engineKb + " KB", color: "var(--vdom)" },
-    { label: "@reactant vs React", value: (SIZES.reactKb / SIZES.engineKb).toFixed(2) + "x smaller", color: "var(--block)" },
+    { label: "@graftdom client (gzip)", value: SIZES.engineKb + " KB", color: "var(--vdom)" },
+    { label: "@graftdom vs React", value: (SIZES.reactKb / SIZES.engineKb).toFixed(2) + "x smaller", color: "var(--block)" },
   ];
   sizeCards.innerHTML = sizeEntries.map((x) =>
     '<div class="card"><div class="lbl">' + x.label + '</div><div class="val" style="color:' + x.color + '">' + x.value + '</div></div>'
@@ -709,8 +709,8 @@ const html = `<!doctype html>
     const palette = {
       react: ["React 19", "var(--react)"],
       preact: ["Preact", "var(--preact)"],
-      vdom: ["@reactant VDOM", "var(--vdom)"],
-      block: ["@reactant Block", "var(--block)"],
+      vdom: ["@graftdom VDOM", "var(--vdom)"],
+      block: ["@graftdom Block", "var(--block)"],
       direct: ["Direct List", "var(--direct)"],
     };
     barsEl.innerHTML = rows.map((row) => {
@@ -791,5 +791,5 @@ console.log(
   `Generated ${OUT_FILE} (${(Buffer.byteLength(html, "utf8") / 1024).toFixed(1)} KB self-contained).`,
 );
 console.log(
-  `Bundle sizes (gzip): React 19 ${JSON.parse(bundleSizes).reactKb} KB | Preact ${JSON.parse(bundleSizes).preactKb ?? "N/A"} KB | @reactant ${JSON.parse(bundleSizes).engineKb} KB`,
+  `Bundle sizes (gzip): React 19 ${JSON.parse(bundleSizes).reactKb} KB | Preact ${JSON.parse(bundleSizes).preactKb ?? "N/A"} KB | @graftdom ${JSON.parse(bundleSizes).engineKb} KB`,
 );

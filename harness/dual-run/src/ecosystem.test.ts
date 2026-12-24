@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Children, cloneElement, isValidElement } from "@reactant/compat";
+import { Children, cloneElement, isValidElement } from "@graftdom/compat";
 import {
   Component,
   PureComponent,
@@ -14,8 +14,8 @@ import {
   useRef,
   useState,
   useTransition,
-} from "@reactant/core";
-import { createRoot, flushSync } from "@reactant/dom";
+} from "@graftdom/core";
+import { createRoot, flushSync } from "@graftdom/dom";
 import { afterEach, describe, expect, it } from "vitest";
 
 describe("Phase 2 ecosystem & UI library gauntlet", () => {

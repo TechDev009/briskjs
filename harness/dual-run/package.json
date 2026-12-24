@@ -1,5 +1,5 @@
 {
-  "name": "@reactant/dual-run-harness",
+  "name": "@graftdom/dual-run-harness",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
     }
   },
   "dependencies": {
-    "@reactant/compat": "*",
-    "@reactant/core": "*",
-    "@reactant/dom": "*",
-    "@reactant/shared": "*"
+    "@graftdom/compat": "*",
+    "@graftdom/core": "*",
+    "@graftdom/dom": "*",
+    "@graftdom/shared": "*"
   }
 }

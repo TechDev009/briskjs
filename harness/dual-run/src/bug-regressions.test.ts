@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { createPortal } from "@reactant/compat";
+import { createPortal } from "@graftdom/compat";
 import {
   createFromReadableStream,
   registerClientReference,
   renderToReadableStream as renderFlight,
-} from "@reactant/compat/rsc";
+} from "@graftdom/compat/rsc";
 import {
   Suspense,
   createContext,
@@ -16,16 +16,16 @@ import {
   useReducer,
   useState,
   useSyncExternalStore,
-} from "@reactant/core";
-import { createDomCompiledBlockFactory, createDomCompiledBlockListFactory } from "@reactant/dom";
-import { createRoot, flushSync, hydrateRoot } from "@reactant/dom/client";
+} from "@graftdom/core";
+import { createDomCompiledBlockFactory, createDomCompiledBlockListFactory } from "@graftdom/dom";
+import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
 import {
   renderToPipeableStream,
   renderToReadableStream,
   renderToStaticMarkup,
   renderToString,
   renderToStringWithHead,
-} from "@reactant/dom/server";
+} from "@graftdom/dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const tick = (ms = 10): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

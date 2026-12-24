@@ -1,4 +1,4 @@
-import { REACT_SUSPENSE_SYMBOL, VNodeFlag } from "@reactant/shared";
+import { REACT_SUSPENSE_SYMBOL, VNodeFlag } from "@graftdom/shared";
 import { type Context, createContext } from "./context.ts";
 import {
   getActiveTransitionTypes,

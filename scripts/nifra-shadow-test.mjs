@@ -23,11 +23,11 @@ const ENGINE_ALIAS = new Map([
   ["react-dom/server.edge", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom/server.browser", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@graftdom/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@graftdom/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@graftdom/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@graftdom/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@graftdom/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const engineAliasPlugin = {
@@ -106,11 +106,11 @@ for (const mod of MODULES) {
 }
 
 console.log(
-  "\n=== Read-Only Shadow Bundle Check: @nifrajs/web-react (unmodified) on @reactant ===",
+  "\n=== Read-Only Shadow Bundle Check: @nifrajs/web-react (unmodified) on @graftdom ===",
 );
 console.table(results);
 console.log(
-  `${results.length - failed}/${results.length} modules bundled cleanly against @reactant.`,
+  `${results.length - failed}/${results.length} modules bundled cleanly against @graftdom.`,
 );
 
 if (failed > 0) {

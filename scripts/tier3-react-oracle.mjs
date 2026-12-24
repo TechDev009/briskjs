@@ -11,7 +11,7 @@ if (!existsSync(join(REACT_BASELINE_DIR, "node_modules/react"))) {
   process.exit(1);
 }
 
-const REACTANT_ALIAS = new Map([
+const GRAFTDOM_ALIAS = new Map([
   ["react/jsx-runtime", join(ROOT, "packages/core/src/jsx-runtime.ts")],
   ["react/jsx-dev-runtime", join(ROOT, "packages/core/src/jsx-runtime.ts")],
   ["react", join(ROOT, "packages/compat/src/index.ts")],
@@ -19,11 +19,11 @@ const REACTANT_ALIAS = new Map([
   ["react-dom/server", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
   ["scheduler", join(ROOT, "harness/dual-run/src/shims/scheduler.ts")],
-  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@graftdom/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@graftdom/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@graftdom/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@graftdom/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@graftdom/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const REACT_ALIAS = new Map([
@@ -101,7 +101,7 @@ for (const key of [
 globalThis.window = win;
 globalThis.document = win.document;
 
-const [reactBundle, reactantBundle] = await Promise.all([
+const [reactBundle, graftdomBundle] = await Promise.all([
   build({
     stdin: { contents: makeSuiteSource("__ORACLE_REACT__"), resolveDir: ROOT, loader: "js" },
     bundle: true,
@@ -113,14 +113,14 @@ const [reactBundle, reactantBundle] = await Promise.all([
     plugins: [makeAliasPlugin("react-oracle-alias", REACT_ALIAS)],
   }),
   build({
-    stdin: { contents: makeSuiteSource("__ORACLE_REACTANT__"), resolveDir: ROOT, loader: "js" },
+    stdin: { contents: makeSuiteSource("__ORACLE_GRAFTDOM__"), resolveDir: ROOT, loader: "js" },
     bundle: true,
     format: "esm",
     platform: "node",
     target: "es2022",
     define: { "process.env.NODE_ENV": '"production"' },
     write: false,
-    plugins: [makeAliasPlugin("reactant-oracle-alias", REACTANT_ALIAS)],
+    plugins: [makeAliasPlugin("graftdom-oracle-alias", GRAFTDOM_ALIAS)],
   }),
 ]);
 
@@ -128,11 +128,11 @@ await import(
   `data:text/javascript;base64,${Buffer.from(reactBundle.outputFiles[0].text).toString("base64")}`
 );
 await import(
-  `data:text/javascript;base64,${Buffer.from(reactantBundle.outputFiles[0].text).toString("base64")}`
+  `data:text/javascript;base64,${Buffer.from(graftdomBundle.outputFiles[0].text).toString("base64")}`
 );
 
 const stockReact = globalThis.__ORACLE_REACT__;
-const reactant = globalThis.__ORACLE_REACTANT__;
+const graftdom = globalThis.__ORACLE_GRAFTDOM__;
 
 function mountAndRun(lib, fn) {
   const host = document.createElement("div");
@@ -516,9 +516,9 @@ const rows = [];
 for (const c of CASES) {
   try {
     const reactOut = await c.run(stockReact);
-    const reactantOut = await c.run(reactant);
+    const graftdomOut = await c.run(graftdom);
     const rStr = JSON.stringify(reactOut);
-    const eStr = JSON.stringify(reactantOut);
+    const eStr = JSON.stringify(graftdomOut);
     const ok = rStr === eStr;
     if (ok) {
       passed += 1;
@@ -526,7 +526,7 @@ for (const c of CASES) {
       failed += 1;
       console.error(`\n[DIFF] ${c.name}`);
       console.error(`  React 19: ${rStr}`);
-      console.error(`  Reactant: ${eStr}`);
+      console.error(`  Graftdom: ${eStr}`);
     }
     rows.push({ ConformanceCase: c.name, Status: ok ? "EXACT" : "DIFF" });
   } catch (err) {
@@ -536,7 +536,7 @@ for (const c of CASES) {
   }
 }
 
-console.log("\n=== Tier 3: Differential Oracle (Stock React 19 vs @reactant) ===");
+console.log("\n=== Tier 3: Differential Oracle (Stock React 19 vs @graftdom) ===");
 console.table(rows);
 console.log(`${passed}/${CASES.length} conformance cases match stock React 19 byte-for-byte.`);
 process.exit(failed > 0 ? 1 : 0);

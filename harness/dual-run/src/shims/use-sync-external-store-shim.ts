@@ -1,1 +1,1 @@
-export { useSyncExternalStore } from "@reactant/core";
+export { useSyncExternalStore } from "@graftdom/core";

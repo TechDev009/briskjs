@@ -1,4 +1,4 @@
-import type { EventBoundary } from "@reactant/core";
+import type { EventBoundary } from "@graftdom/core";
 
 export type DomEventHandler = (event: Event) => void;
 
@@ -80,8 +80,8 @@ export function normalizeEventName(el: Element, name: string): string {
  * - Stores element handlers in a WeakMap (zero DOM expando leaks).
  * - Walks up the DOM tree and hops across Portal boundaries to the React parent host.
  */
-const ROOT_REGISTRY_KEY = Symbol.for("reactant.roots");
-const SELECTION_DOCS_KEY = Symbol.for("reactant.selectionDocs");
+const ROOT_REGISTRY_KEY = Symbol.for("graftdom.roots");
+const SELECTION_DOCS_KEY = Symbol.for("graftdom.selectionDocs");
 interface SelectionDocEntry {
   c: number;
   l: EventListener;

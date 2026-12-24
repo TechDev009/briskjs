@@ -2,7 +2,7 @@
 import {
   createFromReadableStream,
   renderToReadableStream as renderFlightStream,
-} from "@reactant/compat/rsc";
+} from "@graftdom/compat/rsc";
 import {
   ErrorBoundary,
   createContext,
@@ -12,9 +12,9 @@ import {
   useId,
   useLayoutEffect,
   useSyncExternalStore,
-} from "@reactant/core";
-import { flushSync, hydrateRoot } from "@reactant/dom";
-import { renderToReadableStream } from "@reactant/dom/server";
+} from "@graftdom/core";
+import { flushSync, hydrateRoot } from "@graftdom/dom";
+import { renderToReadableStream } from "@graftdom/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 async function readStreamText(stream: ReadableStream<Uint8Array>): Promise<string> {

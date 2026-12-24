@@ -4,7 +4,7 @@ import {
   SecurityViolationError,
   type TrustedHtml,
   createSecuritySink,
-} from "@reactant/security";
+} from "@graftdom/security";
 import { describe, expect, it } from "vitest";
 import { createContext } from "./context.ts";
 import type { HostConfig } from "./contracts.ts";

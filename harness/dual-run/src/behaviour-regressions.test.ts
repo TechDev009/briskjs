@@ -3,10 +3,10 @@
  * Public behaviour that upstream React tests exposed. Expected values are stock React's, so
  * these run without a React baseline installed.
  */
-import * as React from "@reactant/compat";
-import { createPortal } from "@reactant/compat";
-import { createRoot, flushSync, hydrateRoot } from "@reactant/dom/client";
-import { renderToString } from "@reactant/dom/server";
+import * as React from "@graftdom/compat";
+import { createPortal } from "@graftdom/compat";
+import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
+import { renderToString } from "@graftdom/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 // biome-ignore lint/suspicious/noExplicitAny: classes and elements are written untyped on purpose.

@@ -6,27 +6,27 @@ A ground-up, drop-in React 18/19 replacement targeting **95%+ real-world ecosyst
 
 A pure runtime hits the Virtual DOM performance ceiling; a pure compiler breaks on pre-compiled `node_modules` packages. This engine combines both behind a single `RenderNode` contract:
 
-- **Compiled Fast Path (App Code):** `@reactant/compiler` lowers pure JSX components into hoisted `<template>` clones (`cloneNode(true)`) + direct reactive DOM bindings—zero VDOM allocation or diffing for static subtrees.
+- **Compiled Fast Path (App Code):** `@graftdom/compiler` lowers pure JSX components into hoisted `<template>` clones (`cloneNode(true)`) + direct reactive DOM bindings—zero VDOM allocation or diffing for static subtrees.
 - **Monomorphic VDOM Fallback (Third-Party Libraries):** Pre-compiled `jsx()` / `createElement()` calls from `node_modules` run on a lean, flat-array reconciler with fixed V8/JSC hidden-class VNode shapes and integer `flags` bitmasks.
-- **Drop-In Bundler Aliasing:** Apps adopt the engine with zero source edits via `resolve.alias` (`react` -> `@reactant/core`, `react-dom` -> `@reactant/dom`).
+- **Drop-In Bundler Aliasing:** Apps adopt the engine with zero source edits via `resolve.alias` (`react` -> `@graftdom/core`, `react-dom` -> `@graftdom/dom`).
 
 ### Package DAG (Strictly Acyclic)
 
 ```text
-@reactant/shared
-  └── @reactant/security
-        └── @reactant/core        (zero DOM lib dependency)
-              ├── @reactant/dom
-              ├── @reactant/compat
-              └── @reactant/compiler
+@graftdom/shared
+  └── @graftdom/security
+        └── @graftdom/core        (zero DOM lib dependency)
+              ├── @graftdom/dom
+              ├── @graftdom/compat
+              └── @graftdom/compiler
 ```
 
-- **`@reactant/shared`**: Canonical VNode flags, bitmasks, shared DOM prop/attribute descriptor tables (single source of truth for client, hydration, and SSR), and `assertNever`.
-- **`@reactant/security`**: Branded security types (`SafeUrl`, `TrustedHtml`, `VerifiedVNode`), Trusted Types integration, strict URI allowlist, and prototype-pollution-safe prop binder.
-- **`@reactant/core`**: Public `react` / `react/jsx-runtime` / `react/jsx-dev-runtime` API, hook store, reconciler, Context, Suspense/Error Boundaries, and abstract `HostConfig` / `Scheduler` / `SecuritySink` contracts.
-- **`@reactant/dom`**: `react-dom/client` (`createRoot`, `hydrateRoot`), `react-dom/server` (`renderToReadableStream`), native delegated event bridge, Portal manager with React-tree bubbling, and controlled-input synchronizer.
-- **`@reactant/compat`**: Tree-shakeable shims for `cloneElement`, `Children`, `forwardRef`, and minimal class components (Error Boundaries and legacy UI wrappers).
-- **`@reactant/compiler`**: Oxc/SWC build plugin for Vite, Rspack, and Webpack that emits `RenderNode`-compatible fast-path blocks.
+- **`@graftdom/shared`**: Canonical VNode flags, bitmasks, shared DOM prop/attribute descriptor tables (single source of truth for client, hydration, and SSR), and `assertNever`.
+- **`@graftdom/security`**: Branded security types (`SafeUrl`, `TrustedHtml`, `VerifiedVNode`), Trusted Types integration, strict URI allowlist, and prototype-pollution-safe prop binder.
+- **`@graftdom/core`**: Public `react` / `react/jsx-runtime` / `react/jsx-dev-runtime` API, hook store, reconciler, Context, Suspense/Error Boundaries, and abstract `HostConfig` / `Scheduler` / `SecuritySink` contracts.
+- **`@graftdom/dom`**: `react-dom/client` (`createRoot`, `hydrateRoot`), `react-dom/server` (`renderToReadableStream`), native delegated event bridge, Portal manager with React-tree bubbling, and controlled-input synchronizer.
+- **`@graftdom/compat`**: Tree-shakeable shims for `cloneElement`, `Children`, `forwardRef`, and minimal class components (Error Boundaries and legacy UI wrappers).
+- **`@graftdom/compiler`**: Oxc/SWC build plugin for Vite, Rspack, and Webpack that emits `RenderNode`-compatible fast-path blocks.
 
 ## 2. The 95% Compatibility Contract
 
@@ -65,10 +65,10 @@ A pure runtime hits the Virtual DOM performance ceiling; a pure compiler breaks 
 - **OCP (Open/Closed):** Rendering targets plug in via `HostConfig` (DOM client, streaming SSR, headless test host); security rules plug in via `SecurityPolicy`.
 - **LSP (Liskov Substitution):** Compiled fast-path blocks and VDOM fallback nodes implement the exact same `RenderNode` lifecycle (`mount`, `patch`, `unmount`, `firstHostNode`).
 - **ISP (Interface Segregation):** Narrow interfaces (`Mountable`, `Patchable`, `HookOwner`, `EventBoundary`, `RefTarget`) instead of a monolithic 40-field Fiber god-object.
-- **DIP (Dependency Inversion):** `@reactant/core` depends only on abstract `HostConfig`, `Scheduler`, and `SecuritySink` interfaces and excludes `"DOM"` from its TypeScript `lib`.
+- **DIP (Dependency Inversion):** `@graftdom/core` depends only on abstract `HostConfig`, `Scheduler`, and `SecuritySink` interfaces and excludes `"DOM"` from its TypeScript `lib`.
 
 ### Anti-Slop, Anti-Clone & Dependency Governance
-- **Clone detection in CI:** `jscpd` enforces **< 2% code duplication** across packages. DOM prop/attribute metadata lives once in `@reactant/shared` and is reused by client patching, hydration, and SSR.
+- **Clone detection in CI:** `jscpd` enforces **< 2% code duplication** across packages. DOM prop/attribute metadata lives once in `@graftdom/shared` and is reused by client patching, hydration, and SSR.
 - **No speculative abstractions (Rule of Two):** Ban one-off wrapper classes, pass-through helper files, `utils.ts` junk drawers, unused flags, and redundant null checks already proven by TypeScript.
 - **Zero circular dependencies & strict package DAG:** Automated boundary script fails CI on any cycle or upward/lateral cross-package import violation.
 - **High-signal comments & real tests only:** Comments explain *why* (V8 hidden-class layout, browser quirks, library contracts), never *what* the next line does. Ban snapshot-only slop tests and mocked-reconciler tests.
@@ -79,10 +79,10 @@ A pure runtime hits the Virtual DOM performance ceiling; a pure compiler breaks 
    - pnpm monorepo, strict `tsconfig.base.json`, Biome strict lint/format rules, `jscpd` clone gate, package DAG & circular-dependency verifier, bundle-size budget script, core SOLID interfaces, and Vitest + Playwright dual-run harness skeleton.
    - *Exit gate:* `pnpm check` (typecheck + lint + boundaries + clone check + tests) passes green and rejects violations automatically.
 2. **Phase 1 — Core Runtime, Security Sinks & DOM Host (Weeks 2–5)**
-   - `@reactant/shared`, `@reactant/security`, `@reactant/core` (monomorphic VNode, `RenderNode`, hooks, Context, Error Boundaries, microtask scheduler), and `@reactant/dom` (native delegated events, Portals with React-tree bubbling, controlled inputs).
+   - `@graftdom/shared`, `@graftdom/security`, `@graftdom/core` (monomorphic VNode, `RenderNode`, hooks, Context, Error Boundaries, microtask scheduler), and `@graftdom/dom` (native delegated events, Portals with React-tree bubbling, controlled inputs).
    - *Exit gate:* `< 12 KB` gzipped core+DOM; passes modern subset of React's reconciler/DOM tests; 100% pass on security suite.
 3. **Phase 2 — 95% Ecosystem & UI Library Gauntlet (Weeks 6–10)**
-   - `Suspense`, `lazy`, `use()`, `flushSync`, `startTransition`/`useDeferredValue`, `useInsertionEffect`, `useSyncExternalStore`, `useId`, and `@reactant/compat`.
+   - `Suspense`, `lazy`, `use()`, `flushSync`, `startTransition`/`useDeferredValue`, `useInsertionEffect`, `useSyncExternalStore`, `useId`, and `@graftdom/compat`.
    - *Exit gate:* 100% pass rate on dual-run Playwright E2E matrix running unpatched **Radix/shadcn, MUI, Framer Motion, TanStack Query, React Hook Form, Zustand, Redux Toolkit, and React Router**.
 4. **Phase 3 — Compiler Fast Path (Weeks 11–15)**
    - Oxc/SWC plugin lowering pure JSX to `cloneNode(true)` templates + direct reactive slots conforming to `RenderNode`.

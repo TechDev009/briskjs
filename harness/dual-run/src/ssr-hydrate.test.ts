@@ -10,9 +10,9 @@ import {
   useContext,
   useId,
   useState,
-} from "@reactant/core";
-import { createRoot, flushSync, hydrateRoot } from "@reactant/dom/client";
-import { renderToReadableStream, renderToString } from "@reactant/dom/server";
+} from "@graftdom/core";
+import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
+import { renderToReadableStream, renderToString } from "@graftdom/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 afterEach(() => {

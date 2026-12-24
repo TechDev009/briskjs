@@ -1,6 +1,6 @@
 # Ecosystem Compatibility Report
 
-Public compatibility matrix for `@reactant/*` verified against unmodified open-source React 18/19 repositories, unpatched npm packages, and the upstream React DOM test suite.
+Public compatibility matrix for `@graftdom/*` verified against unmodified open-source React 18/19 repositories, unpatched npm packages, and the upstream React DOM test suite.
 
 ## Quality & Bundle Metrics
 
@@ -15,15 +15,15 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Prod Clone Check (`check:clones:prod`) | `33` files, `12,373` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **42/42** files, **365/365** tests passed (with the stock React baseline installed) |
 | Upstream React Conformance (`test:conformance`) | **759** pass, **39** fail across 28 upstream files (`0` load errors, `100%` pass on 15 files) |
-| Bundle: Browser client (`@reactant/core` + `@reactant/dom/client`) | `65,269 B` raw / `25,342 B` gzipped (budget: `25,344 B`) |
-| Bundle: Full DOM barrel (`@reactant/core` + `@reactant/dom`) | `73,827 B` raw / `28,528 B` gzipped (budget: `28,544 B`) |
-| Bundle: Server SSR (`@reactant/dom/server`) | `28,041 B` raw / `10,879 B` gzipped (budget: `12,288 B`) |
+| Bundle: Browser client (`@graftdom/core` + `@graftdom/dom/client`) | `65,269 B` raw / `25,342 B` gzipped (budget: `25,344 B`) |
+| Bundle: Full DOM barrel (`@graftdom/core` + `@graftdom/dom`) | `73,827 B` raw / `28,528 B` gzipped (budget: `28,544 B`) |
+| Bundle: Server SSR (`@graftdom/dom/server`) | `28,041 B` raw / `10,879 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
 Verified via `npm run bench` (1,000 rows, `happy-dom`, production minified, median of 7 runs):
 
-| Benchmark | React 19 | Preact | @reactant VDOM | @reactant Block | vs React 19 |
+| Benchmark | React 19 | Preact | @graftdom VDOM | @graftdom Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
 | Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `24.75 KB` | `24.75 KB` | **2.72x smaller** |
 | Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46x (Block) / 1.64x (List)** |

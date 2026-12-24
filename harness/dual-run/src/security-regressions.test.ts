@@ -1,20 +1,20 @@
 // @vitest-environment happy-dom
-import { cache, isValidElement } from "@reactant/compat";
+import { cache, isValidElement } from "@graftdom/compat";
 import {
   createFromReadableStream,
   decodeReply,
   encodeReply,
   renderToReadableStream as renderFlight,
-} from "@reactant/compat/rsc";
-import { Suspense, createElement, use } from "@reactant/core";
-import { createDomCompiledBlockFactory } from "@reactant/dom";
-import { createRoot, flushSync } from "@reactant/dom/client";
+} from "@graftdom/compat/rsc";
+import { Suspense, createElement, use } from "@graftdom/core";
+import { createDomCompiledBlockFactory } from "@graftdom/dom";
+import { createRoot, flushSync } from "@graftdom/dom/client";
 import {
   renderToPipeableStream,
   renderToReadableStream,
   renderToString,
-} from "@reactant/dom/server";
-import { SecurityViolationError } from "@reactant/security";
+} from "@graftdom/dom/server";
+import { SecurityViolationError } from "@graftdom/security";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const JS_URL = "javascript:alert(1)";

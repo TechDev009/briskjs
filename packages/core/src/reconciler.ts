@@ -1,11 +1,11 @@
-import { type SafePropKey, needsUrlSanitizing } from "@reactant/security";
+import { type SafePropKey, needsUrlSanitizing } from "@graftdom/security";
 import {
   EngineInvariantError,
   REACT_FRAGMENT_SYMBOL,
   REACT_PORTAL_SYMBOL,
   VNodeFlag,
   isEventPropName,
-} from "@reactant/shared";
+} from "@graftdom/shared";
 import {
   type ClassComponentCtor,
   type Component,

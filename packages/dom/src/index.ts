@@ -3,7 +3,7 @@ import {
   createPortal,
   scheduleTransitionReset,
   useFormStatus,
-} from "@reactant/core";
+} from "@graftdom/core";
 import { createRoot, flushSync } from "./client.ts";
 import { hydrateRoot } from "./hydrate.ts";
 import {
@@ -73,7 +73,7 @@ export function requestFormReset(form: HTMLFormElement): void {
   }
 }
 
-/** Compat helper: `@reactant` already batches updates automatically. */
+/** Compat helper: `@graftdom` already batches updates automatically. */
 export function unstable_batchedUpdates<A extends readonly unknown[], R>(
   fn: (...args: A) => R,
   ...args: A

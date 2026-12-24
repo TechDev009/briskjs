@@ -1,5 +1,5 @@
-import { type HostConfig, deferReset, isThenable } from "@reactant/core";
-import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@reactant/security";
+import { type HostConfig, deferReset, isThenable } from "@graftdom/core";
+import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@graftdom/security";
 import {
   DOM_PROPERTY_ATTRIBUTES,
   acceptsBoolean,
@@ -10,7 +10,7 @@ import {
   isInlineEventAttr,
   isStringBooleanAttr,
   normalizeHtmlAttrName,
-} from "@reactant/shared";
+} from "@graftdom/shared";
 import type { DomEventBridge, DomEventHandler } from "./events.ts";
 
 export type DomHostConfig = HostConfig<Element, Text>;

@@ -62,11 +62,11 @@ const ENGINE_ALIAS = new Map([
   ["react-dom/server.edge", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom/server.browser", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@graftdom/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@graftdom/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@graftdom/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@graftdom/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@graftdom/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const RADIX_UMBRELLA = `
@@ -658,7 +658,7 @@ function hydrateStrict(host, el) {
       flushSync(() => {
         root.render(
           h(HoverCard, { openDelay: 0, closeDelay: 0 },
-            h(HoverCardTrigger, { id: "hc-trig", href: "#profile" }, "@reactant"),
+            h(HoverCardTrigger, { id: "hc-trig", href: "#profile" }, "@graftdom"),
             h(HoverCardContent, { id: "hc-body" }, "Drop-in React runtime"),
           ),
         );
@@ -748,7 +748,7 @@ const js = bundle.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
 const htmlFile = join(tmpdir(), `oss-e2e-${process.pid}.html`);
 writeFileSync(
   htmlFile,
-  `<!doctype html><html><head><meta charset="utf-8"><title>OSS @reactant Chromium E2E</title></head><body><script>${js}</script></body></html>`,
+  `<!doctype html><html><head><meta charset="utf-8"><title>OSS @graftdom Chromium E2E</title></head><body><script>${js}</script></body></html>`,
   "utf8",
 );
 
@@ -800,7 +800,7 @@ const decoded = match[1]
   .replace(/&amp;/g, "&");
 
 const { results, pageErrors } = JSON.parse(decoded);
-console.log("\n=== Real-Chromium E2E: Excalidraw + Cal + shadcn/ui v4 on @reactant ===");
+console.log("\n=== Real-Chromium E2E: Excalidraw + Cal + shadcn/ui v4 on @graftdom ===");
 console.table(results);
 const pass = results.filter((r) => r.Status === "PASS").length;
 console.log(`${pass}/${results.length} flows passed (${pageErrors.length} page errors).`);

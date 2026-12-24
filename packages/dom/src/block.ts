@@ -1,6 +1,6 @@
-import type { CompiledBlockFactory, RenderNode } from "@reactant/core";
-import { type SecuritySink, createSecuritySink, needsUrlSanitizing } from "@reactant/security";
-import { isInlineEventAttr, isStringBooleanAttr, normalizeHtmlAttrName } from "@reactant/shared";
+import type { CompiledBlockFactory, RenderNode } from "@graftdom/core";
+import { type SecuritySink, createSecuritySink, needsUrlSanitizing } from "@graftdom/security";
+import { isInlineEventAttr, isStringBooleanAttr, normalizeHtmlAttrName } from "@graftdom/shared";
 import { normalizeEventName } from "./events.ts";
 
 export type BlockSlotTarget =

@@ -1,4 +1,4 @@
-import { EngineInvariantError } from "@reactant/shared";
+import { EngineInvariantError } from "@graftdom/shared";
 import type { SafePropKey, SafeUrl, TrustedHtml } from "./brands.ts";
 
 export type SecurityViolationKind =

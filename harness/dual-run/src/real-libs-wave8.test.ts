@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 
+import { createElement } from "@graftdom/core";
+import { createRoot, flushSync } from "@graftdom/dom";
+import { DEFAULT_SECURITY_POLICY, type TrustedHtml } from "@graftdom/security";
 import * as AspectRatio from "@radix-ui/react-aspect-ratio";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import * as ScrollArea from "@radix-ui/react-scroll-area";
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
-import { createElement } from "@reactant/core";
-import { createRoot, flushSync } from "@reactant/dom";
-import { DEFAULT_SECURITY_POLICY, type TrustedHtml } from "@reactant/security";
 import OtpInput from "react-otp-input";
 import Balancer from "react-wrap-balancer";
 import { createContext, useContextSelector } from "use-context-selector";

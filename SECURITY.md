@@ -1,6 +1,6 @@
 # Security Policy
 
-Security is a first-class invariant in `@reactant/*`, not an opt-in plugin.
+Security is a first-class invariant in `@graftdom/*`, not an opt-in plugin.
 
 ## Built-In Protections
 
@@ -14,7 +14,7 @@ Security is a first-class invariant in `@reactant/*`, not an opt-in plugin.
 Pass a `securityPolicy` to `createRoot`, `hydrateRoot`, and each server render call:
 
 ```ts
-import { DEFAULT_SECURITY_POLICY } from "@reactant/security";
+import { DEFAULT_SECURITY_POLICY } from "@graftdom/security";
 
 const securityPolicy = { ...DEFAULT_SECURITY_POLICY, allowRawHtml: false };
 
@@ -38,7 +38,7 @@ Please **do not** open a public GitHub issue for security vulnerabilities.
 
 Instead, report suspected vulnerabilities privately using GitHub Security Advisories (**Security → Report a vulnerability** on the repository page). Include:
 
-1. Affected package(s) (`@reactant/shared`, `@reactant/security`, `@reactant/core`, `@reactant/dom`, `@reactant/compat`, or `@reactant/compiler`) and version.
+1. Affected package(s) (`@graftdom/shared`, `@graftdom/security`, `@graftdom/core`, `@graftdom/dom`, `@graftdom/compat`, or `@graftdom/compiler`) and version.
 2. Minimal reproduction steps or proof of concept.
 3. Expected behavior vs. actual behavior and potential impact.
 

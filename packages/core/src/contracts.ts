@@ -1,4 +1,4 @@
-import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@reactant/security";
+import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@graftdom/security";
 
 export type PriorityLane = "sync" | "default" | "transition";
 

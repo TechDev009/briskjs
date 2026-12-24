@@ -110,7 +110,7 @@ function appSource(count) {
       `function C${seed}({ n, label, hit }) {\n  return ${jsx(createRng(seed + 1), 0)};\n}`,
   );
   return `
-import { createRoot, flushSync } from "@reactant/dom/client";
+import { createRoot, flushSync } from "@graftdom/dom/client";
 ${HAND_WRITTEN}
 ${generated.join("\n")}
 const components = [Card, Choice, Rows, ${generated.map((_, i) => `C${i}`).join(", ")}];
@@ -155,17 +155,17 @@ export async function buildCompilerFuzzApp({ createPlugin, dir, count, optimize 
     resolve: {
       alias: [
         {
-          find: /^@reactant\/core\/jsx-(dev-)?runtime$/,
+          find: /^@graftdom\/core\/jsx-(dev-)?runtime$/,
           replacement: `${ROOT}/packages/core/src/jsx-runtime.ts`,
         },
-        { find: "@reactant/dom/client", replacement: `${ROOT}/packages/dom/src/client.ts` },
+        { find: "@graftdom/dom/client", replacement: `${ROOT}/packages/dom/src/client.ts` },
         ...["shared", "security", "core", "dom", "compat"].map((name) => ({
-          find: new RegExp(`^@reactant/${name}$`),
+          find: new RegExp(`^@graftdom/${name}$`),
           replacement: `${ROOT}/packages/${name}/src/index.ts`,
         })),
       ],
     },
-    esbuild: { jsx: "automatic", jsxImportSource: "@reactant/core" },
+    esbuild: { jsx: "automatic", jsxImportSource: "@graftdom/core" },
     define: { "process.env.NODE_ENV": '"production"' },
     build: {
       write: false,

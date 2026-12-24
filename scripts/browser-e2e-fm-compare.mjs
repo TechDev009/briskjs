@@ -48,11 +48,11 @@ const ENGINE_ALIAS = new Map([
   ["react-dom/client", join(ROOT, "packages/dom/src/client.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
   ["scheduler", join(ROOT, "harness/dual-run/src/shims/scheduler.ts")],
-  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@graftdom/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@graftdom/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@graftdom/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@graftdom/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@graftdom/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const REACT_ALIAS = new Map([
@@ -190,7 +190,7 @@ const RUNNER_JS = `
 })();
 `;
 
-const html = `<!doctype html><html><head><meta charset="utf-8"><title>framer-motion React 19 vs @reactant</title><style>body{font-family:monospace;padding:16px;background:#111;color:#eee}</style></head><body><h2>framer-motion: React 19 vs @reactant</h2><script>${reactJs}</script><script>${engineJs}</script><script>${RUNNER_JS}</script></body></html>`;
+const html = `<!doctype html><html><head><meta charset="utf-8"><title>framer-motion React 19 vs @graftdom</title><style>body{font-family:monospace;padding:16px;background:#111;color:#eee}</style></head><body><h2>framer-motion: React 19 vs @graftdom</h2><script>${reactJs}</script><script>${engineJs}</script><script>${RUNNER_JS}</script></body></html>`;
 
 const realClockFile = join(ROOT, "fm-compare.html");
 writeFileSync(realClockFile, html, "utf8");
@@ -237,7 +237,7 @@ try {
     .replace(/&amp;/g, "&");
   const vt = JSON.parse(decoded);
 
-  console.log("\n=== Headless Chromium Virtual-Time Control: Stock React 19 vs @reactant ===");
+  console.log("\n=== Headless Chromium Virtual-Time Control: Stock React 19 vs @graftdom ===");
   console.table([
     {
       Runtime: "React 19 (default)",
@@ -247,7 +247,7 @@ try {
       Pass: vt.reactDefault.passed,
     },
     {
-      Runtime: "@reactant (default)",
+      Runtime: "@graftdom (default)",
       Renders: vt.engineDefault.renders.join(","),
       Opacity: vt.engineDefault.finalOpacity,
       Transform: vt.engineDefault.finalTransform,
@@ -261,7 +261,7 @@ try {
       Pass: vt.reactMotionConfig.passed,
     },
     {
-      Runtime: "@reactant (MotionConfig)",
+      Runtime: "@graftdom (MotionConfig)",
       Renders: vt.engineMotionConfig.renders.join(","),
       Opacity: vt.engineMotionConfig.finalOpacity,
       Transform: vt.engineMotionConfig.finalTransform,
@@ -275,7 +275,7 @@ try {
     vt.reactMotionConfig.finalOpacity === vt.engineMotionConfig.finalOpacity &&
     vt.reactMotionConfig.finalTransform === vt.engineMotionConfig.finalTransform;
 
-  console.log(`\nReact 19 vs @reactant virtual-time parity: ${parity ? "IDENTICAL" : "DIFF"}`);
+  console.log(`\nReact 19 vs @graftdom virtual-time parity: ${parity ? "IDENTICAL" : "DIFF"}`);
   console.log(
     `Real-clock browser page saved to: ${realClockFile} (open it in Brave/Firefox/Chrome to verify live rAF).`,
   );

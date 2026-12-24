@@ -1,8 +1,8 @@
-import { createElement } from "@reactant/core";
+import { createElement } from "@graftdom/core";
 import { describe, expect, it } from "vitest";
 import { Children, cloneElement, isValidElement } from "./index.ts";
 
-describe("@reactant/compat unit contracts", () => {
+describe("@graftdom/compat unit contracts", () => {
   it("clones elements while merging props, preserving key/ref, and replacing children", () => {
     const orig = createElement("button", { key: "k1", className: "a", id: "btn" }, "Old");
     const cloned = cloneElement(orig, { className: "b", disabled: true }, "New");

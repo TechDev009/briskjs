@@ -1,4 +1,4 @@
-import type { ReconcilerRoot } from "@reactant/core";
+import type { ReconcilerRoot } from "@graftdom/core";
 import { commitListeners, domRoots } from "./root-registry.ts";
 
 export {

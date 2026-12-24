@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   publish:
-    name: Verify & Publish @reactant/*
+    name: Verify & Publish @graftdom/*
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

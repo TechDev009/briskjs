@@ -19,7 +19,7 @@ const defaultCacheDir = path.join(
   repoRoot,
   ".cache/upstream-react/packages/react-dom/src/__tests__",
 );
-const fallbackTmpDir = "/tmp/reactant-conformance/upstream-react/packages/react-dom/src/__tests__";
+const fallbackTmpDir = "/tmp/graftdom-conformance/upstream-react/packages/react-dom/src/__tests__";
 const envTestsDir = process.env["REACT_UPSTREAM_DIR"]
   ? path.join(process.env["REACT_UPSTREAM_DIR"], "packages/react-dom/src/__tests__")
   : undefined;
@@ -61,7 +61,7 @@ const targetFiles = [
   "ReactServerRenderingHydration-test.js",
 ];
 
-// Load built @reactant packages once
+// Load built @graftdom packages once
 const ReactCompat = await import(path.join(repoRoot, "packages/compat/dist/index.js"));
 const ReactDom = await import(path.join(repoRoot, "packages/dom/dist/index.js"));
 const ReactDomClient = await import(path.join(repoRoot, "packages/dom/dist/client.js"));
@@ -448,7 +448,7 @@ function makeJest(defaultFakeTimers = false) {
     dontMock() {},
     resetModules() {},
     isolateModules(fn) {
-      globalThis.__reactantIsolateGen = (globalThis.__reactantIsolateGen || 0) + 1;
+      globalThis.__graftdomIsolateGen = (globalThis.__graftdomIsolateGen || 0) + 1;
       fn();
     },
     useFakeTimers: timersApi.useFakeTimers,
@@ -557,7 +557,7 @@ async function runFile(filename) {
     process.on("unhandledRejection", onRej);
     try {
       const r = await cb();
-      // Flush microtasks & scheduled Reactant work
+      // Flush microtasks & scheduled Graftdom work
       for (let i = 0; i < 6; i++) {
         await new Promise((res) => queueMicrotask(res));
       }
@@ -658,9 +658,9 @@ async function runFile(filename) {
   const customRequire = (id) => {
     if (id === "react") return reactCjs;
     if (id === "react-dom")
-      return globalThis.__reactantIsolateGen ? { ...reactDomCjs } : reactDomCjs;
+      return globalThis.__graftdomIsolateGen ? { ...reactDomCjs } : reactDomCjs;
     if (id === "react-dom/client") {
-      return globalThis.__reactantIsolateGen ? { ...reactDomClientCjs } : reactDomClientCjs;
+      return globalThis.__graftdomIsolateGen ? { ...reactDomClientCjs } : reactDomClientCjs;
     }
     if (id === "react-dom/unstable_testing") return reactDomUnstableTestingCjs;
     if (id === "react-dom/server" || id === "react-dom/server.node") {
@@ -864,7 +864,7 @@ async function runFile(filename) {
 
   const context = vm.createContext(sandbox);
 
-  // Bind happy-dom document/window globally for @reactant/dom calls that read globalThis.document
+  // Bind happy-dom document/window globally for @graftdom/dom calls that read globalThis.document
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevNode = globalThis.Node;

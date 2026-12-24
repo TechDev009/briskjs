@@ -1,4 +1,4 @@
-import type { createVitePlugin } from "@reactant/compiler";
+import type { createVitePlugin } from "@graftdom/compiler";
 
 export function buildCompilerFuzzApp(options: {
   createPlugin: typeof createVitePlugin;
