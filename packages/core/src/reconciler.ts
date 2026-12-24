@@ -573,8 +573,11 @@ export function createReconciler<THostNode, TTextNode>(
     let currentNamespace: string | undefined;
     let hydrationCursors: Map<THostNode, THostNode | TTextNode | null> | null = null;
     let pendingHydrations: MountedSuspense<THostNode, TTextNode>[] | null = null;
-    const activeBoundaryStarts = new Set<THostNode | TTextNode>();
-    const passedBoundaryEnds = new WeakSet<object>();
+    /** Boundary comments hydration has taken: starts being hydrated, and ends already passed. */
+    const claimedMarkers = new WeakSet<object>();
+    const hiddenWrappers = new Set<MountedSuspense<THostNode, TTextNode>>();
+    let sawDehydrated = false;
+    type HostValues = Map<THostNode | TTextNode, unknown>;
     let ihNode: MountedSuspense<THostNode, TTextNode> | null = null;
     let ihFailed: MountedSuspense<THostNode, TTextNode> | null = null;
     let deferBoundaries = false;
@@ -748,20 +751,13 @@ export function createReconciler<THostNode, TTextNode>(
      */
     function hydrationInsertionPoint(parent: THostNode): THostNode | TTextNode | null {
       const cursor = hydrationCursors?.get(parent) ?? null;
-      const sib = host.siblingAfter;
-      const commentData = host.commentData;
-      if (sib === undefined || commentData === undefined) return cursor;
       let comments: THostNode | TTextNode | null = null;
       let cur: THostNode | TTextNode | null = host.rawFirstChild?.(parent) ?? null;
-      for (; cur !== null && cur !== cursor; cur = sib.call(host, cur)) {
-        const passed =
-          commentData.call(host, cur) === null ||
-          passedBoundaryEnds.has(cur as object) ||
-          activeBoundaryStarts.has(cur);
+      for (; cur !== null && cur !== cursor; cur = host.siblingAfter?.(cur) ?? null) {
+        const passed = host.commentData?.(cur) == null || claimedMarkers.has(cur as object);
         comments = passed ? null : (comments ?? cur);
       }
-      // A cursor that is not a child of `parent` cannot be inserted before.
-      return comments ?? (cur === cursor ? cursor : null);
+      return comments ?? cursor;
     }
 
     function trimHydrationSiblings(parent: THostNode): void {
@@ -808,6 +804,20 @@ export function createReconciler<THostNode, TTextNode>(
       if (refs !== null) {
         pendingRefs = null;
         for (const run of refs) run();
+      }
+      for (const node of hiddenWrappers) {
+        if (isHid(node.props)) continue;
+        // Like React, a reveal waits until everything inside has hydrated.
+        sawDehydrated = false;
+        hideSuspendedElements(node.c as MountedNode<THostNode, TTextNode>, node.h as HostValues);
+        if (!sawDehydrated) {
+          hiddenWrappers.delete(node);
+          restoreSuspendedElements(node);
+        }
+      }
+      // After the reveals, so showing an outer wrapper cannot undo an inner one.
+      for (const node of hiddenWrappers) {
+        hideSuspendedElements(node.c as MountedNode<THostNode, TTextNode>, node.h as HostValues);
       }
       flushEffectList(buckets[1], bubbleErrorToBoundary);
       flushMismatch();
@@ -1144,26 +1154,27 @@ export function createReconciler<THostNode, TTextNode>(
         if (saved) saved.set(el, val);
         if (activeSuspense?.h !== saved) activeSuspense?.h?.delete(el);
       };
+      // Hiding again is how a patch that overwrote a hidden value is undone: only detach refs once.
       if (mounted.k === K_ELEMENT && !mounted.h) {
-        if (!saved?.has(mounted.el)) {
+        const first = !saved?.has(mounted.el);
+        if (first) {
           const prevStyle = mounted.props["style"] as Readonly<Record<string, unknown>> | undefined;
           save(mounted.el, mounted.ref !== null ? mounted : prevStyle?.["display"]);
-          host.setProp(mounted.el, "style" as SafePropKey, undefined, { display: "none" });
-          if (mounted.ref !== null) {
-            detachRef(mounted.ref, mounted.rc);
-            mounted.rc = undefined;
-          }
+        }
+        host.setProp(mounted.el, "style" as SafePropKey, undefined, { display: "none" });
+        if (first && mounted.ref !== null) {
+          detachRef(mounted.ref, mounted.rc);
+          mounted.rc = undefined;
         }
         return;
       }
       if (mounted.k === K_TEXT) {
-        if (!saved?.has(mounted.el)) {
-          save(mounted.el, mounted);
-          host.setText(mounted.el, "");
-        }
+        if (!saved?.has(mounted.el)) save(mounted.el, mounted);
+        host.setText(mounted.el, "");
         return;
       }
       if (mounted.k === K_SUSPENSE && mounted.hs === 1) {
+        sawDehydrated = true;
         if (mounted.h !== null && mounted.h !== saved) return;
         const sib = host.siblingAfter;
         const start = mounted.h0 ?? null;
@@ -1404,7 +1415,7 @@ export function createReconciler<THostNode, TTextNode>(
       const prevSuspense = activeSuspense;
       inSuspenseHydrate = true;
       if (!act) activeSuspense = node;
-      activeBoundaryStarts.add(start);
+      claimedMarkers.add(start as object);
       strictHydrateEffects = [[], []];
       try {
         node.c = patchSuspenseBody(node, end);
@@ -1478,7 +1489,7 @@ export function createReconciler<THostNode, TTextNode>(
         commitEffects();
         return false;
       } finally {
-        activeBoundaryStarts.delete(start);
+        claimedMarkers.delete(start as object);
         activeSuspense = prevSuspense;
         hydrationCursors = prevCursors;
         inSuspenseHydrate = prevIn;
@@ -1531,11 +1542,11 @@ export function createReconciler<THostNode, TTextNode>(
           openStack.pop();
         } else if (d?.startsWith(open)) {
           openStack.push(cur);
-          if (!activeBoundaryStarts.has(cur)) lastStart = cur;
+          if (!claimedMarkers.has(cur as object)) lastStart = cur;
         }
         cur = sib.call(host, cur);
       }
-      const start = openStack.find((m) => !activeBoundaryStarts.has(m)) ?? lastStart;
+      const start = openStack.find((m) => !claimedMarkers.has(m as object)) ?? lastStart;
       if (start === null) return null;
       let depth = 0;
       for (cur = sib.call(host, start); cur !== null; cur = sib.call(host, cur)) {
@@ -1558,7 +1569,7 @@ export function createReconciler<THostNode, TTextNode>(
       const markers = knownMarkers ?? findBoundaryMarkers(node);
       if (markers === null || hydrationCursors === null) return false;
       const [start, end] = markers;
-      passedBoundaryEnds.add(end as object);
+      claimedMarkers.add(end as object);
       hydrationCursors.set(node.pa, nextSib(end));
       node.hs = 1;
       node.h0 = start;
@@ -1620,7 +1631,7 @@ export function createReconciler<THostNode, TTextNode>(
       ) {
         const [start, end] = ownMarkers;
         clearBoundarySlice(start, end);
-        passedBoundaryEnds.add(end as object);
+        claimedMarkers.add(end as object);
         hydrationCursors.set(node.pa, nextSib(end));
         return runClient(() => renderSuspenseChild(node, end));
       }
@@ -1638,7 +1649,7 @@ export function createReconciler<THostNode, TTextNode>(
       const prevIn = inSuspenseHydrate;
       if (ownMarkers !== null) {
         inSuspenseHydrate = true;
-        activeBoundaryStarts.add(ownMarkers[0]);
+        claimedMarkers.add(ownMarkers[0] as object);
       }
       try {
         listCoord?.ss(node.id, false);
@@ -1647,8 +1658,16 @@ export function createReconciler<THostNode, TTextNode>(
           return node.c;
         }
         const nextChild = patchSuspenseBody(node, ownMarkers !== null ? ownMarkers[1] : at);
-        if (ownMarkers !== null) passedBoundaryEnds.add(ownMarkers[1] as object);
-        restoreSuspendedElements(node);
+        if (ownMarkers !== null) claimedMarkers.add(ownMarkers[1] as object);
+        const wrapper = nextChild?.k === K_FRAGMENT && nextChild.vw;
+        if (wrapper && (node.h !== null || isHid(node.props))) {
+          // No element to set `hidden` on: commitEffects hides the children, and later shows them.
+          node.h ??= new Map();
+          hiddenWrappers.add(node);
+          if (pendingHydrations !== null) scheduleDrain();
+        } else {
+          restoreSuspendedElements(node);
+        }
         return nextChild;
       } catch (thrown) {
         if (thrown === MISMATCH && ownMarkers !== null && hydrationCursors !== null) {
@@ -1692,7 +1711,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
         return node.c;
       } finally {
-        if (ownMarkers !== null) activeBoundaryStarts.delete(ownMarkers[0]);
+        if (ownMarkers !== null) claimedMarkers.delete(ownMarkers[0] as object);
         inSuspenseHydrate = prevIn;
       }
     }
@@ -2081,10 +2100,8 @@ export function createReconciler<THostNode, TTextNode>(
         const elementNs = resolveElementNs(tag, prevNs);
         const childNs = resolveChildNs(tag, elementNs);
 
-        if (
-          (inClientFallback || hydrationCursors !== null) &&
-          getHydrationWrapperMode(vnode.props) === 1
-        ) {
+        const wrapperMode = getHydrationWrapperMode(vnode.props);
+        if (wrapperMode === 1 && (inClientFallback || hydrationCursors !== null)) {
           return {
             k: K_FRAGMENT,
             key: vnode.key,
@@ -2100,15 +2117,27 @@ export function createReconciler<THostNode, TTextNode>(
           };
         }
 
+        /** For content the server did not write: mount it as a client render at `at`. */
+        const mountUnhydrated = (
+          at: THostNode | TTextNode | null,
+        ): MountedNode<THostNode, TTextNode> => {
+          const savedCursors = hydrationCursors;
+          hydrationCursors = null;
+          try {
+            return mountNormalizedChild(parentHost, item, at, contextMap, boundary, tp);
+          } finally {
+            hydrationCursors = savedCursors;
+          }
+        };
+        if (wrapperMode === 2 && hydrationCursors !== null) {
+          return mountUnhydrated(hydrationInsertionPoint(parentHost));
+        }
+
         let el: THostNode;
         let adopted = false;
-        let wrapperMode: 1 | 2 | undefined;
         if (hydrationCursors !== null && host.isMatchingElement !== undefined) {
           const cur = hydrationCursors.get(parentHost) ?? null;
-          wrapperMode = getHydrationWrapperMode(vnode.props);
-          if (wrapperMode === 2) {
-            el = host.createElement(tag, elementNs);
-          } else if (cur !== null && host.isMatchingElement(cur, tag)) {
+          if (cur !== null && host.isMatchingElement(cur, tag)) {
             el = cur;
             adopted = true;
             hydrationCursors.set(parentHost, nextSib(cur));
@@ -2137,20 +2166,14 @@ export function createReconciler<THostNode, TTextNode>(
             el = host.createElement(tag, elementNs);
           } else {
             reportHydrationMismatch();
-            const savedCursors = hydrationCursors;
             let insertBefore = cur ?? anchor;
             if (cur !== null && host.isTextNode?.(cur)) {
               const next = nextSib(cur);
-              savedCursors.set(parentHost, next);
+              hydrationCursors.set(parentHost, next);
               host.removeNode(cur);
               insertBefore = next ?? anchor;
             }
-            hydrationCursors = null;
-            try {
-              return mountNormalizedChild(parentHost, item, insertBefore, contextMap, boundary, tp);
-            } finally {
-              hydrationCursors = savedCursors;
-            }
+            return mountUnhydrated(insertBefore);
           }
         } else {
           el = host.createElement(tag, elementNs);
@@ -2172,8 +2195,6 @@ export function createReconciler<THostNode, TTextNode>(
         if (tag === "noscript") {
           mountedChildren = [];
         } else {
-          const savedHydration = wrapperMode === 2 ? hydrationCursors : undefined;
-          if (savedHydration !== undefined) hydrationCursors = null;
           const prevSuppress = suppressHydration;
           if (adopted && vnode.props["suppressHydrationWarning"] === true) {
             suppressHydration = true;
@@ -2222,7 +2243,6 @@ export function createReconciler<THostNode, TTextNode>(
           } finally {
             currentNamespace = prevNs;
             suppressHydration = prevSuppress;
-            if (savedHydration !== undefined) hydrationCursors = savedHydration;
           }
         }
         if (tag === "select") {
@@ -2250,11 +2270,7 @@ export function createReconciler<THostNode, TTextNode>(
         ) {
           hoisted = true;
         } else {
-          const at =
-            wrapperMode === 2 && hydrationCursors !== null
-              ? hydrationInsertionPoint(parentHost)
-              : anchor;
-          host.insertBefore(parentHost, el, at as THostNode | null);
+          host.insertBefore(parentHost, el, anchor as THostNode | null);
         }
         const mounted: MountedElement<THostNode, TTextNode> = {
           k: K_ELEMENT,
@@ -2587,8 +2603,6 @@ export function createReconciler<THostNode, TTextNode>(
             boundary,
             tp,
           );
-          // Only a server-less Activity wrapper carries `hidden`: there is no element to set it on.
-          if (vnode.props["hidden"] === true) hideSuspendedElements(prev);
           return prev;
         }
 
@@ -3074,6 +3088,7 @@ export function createReconciler<THostNode, TTextNode>(
         if (node.k === K_ELEMENT && (remove || node.h)) host.removeNode(node.el);
       } else {
         node.lv = false;
+        hiddenWrappers.delete(node as MountedSuspense<THostNode, TTextNode>);
         dirtyComponents.delete(node);
         continuousDirty.delete(node);
         if (node.k === K_CLASS) {

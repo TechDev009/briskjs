@@ -144,15 +144,73 @@ describe("updates inside a hydrated wrapper", () => {
     });
   }
 
-  it("hides content in place, including content added by the same update", async () => {
-    const { main, set } = await hydrateState<"hidden" | "visible">("visible", (mode) =>
-      createElement(Activity, { mode }, i("y"), mode === "hidden" ? i("z") : null),
+  type Mode = "hidden" | "visible";
+  let grow: (more: boolean) => void = () => {};
+  const Grow = (): unknown => {
+    const [more, setMore] = useState(false);
+    grow = setMore;
+    return more ? i("z") : null;
+  };
+
+  it("hides content in place, including what a child adds on its own, then restores it", async () => {
+    const { main, set } = await hydrateState<Mode>("visible", (mode) =>
+      createElement(Activity, { mode }, i("y"), "text", createElement(Grow, null)),
     );
     const y = main.querySelector("i");
-    set("hidden");
-    expect(main.querySelectorAll("i")).toHaveLength(2);
-    expect(shown(main)).toEqual([]);
-    expect(main.querySelector("i")).toBe(y);
+    for (const round of [1, 2]) {
+      set("hidden");
+      expect(shown(main), `round ${round}`).toEqual([]);
+      expect(main.textContent).not.toContain("text");
+      grow(round === 1);
+      flushSync();
+      expect(shown(main)).toEqual([]);
+
+      set("visible");
+      expect(shown(main)).toEqual(round === 1 ? ["y", "z"] : ["y"]);
+      expect(main.textContent).toBe(round === 1 ? "ytextz" : "ytext");
+      expect(main.querySelector("i")).toBe(y);
+    }
+  });
+
+  it("keeps an inner hidden Activity hidden when the outer one is shown again", async () => {
+    const { main, set } = await hydrateState<[Mode, Mode]>(
+      ["visible", "visible"],
+      ([outer, inner]) =>
+        createElement(
+          Activity,
+          { mode: outer },
+          createElement(Activity, { mode: inner }, i("y")),
+          i("w"),
+        ),
+    );
+    set(["visible", "hidden"]);
+    set(["hidden", "hidden"]);
+    set(["visible", "hidden"]);
+    expect(shown(main)).toEqual(["w"]);
+    set(["visible", "visible"]);
+    expect(shown(main)).toEqual(["y", "w"]);
+  });
+
+  it("shows content that was hidden and shown again before it hydrated", async () => {
+    let set: (mode: Mode) => void = () => {};
+    const Inner = (): unknown => {
+      const [mode, setMode] = useState<Mode>("visible");
+      set = setMode;
+      return createElement(Activity, { mode }, i("y"), "text");
+    };
+    const element = createElement("main", null, createElement(Inner, null));
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    host.innerHTML = renderToString(element);
+    expect(hydrate(host, element)).toEqual([]);
+    for (const mode of ["hidden", "visible"] as const) {
+      set(mode);
+      flushSync();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const main = host.firstElementChild as HTMLElement;
+    expect(shown(main)).toEqual(["y"]);
+    expect(main.textContent).toBe("ytext");
   });
 });
 
