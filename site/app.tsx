@@ -315,10 +315,6 @@ export function App() {
             <ul className="facts">
               <li>Development warnings are not emitted.</li>
               <li>Hydration does not yield in the middle of a render.</li>
-              <li>
-                A hydrated <code>&lt;Activity&gt;</code> that is hidden and shown again stays
-                hidden.
-              </li>
               <li>An invalid hook call inside a reducer does not throw during server rendering.</li>
               <li>
                 The legacy <code>findDOMNode</code> API is not provided.

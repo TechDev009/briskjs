@@ -8,15 +8,15 @@ Point your bundler's `react` and `react-dom` aliases at Graftdom. The gzipped br
 
 ## Measured
 
-Apple M3 Max (16 cores), Node 26.15.1, React 19.3.1, Preact 11.3.0, on 2026-12-24. The machine was busy (load average 34 to 83), so treat small differences as noise.
+Apple M3 Max (16 cores), Node 26.15.1, React 19.3.1, Preact 11.3.0, on 2026-12-24. The machine was busy (load average 23 to 47), so treat small differences as noise.
 
 ### Size (gzipped browser client)
 
 | React 19 | Graftdom | Preact |
 | ---: | ---: | ---: |
-| 67.32 KB | 24.87 KB | 4.56 KB |
+| 67.32 KB | 25.01 KB | 4.56 KB |
 
-The full DOM barrel is 27.89 KB. Preact is far smaller than both.
+The full DOM barrel is 28.06 KB. Preact is far smaller than both.
 
 ### Headless Chromium, median of 9 runs
 
@@ -24,15 +24,15 @@ The full DOM barrel is 27.89 KB. Preact is far smaller than both.
 
 | Operation | Graftdom | React 19 | Result |
 | --- | ---: | ---: | --- |
-| Swap 2 of 1,000 rows | 1.30 ms | 11.1 ms | **8.5x faster** |
-| Create 10,000 rows | 132.6 ms | 352.3 ms | **2.7x faster** |
-| Clear 1,000 rows | 1.50 ms | 2.30 ms | 1.5x faster (noise) |
-| Append 1,000 rows | 12.5 ms | 13.0 ms | 1.04x faster (noise) |
-| Remove a row | 1.00 ms | 0.90 ms | 1.11x slower (noise) |
-| Update every 10th row | 3.20 ms | 2.80 ms | 1.14x slower (noise) |
-| Create 1,000 rows | 13.0 ms | 11.3 ms | 1.15x slower (noise) |
-| Replace 1,000 rows | 17.3 ms | 13.8 ms | 1.25x slower (noise) |
-| Select a row | 0.40 ms | 0.30 ms | 1.33x slower (noise) |
+| Swap 2 of 1,000 rows | 1.10 ms | 11.1 ms | **10.1x faster** |
+| Create 10,000 rows | 122.9 ms | 339.6 ms | **2.8x faster** |
+| Remove a row | 0.90 ms | 1.00 ms | 1.11x faster (noise) |
+| Clear 1,000 rows | 1.80 ms | 1.90 ms | 1.06x faster (noise) |
+| Append 1,000 rows | 12.8 ms | 13.2 ms | 1.03x faster (noise) |
+| Replace 1,000 rows | 14.7 ms | 15.1 ms | 1.03x faster (noise) |
+| Update every 10th row | 2.90 ms | 2.90 ms | even |
+| Select a row | 0.30 ms | 0.30 ms | even |
+| Create 1,000 rows | 12.1 ms | 11.7 ms | 1.03x slower (noise) |
 
 Heap grew 66 KB over 2,000 mount and unmount cycles, with no leaked DOM nodes or listeners.
 
@@ -42,11 +42,11 @@ This isolates script cost and says nothing about layout or paint. "Block" needs 
 
 | Operation (ms) | React 19 | Preact | Graftdom | Graftdom Block |
 | --- | ---: | ---: | ---: | ---: |
-| Create | 41.5 | 33.5 | 32.3 | 25.9 |
-| Update every 10th row | 1.11 | 2.95 | 1.40 | 0.32 |
-| Swap 2 rows | 10.36 | 2.84 | 2.18 | 0.49 |
-| Clear | 9.59 | 3.89 | 3.50 | 2.92 |
-| `renderToString` | 1.16 | 0.73 | 0.98 | - |
+| Create | 32.5 | 26.8 | 28.1 | 22.0 |
+| Update every 10th row | 0.90 | 2.40 | 1.24 | 0.25 |
+| Swap 2 rows | 8.55 | 2.05 | 1.27 | 0.38 |
+| Clear | 8.11 | 3.09 | 2.94 | 2.43 |
+| `renderToString` | 0.95 | 0.59 | 0.76 | - |
 
 Reproduce both timing tables (needs the baseline install under [Development](#development)):
 
@@ -136,8 +136,6 @@ Not every failing upstream test has been read, so this list is not complete.
 
 - Development warnings are not emitted.
 - Hydration does not yield in the middle of a render.
-- A hydrated `<Activity>` that is hidden and then shown stays hidden.
-- A hydrated named `<ViewTransition>` gets no `view-transition-name`.
 - An invalid hook call inside a reducer does not throw during server rendering.
 - The legacy `findDOMNode` API is not provided.
 

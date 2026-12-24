@@ -3,6 +3,7 @@
 import {
   Activity,
   Suspense,
+  ViewTransition,
   createContext,
   createElement,
   use,
@@ -76,6 +77,171 @@ function hydrate(host: Element, element: unknown, identifierPrefix?: string): un
   flushSync();
   return errors;
 }
+
+describe("updates inside a hydrated wrapper", () => {
+  /** Hydrates `<main>{render(state)}</main>` and returns a state setter that commits at once. */
+  async function hydrateState<S>(initial: S, render: (state: S) => unknown) {
+    let set: (state: S) => void = () => {};
+    const Inner = (): unknown => {
+      const [state, setState] = useState(initial);
+      set = setState;
+      return render(state);
+    };
+    const element = createElement("main", null, createElement(Inner, null));
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    host.innerHTML = renderToString(element);
+    expect(hydrate(host, element)).toEqual([]);
+    // Suspense boundaries hydrate in a later task.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return {
+      main: host.firstElementChild as HTMLElement,
+      set: (state: S) => {
+        set(state);
+        flushSync();
+      },
+    };
+  }
+
+  const i = (text: string): unknown => createElement("i", null, text);
+  const b = createElement("b", { key: "b" }, "b");
+  const shown = (main: HTMLElement): string[] =>
+    [...main.querySelectorAll<HTMLElement>("i, b")]
+      .filter((el) => el.closest("[hidden]") === null && el.style.display !== "none")
+      .map((el) => el.textContent ?? "");
+
+  it("shows a hidden Activity nested in a visible one", async () => {
+    const { main, set } = await hydrateState<"hidden" | "visible">("hidden", (mode) =>
+      createElement(Activity, null, createElement(Activity, { mode }, i("y"))),
+    );
+    expect(shown(main)).toEqual([]);
+    set("visible");
+    expect(shown(main)).toEqual(["y"]);
+  });
+
+  for (const [name, wrapper] of [
+    ["Activity", Activity],
+    ["ViewTransition", ViewTransition],
+  ] as const) {
+    it(`adds and removes content directly inside <${name}>`, async () => {
+      const { main, set } = await hydrateState(false, (more) => [
+        createElement(
+          wrapper,
+          { key: "w", name: "w" },
+          i("y"),
+          more ? i("z") : null,
+          more ? "text" : null,
+        ),
+        b,
+      ]);
+      const y = main.querySelector("i");
+      set(true);
+      expect(shown(main)).toEqual(["y", "z", "b"]);
+      expect(main.textContent).toBe("yztextb");
+      expect(main.querySelector("i")).toBe(y);
+      set(false);
+      expect(main.textContent).toBe("yb");
+    });
+  }
+
+  const names = (main: HTMLElement): string[] =>
+    [...main.children].map(
+      (el) => `${el.tagName}:${(el as HTMLElement).style.getPropertyValue("view-transition-name")}`,
+    );
+
+  it("names the elements of a hydrated <ViewTransition>, including ones a child swaps in", async () => {
+    let swap: () => void = () => {};
+    const Swaps = (): unknown => {
+      const [swapped, setSwapped] = useState(false);
+      swap = () => setSwapped(true);
+      return createElement(swapped ? "em" : "u", null, "c");
+    };
+    const { main, set } = await hydrateState(false, (more) =>
+      createElement(
+        ViewTransition,
+        { name: "hero" },
+        i("y"),
+        createElement(Swaps, null),
+        createElement(ViewTransition, { name: "inner" }, b),
+        more ? i("z") : null,
+      ),
+    );
+    expect(names(main)).toEqual(["I:hero", "U:hero_1", "B:inner"]);
+    set(true);
+    swap();
+    flushSync();
+    expect(names(main)).toEqual(["I:hero", "EM:hero_1", "B:inner", "I:hero_2"]);
+  });
+
+  type Mode = "hidden" | "visible";
+  let grow: (more: boolean) => void = () => {};
+  const Grow = (): unknown => {
+    const [more, setMore] = useState(false);
+    grow = setMore;
+    return more ? i("z") : null;
+  };
+
+  it("hides content in place, including what a child adds on its own, then restores it", async () => {
+    const { main, set } = await hydrateState<Mode>("visible", (mode) =>
+      createElement(Activity, { mode }, i("y"), "text", createElement(Grow, null)),
+    );
+    const y = main.querySelector("i");
+    for (const round of [1, 2]) {
+      set("hidden");
+      expect(shown(main), `round ${round}`).toEqual([]);
+      expect(main.textContent).not.toContain("text");
+      grow(round === 1);
+      flushSync();
+      expect(shown(main)).toEqual([]);
+
+      set("visible");
+      expect(shown(main)).toEqual(round === 1 ? ["y", "z"] : ["y"]);
+      expect(main.textContent).toBe(round === 1 ? "ytextz" : "ytext");
+      expect(main.querySelector("i")).toBe(y);
+    }
+  });
+
+  it("keeps an inner hidden Activity hidden when the outer one is shown again", async () => {
+    const { main, set } = await hydrateState<[Mode, Mode]>(
+      ["visible", "visible"],
+      ([outer, inner]) =>
+        createElement(
+          Activity,
+          { mode: outer },
+          createElement(Activity, { mode: inner }, i("y")),
+          i("w"),
+        ),
+    );
+    set(["visible", "hidden"]);
+    set(["hidden", "hidden"]);
+    set(["visible", "hidden"]);
+    expect(shown(main)).toEqual(["w"]);
+    set(["visible", "visible"]);
+    expect(shown(main)).toEqual(["y", "w"]);
+  });
+
+  it("shows content that was hidden and shown again before it hydrated", async () => {
+    let set: (mode: Mode) => void = () => {};
+    const Inner = (): unknown => {
+      const [mode, setMode] = useState<Mode>("visible");
+      set = setMode;
+      return createElement(Activity, { mode }, i("y"), "text");
+    };
+    const element = createElement("main", null, createElement(Inner, null));
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    host.innerHTML = renderToString(element);
+    expect(hydrate(host, element)).toEqual([]);
+    for (const mode of ["hidden", "visible"] as const) {
+      set(mode);
+      flushSync();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const main = host.firstElementChild as HTMLElement;
+    expect(shown(main)).toEqual(["y"]);
+    expect(main.textContent).toBe("ytext");
+  });
+});
 
 describe("SSR then hydrate", () => {
   for (const identifierPrefix of [undefined, "app-"]) {

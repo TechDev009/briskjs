@@ -98,7 +98,7 @@ export interface ViewTransitionProps extends Record<string, unknown> {
 /**
  * React 19.2 `<ViewTransition>`: runs enter/update/exit callbacks with active
  * transition types from `addTransitionType()` and applies CSS `view-transition-name`
- * via a zero-layout `display: contents` wrapper when `name` is provided.
+ * to its nearest host elements when `name` is provided.
  */
 export function ViewTransition(props: ViewTransitionProps): unknown {
   const mounted = useRef(false);
@@ -120,13 +120,8 @@ export function ViewTransition(props: ViewTransitionProps): unknown {
     };
   });
   if (props.name !== undefined) {
-    return createWrapperVNode(
-      {
-        style: { display: "contents", viewTransitionName: props.name },
-        children: props.children ?? null,
-      },
-      1,
-    );
+    // Never a real element: the reconciler names the children, which a wrapper could not do.
+    return createWrapperVNode({ vt: props.name, children: props.children }, 1);
   }
   return props.children ?? null;
 }

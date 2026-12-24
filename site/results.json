@@ -4,56 +4,56 @@
   "node": "v26.15.1",
   "runs": 9,
   "load": {
-    "min": 34,
-    "max": 83
+    "min": 23,
+    "max": 47
   },
-  "heapGrowthBytes": 67112,
+  "heapGrowthBytes": 67492,
   "browser": [
     {
       "name": "create 1,000",
       "graftdom": {
-        "median": 13,
-        "min": 12.1,
-        "max": 26.2
+        "median": 12.1,
+        "min": 11.5,
+        "max": 16.8
       },
       "react": {
-        "median": 11.3,
-        "min": 10.7,
-        "max": 15.4
+        "median": 11.7,
+        "min": 10.9,
+        "max": 17.4
       }
     },
     {
       "name": "replace 1,000",
       "graftdom": {
-        "median": 17.3,
-        "min": 13.5,
-        "max": 30.3
+        "median": 14.7,
+        "min": 13.7,
+        "max": 20.2
       },
       "react": {
-        "median": 13.8,
-        "min": 13.1,
-        "max": 19.1
+        "median": 15.1,
+        "min": 13.6,
+        "max": 16.9
       }
     },
     {
       "name": "update every 10th",
       "graftdom": {
-        "median": 3.2,
+        "median": 2.9,
         "min": 2.7,
-        "max": 5.7
+        "max": 4
       },
       "react": {
-        "median": 2.8,
-        "min": 2.4,
-        "max": 3.3
+        "median": 2.9,
+        "min": 2.7,
+        "max": 4.1
       }
     },
     {
       "name": "select row",
       "graftdom": {
-        "median": 0.4,
+        "median": 0.3,
         "min": 0.3,
-        "max": 0.5
+        "max": 0.4
       },
       "react": {
         "median": 0.3,
@@ -64,65 +64,65 @@
     {
       "name": "swap rows",
       "graftdom": {
-        "median": 1.3,
+        "median": 1.1,
         "min": 1,
-        "max": 1.6
+        "max": 1.7
       },
       "react": {
         "median": 11.1,
-        "min": 10,
-        "max": 16.3
+        "min": 10.2,
+        "max": 12.7
       }
     },
     {
       "name": "remove row",
       "graftdom": {
-        "median": 1,
-        "min": 0.8,
-        "max": 1.3
-      },
-      "react": {
         "median": 0.9,
         "min": 0.8,
+        "max": 1.4
+      },
+      "react": {
+        "median": 1,
+        "min": 0.9,
         "max": 1.4
       }
     },
     {
       "name": "create 10,000",
       "graftdom": {
-        "median": 132.6,
-        "min": 117.3,
-        "max": 237
+        "median": 122.9,
+        "min": 117.4,
+        "max": 146.2
       },
       "react": {
-        "median": 352.3,
-        "min": 328.9,
-        "max": 446.4
+        "median": 339.6,
+        "min": 327.4,
+        "max": 395.2
       }
     },
     {
       "name": "append 1,000",
       "graftdom": {
-        "median": 12.5,
-        "min": 11.5,
-        "max": 19.6
+        "median": 12.8,
+        "min": 11.7,
+        "max": 18.6
       },
       "react": {
-        "median": 13,
-        "min": 12.5,
-        "max": 26.6
+        "median": 13.2,
+        "min": 12.6,
+        "max": 14.9
       }
     },
     {
       "name": "clear 1,000",
       "graftdom": {
-        "median": 1.5,
-        "min": 1.3,
-        "max": 2.6
+        "median": 1.8,
+        "min": 1.5,
+        "max": 2.5
       },
       "react": {
-        "median": 2.3,
-        "min": 1.6,
+        "median": 1.9,
+        "min": 1.5,
         "max": 3.5
       }
     }
@@ -131,131 +131,131 @@
     {
       "name": "Create 1,000 rows",
       "react": {
-        "median": 41.5,
-        "min": 31.35,
-        "max": 230.72
+        "median": 32.54,
+        "min": 30.43,
+        "max": 33.99
       },
       "preact": {
-        "median": 33.46,
-        "min": 27.09,
-        "max": 152.11
+        "median": 26.83,
+        "min": 25.86,
+        "max": 30.44
       },
       "graftdom": {
-        "median": 32.28,
-        "min": 26.81,
-        "max": 121.28
+        "median": 28.14,
+        "min": 26.54,
+        "max": 33.27
       },
       "block": {
-        "median": 25.87,
-        "min": 21.62,
-        "max": 218.69
+        "median": 21.98,
+        "min": 20.33,
+        "max": 25.88
       },
       "list": {
-        "median": 22.81,
-        "min": 20.09,
-        "max": 172.82
+        "median": 18.82,
+        "min": 18.01,
+        "max": 20
       }
     },
     {
       "name": "Update every 10th row",
       "react": {
-        "median": 1.11,
-        "min": 0.87,
-        "max": 2.01
+        "median": 0.9,
+        "min": 0.85,
+        "max": 0.98
       },
       "preact": {
-        "median": 2.95,
-        "min": 2.25,
-        "max": 5.07
+        "median": 2.4,
+        "min": 1.89,
+        "max": 2.74
       },
       "graftdom": {
-        "median": 1.4,
-        "min": 1.05,
-        "max": 2.4
+        "median": 1.24,
+        "min": 1.06,
+        "max": 1.44
       },
       "block": {
-        "median": 0.32,
-        "min": 0.23,
-        "max": 0.54
+        "median": 0.25,
+        "min": 0.24,
+        "max": 0.32
       },
       "list": {
-        "median": 0.16,
-        "min": 0.1,
-        "max": 0.39
+        "median": 0.12,
+        "min": 0.12,
+        "max": 0.23
       }
     },
     {
       "name": "Swap 2 rows (1 <-> 998)",
       "react": {
-        "median": 10.36,
-        "min": 7.21,
-        "max": 21.74
+        "median": 8.55,
+        "min": 7.65,
+        "max": 10.11
       },
       "preact": {
-        "median": 2.84,
-        "min": 1.96,
-        "max": 4.53
+        "median": 2.05,
+        "min": 1.79,
+        "max": 2.49
       },
       "graftdom": {
-        "median": 2.18,
-        "min": 1.65,
-        "max": 3.12
+        "median": 1.27,
+        "min": 1.1,
+        "max": 1.42
       },
       "block": {
-        "median": 0.49,
+        "median": 0.38,
         "min": 0.37,
-        "max": 0.9
+        "max": 0.47
       },
       "list": {
-        "median": 0.08,
+        "median": 0.06,
         "min": 0.06,
-        "max": 0.13
+        "max": 0.16
       }
     },
     {
       "name": "Clear 1,000 rows",
       "react": {
-        "median": 9.59,
-        "min": 8.64,
-        "max": 42.39
+        "median": 8.11,
+        "min": 6.14,
+        "max": 9.33
       },
       "preact": {
-        "median": 3.89,
-        "min": 3.19,
-        "max": 6.29
+        "median": 3.09,
+        "min": 2.59,
+        "max": 4.03
       },
       "graftdom": {
-        "median": 3.5,
-        "min": 2.65,
-        "max": 5.78
+        "median": 2.94,
+        "min": 2.55,
+        "max": 5.36
       },
       "block": {
-        "median": 2.92,
-        "min": 2.19,
-        "max": 4.87
+        "median": 2.43,
+        "min": 2.18,
+        "max": 3.02
       },
       "list": {
-        "median": 3.64,
-        "min": 2.89,
-        "max": 5.26
+        "median": 2.89,
+        "min": 2.48,
+        "max": 3.29
       }
     },
     {
       "name": "SSR renderToString (1,000 rows)",
       "react": {
-        "median": 1.16,
-        "min": 0.94,
-        "max": 2.39
+        "median": 0.95,
+        "min": 0.92,
+        "max": 2.19
       },
       "preact": {
-        "median": 0.73,
-        "min": 0.6,
-        "max": 1.78
+        "median": 0.59,
+        "min": 0.57,
+        "max": 2.32
       },
       "graftdom": {
-        "median": 0.98,
-        "min": 0.76,
-        "max": 1.62
+        "median": 0.76,
+        "min": 0.71,
+        "max": 1.13
       }
     }
   ]

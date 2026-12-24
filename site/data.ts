@@ -5,7 +5,7 @@ export const NAME = "Graftdom";
 export const SCOPE = "@graftdom";
 
 // Gzipped client, KB. React and Preact from `npm run bench`, ours from `npm run check:size`.
-export const SIZE = { react: 67.32, ours: 24.87, preact: 4.56 };
+export const SIZE = { react: 67.32, ours: 25.01, preact: 4.56 };
 
 export const RESULTS = results;
 
