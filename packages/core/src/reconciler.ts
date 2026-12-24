@@ -574,6 +574,7 @@ export function createReconciler<THostNode, TTextNode>(
     let hydrationCursors: Map<THostNode, THostNode | TTextNode | null> | null = null;
     let pendingHydrations: MountedSuspense<THostNode, TTextNode>[] | null = null;
     const activeBoundaryStarts = new Set<THostNode | TTextNode>();
+    const passedBoundaryEnds = new WeakSet<object>();
     let ihNode: MountedSuspense<THostNode, TTextNode> | null = null;
     let ihFailed: MountedSuspense<THostNode, TTextNode> | null = null;
     let deferBoundaries = false;
@@ -739,6 +740,28 @@ export function createReconciler<THostNode, TTextNode>(
         );
       }
       if (inSuspenseHydrate || pendingHydrations !== null) throw MISMATCH;
+    }
+
+    /**
+     * Where a node the server never wrote goes: before the cursor, and before any boundary comments
+     * hydration has not passed. Appending would let a later sibling read it as extra server content.
+     */
+    function hydrationInsertionPoint(parent: THostNode): THostNode | TTextNode | null {
+      const cursor = hydrationCursors?.get(parent) ?? null;
+      const sib = host.siblingAfter;
+      const commentData = host.commentData;
+      if (sib === undefined || commentData === undefined) return cursor;
+      let comments: THostNode | TTextNode | null = null;
+      let cur: THostNode | TTextNode | null = host.rawFirstChild?.(parent) ?? null;
+      for (; cur !== null && cur !== cursor; cur = sib.call(host, cur)) {
+        const passed =
+          commentData.call(host, cur) === null ||
+          passedBoundaryEnds.has(cur as object) ||
+          activeBoundaryStarts.has(cur);
+        comments = passed ? null : (comments ?? cur);
+      }
+      // A cursor that is not a child of `parent` cannot be inserted before.
+      return comments ?? (cur === cursor ? cursor : null);
     }
 
     function trimHydrationSiblings(parent: THostNode): void {
@@ -1535,6 +1558,7 @@ export function createReconciler<THostNode, TTextNode>(
       const markers = knownMarkers ?? findBoundaryMarkers(node);
       if (markers === null || hydrationCursors === null) return false;
       const [start, end] = markers;
+      passedBoundaryEnds.add(end as object);
       hydrationCursors.set(node.pa, nextSib(end));
       node.hs = 1;
       node.h0 = start;
@@ -1585,8 +1609,10 @@ export function createReconciler<THostNode, TTextNode>(
             | undefined);
       listCoord?.rg(node.id);
       waitingOn.delete(node);
-      if (deferBoundaries && deferHydrationBoundary(node)) return node.c;
-      const ownMarkers = hydrationCursors !== null ? findBoundaryMarkers(node) : null;
+      // A hidden Activity has no server markers, and a search would take a sibling's.
+      const searchable = hydrationCursors !== null && !(act && isHid(node.props));
+      if (searchable && deferBoundaries && deferHydrationBoundary(node)) return node.c;
+      const ownMarkers = searchable ? findBoundaryMarkers(node) : null;
       if (
         ownMarkers !== null &&
         hydrationCursors !== null &&
@@ -1594,6 +1620,7 @@ export function createReconciler<THostNode, TTextNode>(
       ) {
         const [start, end] = ownMarkers;
         clearBoundarySlice(start, end);
+        passedBoundaryEnds.add(end as object);
         hydrationCursors.set(node.pa, nextSib(end));
         return runClient(() => renderSuspenseChild(node, end));
       }
@@ -1620,6 +1647,7 @@ export function createReconciler<THostNode, TTextNode>(
           return node.c;
         }
         const nextChild = patchSuspenseBody(node, ownMarkers !== null ? ownMarkers[1] : at);
+        if (ownMarkers !== null) passedBoundaryEnds.add(ownMarkers[1] as object);
         restoreSuspendedElements(node);
         return nextChild;
       } catch (thrown) {
@@ -2222,7 +2250,11 @@ export function createReconciler<THostNode, TTextNode>(
         ) {
           hoisted = true;
         } else {
-          host.insertBefore(parentHost, el, anchor as THostNode | null);
+          const at =
+            wrapperMode === 2 && hydrationCursors !== null
+              ? hydrationInsertionPoint(parentHost)
+              : anchor;
+          host.insertBefore(parentHost, el, at as THostNode | null);
         }
         const mounted: MountedElement<THostNode, TTextNode> = {
           k: K_ELEMENT,
