@@ -1,5 +1,5 @@
 import { parse } from "@babel/parser";
-import { isInlineEventAttr, isStringBooleanAttr, normalizeHtmlAttrName } from "@reactant/shared";
+import { isInlineEventAttr, isStringBooleanAttr, normalizeHtmlAttrName } from "@graftdom/shared";
 
 export interface CompileOptions {
   readonly filename: string;
@@ -603,8 +603,8 @@ function compileBlocks(
     applyEdits(source, edits),
     program,
     [
-      ["createCompiledBlockVNode", "@reactant/core"],
-      ["createDomCompiledBlockFactory", "@reactant/dom"],
+      ["createCompiledBlockVNode", "@graftdom/core"],
+      ["createDomCompiledBlockFactory", "@graftdom/dom"],
     ],
     declarations,
   );
@@ -676,7 +676,7 @@ export function compileListMapFastPath(source: string, options: CompileOptions):
   const code = withPrelude(
     applyEdits(source, edits),
     program,
-    [["createDomCompiledBlockListFactory", "@reactant/dom"]],
+    [["createDomCompiledBlockListFactory", "@graftdom/dom"]],
     [],
   );
   return { code, lists, fellBackToVdom: false };
@@ -794,7 +794,7 @@ export function compileAllFastPaths(
   const code =
     program === null
       ? compRes.code
-      : withPrelude(compRes.code, program, [["createElement", "@reactant/core"]], []);
+      : withPrelude(compRes.code, program, [["createElement", "@graftdom/core"]], []);
 
   const blocks = [...condRes.blocks, ...jsxRes.blocks];
   const fellBackToVdom = listRes.lists.length === 0 && blocks.length === 0 && compRes.count === 0;

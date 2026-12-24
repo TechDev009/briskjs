@@ -6,7 +6,7 @@ import {
   createVitePlugin,
 } from "./index.ts";
 
-describe("@reactant/compiler fast-path transform & bundler plugin", () => {
+describe("@graftdom/compiler fast-path transform & bundler plugin", () => {
   it("hoists pure static JSX templates and extracts dynamic attr/text slots", () => {
     const src = `const view = <div className="card" title={label}>Hello {name}</div>;`;
     const res = compileJsxFastPath(src, {
@@ -112,15 +112,15 @@ describe("@reactant/compiler fast-path transform & bundler plugin", () => {
 
   it("provides drop-in Vite plugin with React package and RSC aliases", () => {
     const aliases = createEngineBundlerAliases();
-    expect(aliases.react).toBe("@reactant/compat");
-    expect(aliases["react-dom/client"]).toBe("@reactant/dom/client");
-    expect(aliases["react-dom/server.edge"]).toBe("@reactant/dom/server.edge");
-    expect(aliases["react-dom/server.browser"]).toBe("@reactant/dom/server.browser");
-    expect(aliases["@vitejs/plugin-rsc/rsc/server"]).toBe("@reactant/compat/rsc");
-    expect(aliases["@vitejs/plugin-rsc/ssr"]).toBe("@reactant/compat/rsc");
-    expect(aliases["@vitejs/plugin-rsc/browser"]).toBe("@reactant/compat/rsc");
-    expect(aliases["react-server-dom-webpack/server.edge"]).toBe("@reactant/compat/rsc");
-    expect(aliases["react-server-dom-webpack/client.edge"]).toBe("@reactant/compat/rsc");
+    expect(aliases.react).toBe("@graftdom/compat");
+    expect(aliases["react-dom/client"]).toBe("@graftdom/dom/client");
+    expect(aliases["react-dom/server.edge"]).toBe("@graftdom/dom/server.edge");
+    expect(aliases["react-dom/server.browser"]).toBe("@graftdom/dom/server.browser");
+    expect(aliases["@vitejs/plugin-rsc/rsc/server"]).toBe("@graftdom/compat/rsc");
+    expect(aliases["@vitejs/plugin-rsc/ssr"]).toBe("@graftdom/compat/rsc");
+    expect(aliases["@vitejs/plugin-rsc/browser"]).toBe("@graftdom/compat/rsc");
+    expect(aliases["react-server-dom-webpack/server.edge"]).toBe("@graftdom/compat/rsc");
+    expect(aliases["react-server-dom-webpack/client.edge"]).toBe("@graftdom/compat/rsc");
 
     const app = "export function App() { return <span id={id}>{String(txt)}</span>; }";
     expect(createVitePlugin().transform(app, "src/App.tsx")).toBeNull();

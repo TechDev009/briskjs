@@ -11,11 +11,11 @@ const PACKAGES_DIR = join(ROOT, "packages");
  */
 const ALLOWED_PACKAGE_DEPS = {
   shared: [],
-  security: ["@reactant/shared"],
-  core: ["@reactant/shared", "@reactant/security"],
-  dom: ["@reactant/shared", "@reactant/security", "@reactant/core"],
-  compat: ["@reactant/shared", "@reactant/security", "@reactant/core"],
-  compiler: ["@reactant/shared", "@reactant/core"],
+  security: ["@graftdom/shared"],
+  core: ["@graftdom/shared", "@graftdom/security"],
+  dom: ["@graftdom/shared", "@graftdom/security", "@graftdom/core"],
+  compat: ["@graftdom/shared", "@graftdom/security", "@graftdom/core"],
+  compiler: ["@graftdom/shared", "@graftdom/core"],
 };
 
 const FORBIDDEN_ESCAPE_PATTERNS = [
@@ -94,11 +94,11 @@ for (const pkgName of Object.keys(ALLOWED_PACKAGE_DEPS)) {
 
     const edges = [];
     for (const spec of extractImports(source)) {
-      if (spec.startsWith("@reactant/")) {
+      if (spec.startsWith("@graftdom/")) {
         const targetPkg = spec.split("/").slice(0, 2).join("/");
         if (!allowedDeps.has(targetPkg)) {
           errors.push(
-            `[dag-violation] ${relPath} imports "${targetPkg}", which is disallowed for @reactant/${pkgName}`,
+            `[dag-violation] ${relPath} imports "${targetPkg}", which is disallowed for @graftdom/${pkgName}`,
           );
         }
       } else if (spec.startsWith(".")) {

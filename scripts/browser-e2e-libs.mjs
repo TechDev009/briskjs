@@ -65,11 +65,11 @@ const ALIAS_MAP = new Map([
     "use-sync-external-store/with-selector",
     join(ROOT, "harness/dual-run/src/shims/use-sync-external-store-with-selector.ts"),
   ],
-  ["@reactant/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@reactant/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@reactant/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@reactant/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@reactant/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@graftdom/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@graftdom/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@graftdom/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@graftdom/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@graftdom/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const engineAliasPlugin = {
@@ -529,7 +529,7 @@ const CASES = [
       flushSync(() => m.host.querySelector("#rhf-sub").click());
       await wait(25);
       const errMsg = m.host.querySelector("#rhf-err")?.textContent;
-      setInputValue(m.host.querySelector("#rhf-email"), "dev@reactant.test");
+      setInputValue(m.host.querySelector("#rhf-email"), "dev@graftdom.test");
       flushSync(() => m.host.querySelector("#rhf-sub").click());
       await wait(25);
       const clearedErr = m.host.querySelector("#rhf-err") === null;
@@ -538,7 +538,7 @@ const CASES = [
       const afterReset = m.host.querySelector("#rhf-email")?.value;
       m.cleanup();
       return {
-        passed: errMsg === "Email required" && clearedErr && submitted?.email === "dev@reactant.test" && afterReset === "",
+        passed: errMsg === "Email required" && clearedErr && submitted?.email === "dev@graftdom.test" && afterReset === "",
         errMsg, clearedErr, submitted, afterReset,
       };
     },
@@ -849,7 +849,7 @@ if (pageErrors.length > 0) {
 }
 
 console.log(
-  "\n=== Real-Chromium Interactive E2E Report: 22 Unpatched npm Libraries on @reactant ===",
+  "\n=== Real-Chromium Interactive E2E Report: 22 Unpatched npm Libraries on @graftdom ===",
 );
 console.table(rows);
 console.log(

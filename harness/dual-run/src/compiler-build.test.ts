@@ -7,12 +7,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createVitePlugin } from "@reactant/compiler";
+import { createVitePlugin } from "@graftdom/compiler";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildCompilerFuzzApp } from "../../../scripts/lib/compiler-fuzz.mjs";
 
 const COUNT = Number(process.env["COMPILER_FUZZ_COUNT"] ?? 600);
-const dir = mkdtempSync(join(tmpdir(), "reactant-compiler-"));
+const dir = mkdtempSync(join(tmpdir(), "graftdom-compiler-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 async function compileAndRun(

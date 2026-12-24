@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const NEXT_DIR = process.env["REACTANT_NEXT_DIR"] ?? "/tmp/reactant-next-e2e";
+const NEXT_DIR = process.env["GRAFTDOM_NEXT_DIR"] ?? "/tmp/graftdom-next-e2e";
 
 if (!existsSync(join(NEXT_DIR, "node_modules/next"))) {
   console.error(
@@ -26,7 +26,7 @@ const ROOT = ${JSON.stringify(ROOT)};
 const nextConfig = {
   reactStrictMode: true,
   webpack(config, { isServer }) {
-    // Alias both user imports AND Next.js's internal compiled react/react-dom runtime to @reactant/*.
+    // Alias both user imports AND Next.js's internal compiled react/react-dom runtime to @graftdom/*.
     if (!isServer) {
       const reactJsx = join(ROOT, "packages/core/dist/jsx-runtime.js");
       const reactCompat = join(ROOT, "packages/compat/dist/index.js");
@@ -42,11 +42,11 @@ const nextConfig = {
         "react-dom/client$": reactDomClient,
         "react-dom/server$": reactDomServer,
         "react-dom$": reactDom,
-        "@reactant/shared": join(ROOT, "packages/shared/dist/index.js"),
-        "@reactant/security": join(ROOT, "packages/security/dist/index.js"),
-        "@reactant/core": join(ROOT, "packages/core/dist/index.js"),
-        "@reactant/dom": join(ROOT, "packages/dom/dist/index.js"),
-        "@reactant/compat": join(ROOT, "packages/compat/dist/index.js"),
+        "@graftdom/shared": join(ROOT, "packages/shared/dist/index.js"),
+        "@graftdom/security": join(ROOT, "packages/security/dist/index.js"),
+        "@graftdom/core": join(ROOT, "packages/core/dist/index.js"),
+        "@graftdom/dom": join(ROOT, "packages/dom/dist/index.js"),
+        "@graftdom/compat": join(ROOT, "packages/compat/dist/index.js"),
       };
 
       const replacements = [
@@ -82,7 +82,7 @@ export default nextConfig;
 `;
 
 const layoutJsx = `export const metadata = {
-  title: "Reactant Next.js 16 App Router E2E",
+  title: "Graftdom Next.js 16 App Router E2E",
   description: "Tier 2 compatibility harness",
 };
 
@@ -175,7 +175,7 @@ import InteractiveDemo from "./interactive";
 export default function HomePage() {
   return (
     <div>
-      <h1>Reactant + Next.js App Router</h1>
+      <h1>Graftdom + Next.js App Router</h1>
       <Link href="/dashboard">Go to Dashboard</Link>
       <InteractiveDemo />
     </div>
@@ -237,8 +237,8 @@ if ((buildRes.status ?? 1) !== 0) {
 }
 
 const chunksDir = join(NEXT_DIR, ".next/static/chunks");
-let mainAppHasReactant = false;
-let mainHasReactant = false;
+let mainAppHasGraftdom = false;
+let mainHasGraftdom = false;
 let foundStockReactDom = false;
 const summary = [];
 for (const file of readdirSync(chunksDir)) {
@@ -246,32 +246,32 @@ for (const file of readdirSync(chunksDir)) {
   if (!statSync(fullPath).isFile() || !file.endsWith(".js")) continue;
   const text = readFileSync(fullPath, "utf8");
   const stockReactDom = text.includes("react-dom.production");
-  const reactant =
+  const graftdom =
     text.includes("Invalid hook call:") ||
-    text.includes("@reactant/dom") ||
+    text.includes("@graftdom/dom") ||
     text.includes("setStrictModeDoubleInvoke");
   if (stockReactDom) foundStockReactDom = true;
-  if (file.startsWith("main-app-") && reactant) mainAppHasReactant = true;
-  if (file.startsWith("main-") && !file.startsWith("main-app-") && reactant) mainHasReactant = true;
+  if (file.startsWith("main-app-") && graftdom) mainAppHasGraftdom = true;
+  if (file.startsWith("main-") && !file.startsWith("main-app-") && graftdom) mainHasGraftdom = true;
   summary.push({
     Chunk: file,
     Size: `${Math.round(text.length / 1024)}K`,
     StockReactDOM: stockReactDom,
-    Reactant: reactant,
+    Graftdom: graftdom,
   });
 }
 
 console.log("\n=== Tier 2.5 Next.js 16.5.3 Client Chunk Audit ===");
 console.table(summary);
 
-if (foundStockReactDom || !mainAppHasReactant || !mainHasReactant) {
+if (foundStockReactDom || !mainAppHasGraftdom || !mainHasGraftdom) {
   console.error(
-    `Chunk audit failed: foundStockReactDom=${foundStockReactDom} mainAppHasReactant=${mainAppHasReactant} mainHasReactant=${mainHasReactant}`,
+    `Chunk audit failed: foundStockReactDom=${foundStockReactDom} mainAppHasGraftdom=${mainAppHasGraftdom} mainHasGraftdom=${mainHasGraftdom}`,
   );
   process.exit(1);
 }
 
 console.log(
-  "PASS: Zero stock react-dom runtime chunks; both main-app-*.js and main-*.js run on @reactant.",
+  "PASS: Zero stock react-dom runtime chunks; both main-app-*.js and main-*.js run on @graftdom.",
 );
 process.exit(0);

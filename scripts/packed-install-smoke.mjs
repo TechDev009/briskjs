@@ -20,17 +20,17 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGES = ["shared", "security", "core", "dom", "compat", "compiler"];
-const work = mkdtempSync(join(tmpdir(), "reactant-pack-"));
+const work = mkdtempSync(join(tmpdir(), "graftdom-pack-"));
 const app = join(work, "app");
 const run = (command, args, cwd) =>
   execFileSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 const APP_TSX = `
-import { useState, createElement } from "@reactant/core";
-import * as React from "@reactant/compat";
-import { createRoot, flushSync } from "@reactant/dom/client";
-import { renderToString } from "@reactant/dom/server";
-import { createSecuritySink } from "@reactant/security";
+import { useState, createElement } from "@graftdom/core";
+import * as React from "@graftdom/compat";
+import { createRoot, flushSync } from "@graftdom/dom/client";
+import { renderToString } from "@graftdom/dom/server";
+import { createSecuritySink } from "@graftdom/security";
 
 let bump: () => void = () => {};
 function Counter({ start }: { start: number }) {
@@ -90,14 +90,14 @@ try {
     '{ "name": "smoke", "private": true, "type": "module" }',
   );
   for (const name of PACKAGES) {
-    const target = join(app, "node_modules/@reactant", name);
+    const target = join(app, "node_modules/@graftdom", name);
     mkdirSync(target, { recursive: true });
-    const tarball = join(work, `reactant-${name}-0.0.1.tgz`);
+    const tarball = join(work, `graftdom-${name}-0.0.1.tgz`);
     run("tar", ["-xzf", tarball, "-C", target, "--strip-components=1"], work);
   }
   // Third-party dependencies are copied from the repo's install, so no network is needed.
   // Only what the manifests declare gets copied, so a missing declaration still fails.
-  const pending = PACKAGES.map((name) => join(app, "node_modules/@reactant", name));
+  const pending = PACKAGES.map((name) => join(app, "node_modules/@graftdom", name));
   while (pending.length > 0) {
     const manifest = JSON.parse(readFileSync(join(pending.pop(), "package.json"), "utf8"));
     for (const dependency of Object.keys(manifest.dependencies ?? {})) {
@@ -117,7 +117,7 @@ try {
         module: "nodenext",
         strict: true,
         jsx: "react-jsx",
-        jsxImportSource: "@reactant/core",
+        jsxImportSource: "@graftdom/core",
         lib: ["es2022", "dom"],
         types: [],
         outDir: "out",
@@ -129,7 +129,7 @@ try {
 
   writeFileSync(
     join(app, "compile.mjs"),
-    `import { compileAllFastPaths } from "@reactant/compiler";
+    `import { compileAllFastPaths } from "@graftdom/compiler";
 const source = "export function A() { return <p>{String(1)}</p>; }";
 const out = compileAllFastPaths(source, { filename: "a.jsx", dev: false, optimizeNodeModules: false });
 if (out.blocks.length !== 1) throw new Error("compiler did nothing");`,

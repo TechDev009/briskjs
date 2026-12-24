@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 
+import { createElement } from "@graftdom/core";
+import { createRoot, flushSync } from "@graftdom/dom";
 import { observable } from "@legendapp/state";
 import { useSelector } from "@legendapp/state/react";
 import * as Toast from "@radix-ui/react-toast";
 import { useCounter as useHookzCounter, useToggle as useHookzToggle } from "@react-hookz/web";
 import { animated, useSpring } from "@react-spring/web";
-import { createElement } from "@reactant/core";
-import { createRoot, flushSync } from "@reactant/dom";
 import { useCounter, useToggle } from "@uidotdev/usehooks";
 import { Button as AriaButton, ToggleButton } from "react-aria-components";
 import { afterEach, describe, expect, it } from "vitest";

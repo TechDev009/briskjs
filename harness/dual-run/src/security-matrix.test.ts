@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
-import { decodeReply, encodeReply } from "@reactant/compat/rsc";
-import { createElement } from "@reactant/core";
-import { createDomCompiledBlockFactory } from "@reactant/dom";
-import { createRoot } from "@reactant/dom/client";
-import { renderToString } from "@reactant/dom/server";
+import { decodeReply, encodeReply } from "@graftdom/compat/rsc";
+import { createElement } from "@graftdom/core";
+import { createDomCompiledBlockFactory } from "@graftdom/dom";
+import { createRoot } from "@graftdom/dom/client";
+import { renderToString } from "@graftdom/dom/server";
 import {
   DEFAULT_SECURITY_POLICY,
   SecurityViolationError,
   createSecuritySink,
-} from "@reactant/security";
+} from "@graftdom/security";
 import { afterEach, describe, expect, it } from "vitest";
 
 const DANGEROUS_URLS: readonly string[] = [

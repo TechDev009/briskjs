@@ -1,6 +1,6 @@
-# `@reactant/dom`
+# `@graftdom/dom`
 
-DOM renderer, hydration, delegated event bridge, portal bubbling, `requestFormReset`, resource preloading APIs, compiled block runtime, and streaming/string SSR (`@reactant/dom/server`) for **Reactant**.
+DOM renderer, hydration, delegated event bridge, portal bubbling, `requestFormReset`, resource preloading APIs, compiled block runtime, and streaming/string SSR (`@graftdom/dom/server`) for **Graftdom**.
 
 ## Bundler Aliases
 
@@ -8,11 +8,11 @@ DOM renderer, hydration, delegated event bridge, portal bubbling, `requestFormRe
 // vite.config.ts
 resolve: {
   alias: {
-    "react-dom": "@reactant/dom",
-    "react-dom/client": "@reactant/dom/client",
-    "react-dom/server": "@reactant/dom/server",
-    "react-dom/server.edge": "@reactant/dom/server.edge",
-    "react-dom/server.browser": "@reactant/dom/server.browser",
+    "react-dom": "@graftdom/dom",
+    "react-dom/client": "@graftdom/dom/client",
+    "react-dom/server": "@graftdom/dom/server",
+    "react-dom/server.edge": "@graftdom/dom/server.edge",
+    "react-dom/server.browser": "@graftdom/dom/server.browser",
   },
 }
 ```

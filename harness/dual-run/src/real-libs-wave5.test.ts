@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 
+import { createElement } from "@graftdom/core";
+import { createRoot, flushSync } from "@graftdom/dom";
 import * as Avatar from "@radix-ui/react-avatar";
 import * as Progress from "@radix-ui/react-progress";
 import * as Slider from "@radix-ui/react-slider";
-import { createElement } from "@reactant/core";
-import { createRoot, flushSync } from "@reactant/dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import toast, { Toaster } from "react-hot-toast";
 import { FaHeart, FaRocket } from "react-icons/fa";
@@ -25,11 +25,11 @@ describe("Real unpatched npm library compatibility — Wave 5 (8 more popular li
     root.render(createElement(Toaster as unknown as (props: never) => unknown, null));
     flushSync();
 
-    toast("Hot toast on @reactant!");
+    toast("Hot toast on @graftdom!");
     await new Promise((r) => setTimeout(r, 20));
     flushSync();
 
-    expect(container.textContent).toContain("Hot toast on @reactant!");
+    expect(container.textContent).toContain("Hot toast on @graftdom!");
     root.unmount();
   });
 

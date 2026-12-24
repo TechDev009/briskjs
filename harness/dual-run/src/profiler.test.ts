@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { Profiler } from "@reactant/compat";
-import { createElement } from "@reactant/core";
-import { createRoot } from "@reactant/dom/client";
+import { Profiler } from "@graftdom/compat";
+import { createElement } from "@graftdom/core";
+import { createRoot } from "@graftdom/dom/client";
 import { describe, expect, it } from "vitest";
 
 describe("Profiler commit-phase integration", () => {

@@ -33,7 +33,7 @@ export async function withPage(use) {
       "Chromium not found. Set CHROME_PATH or run `npx playwright install chromium`.",
     );
   }
-  const profile = mkdtempSync(join(tmpdir(), "reactant-chromium-"));
+  const profile = mkdtempSync(join(tmpdir(), "graftdom-chromium-"));
   const browser = spawn(
     binary,
     ["--headless", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-sandbox"],

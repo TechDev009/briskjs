@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 
+import { createElement } from "@graftdom/core";
+import { createRoot, flushSync } from "@graftdom/dom";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Label from "@radix-ui/react-label";
 import * as Separator from "@radix-ui/react-separator";
 import * as Toggle from "@radix-ui/react-toggle";
-import { createElement } from "@reactant/core";
-import { createRoot, flushSync } from "@reactant/dom";
 import { useInView } from "react-intersection-observer";
 import QRCode from "react-qr-code";
 import { useMediaQuery } from "react-responsive";

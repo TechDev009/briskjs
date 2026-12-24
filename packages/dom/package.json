@@ -1,5 +1,5 @@
 {
-  "name": "@reactant/dom",
+  "name": "@graftdom/dom",
   "version": "0.0.1",
   "private": false,
   "type": "module",
@@ -30,9 +30,9 @@
     }
   },
   "dependencies": {
-    "@reactant/core": "0.0.1",
-    "@reactant/security": "0.0.1",
-    "@reactant/shared": "0.0.1"
+    "@graftdom/core": "0.0.1",
+    "@graftdom/security": "0.0.1",
+    "@graftdom/shared": "0.0.1"
   },
   "files": ["dist", "!dist/**/*.test.*"],
   "license": "MIT"

@@ -11,7 +11,7 @@ import { Window } from "happy-dom";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REACT_BASELINE_DIR = process.env["REACT_BASELINE_DIR"] ?? "/tmp/react-bench-baseline";
 
-// 1. Bundle @reactant/core + @reactant/dom (production minified)
+// 1. Bundle @graftdom/core + @graftdom/dom (production minified)
 const engineBuild = await build({
   stdin: {
     contents: `
@@ -28,10 +28,10 @@ const engineBuild = await build({
   target: "es2023",
   write: false,
   alias: {
-    "@reactant/shared": join(ROOT, "packages/shared/src/index.ts"),
-    "@reactant/security": join(ROOT, "packages/security/src/index.ts"),
-    "@reactant/core": join(ROOT, "packages/core/src/index.ts"),
-    "@reactant/dom": join(ROOT, "packages/dom/src/index.ts"),
+    "@graftdom/shared": join(ROOT, "packages/shared/src/index.ts"),
+    "@graftdom/security": join(ROOT, "packages/security/src/index.ts"),
+    "@graftdom/core": join(ROOT, "packages/core/src/index.ts"),
+    "@graftdom/dom": join(ROOT, "packages/dom/src/index.ts"),
   },
 });
 
@@ -49,10 +49,10 @@ const engineServerBuild = await build({
   target: "es2023",
   write: false,
   alias: {
-    "@reactant/shared": join(ROOT, "packages/shared/src/index.ts"),
-    "@reactant/security": join(ROOT, "packages/security/src/index.ts"),
-    "@reactant/core": join(ROOT, "packages/core/src/index.ts"),
-    "@reactant/dom": join(ROOT, "packages/dom/src/index.ts"),
+    "@graftdom/shared": join(ROOT, "packages/shared/src/index.ts"),
+    "@graftdom/security": join(ROOT, "packages/security/src/index.ts"),
+    "@graftdom/core": join(ROOT, "packages/core/src/index.ts"),
+    "@graftdom/dom": join(ROOT, "packages/dom/src/index.ts"),
   },
 });
 const engineServerFile = join(tmpdir(), `react-new-bench-engine-server-${process.pid}.mjs`);
@@ -378,7 +378,7 @@ function runPreactSuite(P) {
   return { createMs, partialUpdateMs, swapMs, clearMs: median(clearTimes), ssrMs };
 }
 
-// @reactant VDOM renderer
+// @graftdom VDOM renderer
 function renderVdomRows(rows) {
   const h = engine.createElement;
   const children = new Array(rows.length);
@@ -394,7 +394,7 @@ function renderVdomRows(rows) {
   return h("tbody", null, children);
 }
 
-// @reactant Compiled Block renderer
+// @graftdom Compiled Block renderer
 const RowBlock = engine.createDomCompiledBlockFactory(
   '<tr class=""><td class="col-md-1"> </td><td class="col-md-4"><a> </a></td></tr>',
   [
@@ -417,7 +417,7 @@ function renderBlockRows(rows) {
   return engine.createElement("tbody", null, children);
 }
 
-// @reactant Direct Compiled Block List
+// @graftdom Direct Compiled Block List
 const createDirectRowList = engine.createDomCompiledBlockListFactory(
   '<tr class=""><td class="col-md-1"> </td><td class="col-md-4"><a> </a></td></tr>',
   [
@@ -503,16 +503,16 @@ if (reactRes && reactClientBytes) {
       Benchmark: "Client Bundle (gzipped)",
       "React 19": `${(reactGz / 1024).toFixed(2)} KB`,
       Preact: preactGz ? `${(preactGz / 1024).toFixed(2)} KB` : "—",
-      "@reactant VDOM": `${(engGz / 1024).toFixed(2)} KB`,
-      "@reactant Block": `${(engGz / 1024).toFixed(2)} KB`,
+      "@graftdom VDOM": `${(engGz / 1024).toFixed(2)} KB`,
+      "@graftdom Block": `${(engGz / 1024).toFixed(2)} KB`,
       "vs React 19": `${(reactGz / engGz).toFixed(2)}x smaller`,
     },
     {
       Benchmark: "Create 1,000 rows",
       "React 19": fmt(reactRes.createMs),
       Preact: preactRes ? fmt(preactRes.createMs) : "—",
-      "@reactant VDOM": fmt(vdom.createMs),
-      "@reactant Block": fmt(block.createMs),
+      "@graftdom VDOM": fmt(vdom.createMs),
+      "@graftdom Block": fmt(block.createMs),
       "Direct List": fmt(direct.createMs),
       "vs React 19": `${ratio(reactRes.createMs, block.createMs)} (Block) / ${ratio(reactRes.createMs, direct.createMs)} (List)`,
     },
@@ -520,8 +520,8 @@ if (reactRes && reactClientBytes) {
       Benchmark: "Update every 10th row",
       "React 19": fmt(reactRes.partialUpdateMs),
       Preact: preactRes ? fmt(preactRes.partialUpdateMs) : "—",
-      "@reactant VDOM": fmt(vdom.partialUpdateMs),
-      "@reactant Block": fmt(block.partialUpdateMs),
+      "@graftdom VDOM": fmt(vdom.partialUpdateMs),
+      "@graftdom Block": fmt(block.partialUpdateMs),
       "Direct List": fmt(direct.partialUpdateMs),
       "vs React 19": `${ratio(reactRes.partialUpdateMs, block.partialUpdateMs)} (Block) / ${ratio(reactRes.partialUpdateMs, direct.partialUpdateMs)} (List)`,
     },
@@ -529,8 +529,8 @@ if (reactRes && reactClientBytes) {
       Benchmark: "Swap 2 rows (1 <-> 998)",
       "React 19": fmt(reactRes.swapMs),
       Preact: preactRes ? fmt(preactRes.swapMs) : "—",
-      "@reactant VDOM": fmt(vdom.swapMs),
-      "@reactant Block": fmt(block.swapMs),
+      "@graftdom VDOM": fmt(vdom.swapMs),
+      "@graftdom Block": fmt(block.swapMs),
       "Direct List": fmt(direct.swapMs),
       "vs React 19": `${ratio(reactRes.swapMs, block.swapMs)} (Block) / ${ratio(reactRes.swapMs, direct.swapMs)} (List)`,
     },
@@ -538,8 +538,8 @@ if (reactRes && reactClientBytes) {
       Benchmark: "Clear 1,000 rows",
       "React 19": fmt(reactRes.clearMs),
       Preact: preactRes ? fmt(preactRes.clearMs) : "—",
-      "@reactant VDOM": fmt(vdom.clearMs),
-      "@reactant Block": fmt(block.clearMs),
+      "@graftdom VDOM": fmt(vdom.clearMs),
+      "@graftdom Block": fmt(block.clearMs),
       "Direct List": fmt(direct.clearMs),
       "vs React 19": `${ratio(reactRes.clearMs, block.clearMs)} (Block) / ${ratio(reactRes.clearMs, direct.clearMs)} (List)`,
     },
@@ -547,40 +547,40 @@ if (reactRes && reactClientBytes) {
       Benchmark: "SSR renderToString (1,000 rows)",
       "React 19": fmt(reactRes.ssrMs),
       Preact: preactRes ? fmt(preactRes.ssrMs) : "—",
-      "@reactant VDOM": fmt(engineSsrMs),
-      "@reactant Block": "—",
+      "@graftdom VDOM": fmt(engineSsrMs),
+      "@graftdom Block": "—",
       "vs React 19": `${ratio(reactRes.ssrMs, engineSsrMs)} faster`,
     },
   ]);
 } else {
   console.log(
-    "(React 19 baseline not found at REACT_BASELINE_DIR; showing @reactant results only)",
+    "(React 19 baseline not found at REACT_BASELINE_DIR; showing @graftdom results only)",
   );
   console.table([
     {
       Benchmark: "Create 1,000 rows",
-      "@reactant VDOM": fmt(vdom.createMs),
-      "@reactant Block": fmt(block.createMs),
+      "@graftdom VDOM": fmt(vdom.createMs),
+      "@graftdom Block": fmt(block.createMs),
     },
     {
       Benchmark: "Update every 10th row",
-      "@reactant VDOM": fmt(vdom.partialUpdateMs),
-      "@reactant Block": fmt(block.partialUpdateMs),
+      "@graftdom VDOM": fmt(vdom.partialUpdateMs),
+      "@graftdom Block": fmt(block.partialUpdateMs),
     },
     {
       Benchmark: "Swap 2 rows (1 <-> 998)",
-      "@reactant VDOM": fmt(vdom.swapMs),
-      "@reactant Block": fmt(block.swapMs),
+      "@graftdom VDOM": fmt(vdom.swapMs),
+      "@graftdom Block": fmt(block.swapMs),
     },
     {
       Benchmark: "Clear 1,000 rows",
-      "@reactant VDOM": fmt(vdom.clearMs),
-      "@reactant Block": fmt(block.clearMs),
+      "@graftdom VDOM": fmt(vdom.clearMs),
+      "@graftdom Block": fmt(block.clearMs),
     },
     {
       Benchmark: "SSR renderToString (1,000 rows)",
-      "@reactant VDOM": fmt(engineSsrMs),
-      "@reactant Block": "—",
+      "@graftdom VDOM": fmt(engineSsrMs),
+      "@graftdom Block": "—",
     },
   ]);
 }

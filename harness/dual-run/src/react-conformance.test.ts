@@ -21,13 +21,13 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-} from "@reactant/compat";
-import { Activity, Suspense, ViewTransition } from "@reactant/core";
-import { createRoot, flushSync, hydrateRoot } from "@reactant/dom/client";
-import { renderToString } from "@reactant/dom/server";
+} from "@graftdom/compat";
+import { Activity, Suspense, ViewTransition } from "@graftdom/core";
+import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
+import { renderToString } from "@graftdom/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
-describe("React 19 public-API conformance suite (@reactant/*)", () => {
+describe("React 19 public-API conformance suite (@graftdom/*)", () => {
   afterEach(() => {
     document.body.innerHTML = "";
   });

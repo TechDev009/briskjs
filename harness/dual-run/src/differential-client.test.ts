@@ -7,8 +7,8 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import * as Engine from "@reactant/compat";
-import { createRoot, flushSync } from "@reactant/dom/client";
+import * as Engine from "@graftdom/compat";
+import { createRoot, flushSync } from "@graftdom/dom/client";
 import { describe, expect, it } from "vitest";
 
 const BASELINE = process.env["REACT_BASELINE_DIR"] ?? "/tmp/react-bench-baseline";

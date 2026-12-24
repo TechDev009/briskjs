@@ -8,11 +8,11 @@ import {
   useEffectEvent,
   useOptimistic,
   useState,
-} from "@reactant/core";
-import { useFormStatus } from "@reactant/dom";
-import { createRoot, flushSync, hydrateRoot } from "@reactant/dom/client";
-import { renderToReadableStream, renderToStaticMarkup, renderToString } from "@reactant/dom/server";
-import { DEFAULT_SECURITY_POLICY } from "@reactant/security";
+} from "@graftdom/core";
+import { useFormStatus } from "@graftdom/dom";
+import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
+import { renderToReadableStream, renderToStaticMarkup, renderToString } from "@graftdom/dom/server";
+import { DEFAULT_SECURITY_POLICY } from "@graftdom/security";
 import { Window } from "happy-dom";
 import { describe, expect, it } from "vitest";
 

@@ -1,6 +1,6 @@
-# `@reactant/core`
+# `@graftdom/core`
 
-DOM-free reconciler, JSX runtime, hooks, Suspense, `<Activity>`, `<ViewTransition>`, `useActionState`, `useOptimistic`, `useFormStatus`, and `addTransitionType` for **Reactant**.
+DOM-free reconciler, JSX runtime, hooks, Suspense, `<Activity>`, `<ViewTransition>`, `useActionState`, `useOptimistic`, `useFormStatus`, and `addTransitionType` for **Graftdom**.
 
 ## Bundler Alias
 
@@ -8,8 +8,8 @@ DOM-free reconciler, JSX runtime, hooks, Suspense, `<Activity>`, `<ViewTransitio
 // vite.config.ts
 resolve: {
   alias: {
-    "react/jsx-runtime": "@reactant/core/jsx-runtime",
-    "react/jsx-dev-runtime": "@reactant/core/jsx-dev-runtime",
+    "react/jsx-runtime": "@graftdom/core/jsx-runtime",
+    "react/jsx-dev-runtime": "@graftdom/core/jsx-dev-runtime",
   },
 }
 ```

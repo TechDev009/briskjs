@@ -1,4 +1,4 @@
-import { EngineInvariantError } from "@reactant/shared";
+import { EngineInvariantError } from "@graftdom/shared";
 import { type Context, createContext } from "./context.ts";
 import type { HookOwner, PriorityLane, RefObject, RefTarget } from "./contracts.ts";
 

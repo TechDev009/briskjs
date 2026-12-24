@@ -1,4 +1,4 @@
-import type { VerifiedVNodeBrand } from "@reactant/security";
+import type { VerifiedVNodeBrand } from "@graftdom/security";
 import {
   REACT_FRAGMENT_SYMBOL,
   REACT_PORTAL_SYMBOL,
@@ -6,7 +6,7 @@ import {
   REACT_TRANSITIONAL_ELEMENT_SYMBOL,
   VNodeFlag,
   type VNodeFlagMask,
-} from "@reactant/shared";
+} from "@graftdom/shared";
 import {
   type ClassComponentCtor,
   isClassComponent,

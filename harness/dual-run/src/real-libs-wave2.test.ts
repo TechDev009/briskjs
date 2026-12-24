@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 
+import { createElement, useState } from "@graftdom/core";
+import { createRoot, flushSync } from "@graftdom/dom";
 import * as Headless from "@headlessui/react";
 import * as Accordion from "@radix-ui/react-accordion";
 import * as Checkbox from "@radix-ui/react-checkbox";
 import * as Popover from "@radix-ui/react-popover";
 import * as Switch from "@radix-ui/react-switch";
 import * as Tabs from "@radix-ui/react-tabs";
-import { createElement, useState } from "@reactant/core";
-import { createRoot, flushSync } from "@reactant/dom";
 import {
   type ColumnDef,
   createSortedRowModel,
@@ -413,11 +413,11 @@ describe("Real unpatched npm library compatibility — Wave 2 (12 more major lib
     root.render(createElement(Toaster as unknown as (props: never) => unknown, null));
     flushSync();
 
-    toast("Saved to @reactant!");
+    toast("Saved to @graftdom!");
     await new Promise((r) => setTimeout(r, 20));
     flushSync();
 
-    expect(container.textContent).toContain("Saved to @reactant!");
+    expect(container.textContent).toContain("Saved to @graftdom!");
     root.unmount();
   });
 
