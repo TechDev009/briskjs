@@ -14,9 +14,9 @@ Apple M3 Max (16 cores), Node 26.15.1, React 19.3.1, Preact 11.3.0, on 2026-12-2
 
 | React 19 | Graftdom | Preact |
 | ---: | ---: | ---: |
-| 67.32 KB | 26.53 KB | 4.56 KB |
+| 67.32 KB | 26.55 KB | 4.56 KB |
 
-The full DOM barrel is 29.54 KB. Preact is far smaller than both.
+The full DOM barrel is 29.55 KB. Preact is far smaller than both.
 
 ### Compatibility
 

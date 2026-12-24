@@ -99,6 +99,25 @@ function getShared<T extends object>(key: symbol, make: () => T): T {
   return val;
 }
 
+/** Adds the methods of React's synthetic event; returns whether a handler has stopped it. */
+function adapt(event: Event): () => boolean {
+  let stopped = false;
+  const stop = event.stopPropagation.bind(event);
+  const synthetic = event as Event & { isPropagationStopped?: () => boolean };
+  Object.assign(synthetic, {
+    stopPropagation(): void {
+      stopped = true;
+      stop();
+    },
+    isPropagationStopped: (): boolean => stopped,
+    isDefaultPrevented: (): boolean => event.defaultPrevented,
+    persist(): void {},
+    nativeEvent: event,
+  });
+  // Asked of the event, as React does, so a handler may override the answer.
+  return () => synthetic.isPropagationStopped?.() === true;
+}
+
 export function createDomEventBridge(rootContainer: Element | Document): DomEventBridge {
   const allRoots = getShared(ROOT_REGISTRY_KEY, () => new WeakSet<Node>());
   allRoots.add(rootContainer);
@@ -221,6 +240,12 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     return queued;
   }
 
+  /** Both phases as one event, for those React makes up: `onChange` and `onSelect`. */
+  const bothPhases = (path: readonly Element[], name: string): Queued[] => [
+    ...collect(path, name, true),
+    ...collect(path, name, false),
+  ];
+
   const def = (o: object, k: string, value: unknown): void => {
     Object.defineProperty(o, k, { value, configurable: true });
   };
@@ -231,8 +256,11 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   /** Runs every handler until one stops propagation; the first error is rethrown after. */
   function run(event: Event, queued: readonly Queued[], stopped: () => boolean): void {
     let failed: { readonly error: unknown } | null = null;
+    let previous: Element | undefined;
     for (const entry of queued) {
-      if (stopped()) break;
+      // As in React, one element's other handler still runs after it stops the event.
+      if (entry.n !== previous && stopped()) break;
+      previous = entry.n;
       def(event, "currentTarget", entry.n);
       try {
         entry.f(event);
@@ -252,7 +280,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     if (queued.length === 0) return;
     for (const key in overrides) def(event, key, overrides[key]);
     try {
-      run(event, queued, () => false);
+      run(event, queued, adapt(event));
     } finally {
       for (const key in overrides) del(event, key);
     }
@@ -291,9 +319,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     if (next === null || lastSelection?.every((part, i) => part === next[i]) === true) return;
     lastSelection = next;
     const path = buildDispatchPath(el);
-    for (const capture of [true, false]) {
-      runAs(event, { type: "select", target: el }, collect(path, "select", capture));
-    }
+    runAs(event, { type: "select", target: el }, bothPhases(path, "select"));
   }
 
   function trackSelection(eventName: string, event: Event): void {
@@ -332,25 +358,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
 
     if (eventName === "beforeinput" && hasTextEvent) return false;
 
-    let propagationStopped = false;
     const origStopPropagation = nativeEvent.stopPropagation.bind(nativeEvent);
-    const patchedEvent = nativeEvent as Event & {
-      stopPropagation: () => void;
-      isPropagationStopped?: () => boolean;
-      isDefaultPrevented?: () => boolean;
-      persist?: () => void;
-      nativeEvent?: Event;
-    };
-    Object.assign(patchedEvent, {
-      stopPropagation(): void {
-        propagationStopped = true;
-        origStopPropagation();
-      },
-      isPropagationStopped: (): boolean => propagationStopped,
-      isDefaultPrevented: (): boolean => nativeEvent.defaultPrevented,
-      persist(): void {},
-      nativeEvent,
-    });
+    const stopped = adapt(nativeEvent);
 
     const syntheticType =
       eventName === "focusin"
@@ -378,26 +387,20 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
             ? false
             : undefined;
         if (pendingHydrationHandler(targetEl, replay) === true) {
-          patchedEvent.stopPropagation();
+          nativeEvent.stopPropagation();
           return true;
         }
       }
       const path = buildDispatchPath(targetEl);
       const name = eventName === "textInput" ? "beforeinput" : eventName;
       const length = !capture && isTargetOnly(eventName) ? 1 : path.length;
-      // Asked of the event, as React does, so a handler may override the answer.
-      const stopped = (): boolean => patchedEvent.isPropagationStopped?.() === true;
       // A text field's `change` is noise: it already had `onChange` for each edit.
       if (!(eventName === "change" && isTextControl(targetEl))) {
         run(nativeEvent, collect(path, name, capture, length), stopped);
       }
-      const reports = eventName === "input" && isTextControl(targetEl);
       // As in React, only the innermost root reports an edit as `onChange`.
-      if (reports && isNearestRoot(targetEl)) {
-        // A separate event in React, so stopping `onInput` does not stop `onChange`.
-        propagationStopped = false;
-        patchedEvent.isPropagationStopped = (): boolean => propagationStopped;
-        runAs(nativeEvent, { type: "change" }, collect(path, "change", capture));
+      if (!capture && eventName === "input" && isTextControl(targetEl) && isNearestRoot(targetEl)) {
+        runAs(nativeEvent, { type: "change" }, bothPhases(path, "change"));
       }
       if (!capture) {
         if (out || over) {
@@ -418,9 +421,9 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
           if (formEl !== null) formSubmitHandler(formEl, nativeEvent);
         }
       }
-      return propagationStopped;
+      return stopped();
     } finally {
-      patchedEvent.stopPropagation = origStopPropagation;
+      nativeEvent.stopPropagation = origStopPropagation;
       del(nativeEvent, "currentTarget");
       if (syntheticType !== undefined) del(nativeEvent, "type");
     }
@@ -547,9 +550,11 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         for (const source of SELECT_SOURCES) ensureDelegated(source);
         if (selectionListener === null && doc !== null) {
           selectionListener = (event: Event): void => {
-            if (!keyHeld) dispatchSelect(event);
+            // As in React, a change reported on a field is left to the key or mouse that made it.
+            if (!keyHeld && !holds(event.target)) dispatchSelect(event);
           };
-          selDocs.get(doc)?.s.add(selectionListener);
+          // As in React, a `document` root never hears `selectionchange`.
+          if (rootContainer !== doc) selDocs.get(doc)?.s.add(selectionListener);
         }
         return;
       }

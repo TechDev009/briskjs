@@ -184,6 +184,47 @@ describe("useActionState", () => {
   });
 });
 
+describe("onChange and onSelect", () => {
+  type Handled = { stopPropagation(): void; persist(): void; isDefaultPrevented(): boolean };
+
+  it("stop at the handler that calls stopPropagation", () => {
+    const ran: string[] = [];
+    const stop = (name: string) => (event: Handled) => {
+      ran.push(name);
+      event.stopPropagation();
+    };
+    const { container } = mount(
+      h(
+        "div",
+        { onChange: () => ran.push("parent"), onSelect: () => ran.push("parent") },
+        h("input", { onChange: stop("change"), onSelect: stop("select") }),
+      ),
+    );
+    const input = get(container, "input");
+    input.focus();
+    type(input, "abc");
+    input.setSelectionRange(1, 2);
+    input.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "a" }));
+    expect(ran).toEqual(["change", "select"]);
+  });
+
+  it("ignore selectionchange on a field, and give a full event for one on the document", () => {
+    const seen: boolean[] = [];
+    const onSelect = (event: Handled) => {
+      event.persist();
+      seen.push(event.isDefaultPrevented());
+    };
+    const { container } = mount(h("input", { defaultValue: "abc", onSelect }));
+    const input = get(container, "input");
+    input.focus();
+    input.setSelectionRange(1, 2);
+    input.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+    expect(seen).toEqual([]);
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(seen).toEqual([false]);
+  });
+});
+
 describe("effects of components updated together", () => {
   it("run in tree order, children first, whatever order they were updated in", () => {
     const log: string[] = [];
