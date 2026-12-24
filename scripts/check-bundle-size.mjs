@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 24.75 * 1024, // 25,089 B actual; adds dehydrated Suspense update blocking & nested boundary matching
+    maxGzipBytes: 25 * 1024, // 25,458 B actual; adds updates inside hydrated Activity/ViewTransition wrappers
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 27.875 * 1024, // 28,358 B actual; includes dehydrated Suspense update blocking & nested boundary matching
+    maxGzipBytes: 28 * 1024, // 28,561 B actual; adds updates inside hydrated Activity/ViewTransition wrappers
   },
   {
     label: "Server SSR (@reactant/dom/server)",
