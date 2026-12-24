@@ -197,17 +197,11 @@ export function scheduleChunked<T>(
   }
 
   const runChunk = (): void => {
-    if (canceled) return;
     const end = Math.min(total, index + chunkSize);
-    while (index < end && !canceled) {
-      work(items[index] as T, index);
-      index += 1;
-    }
-    if (!canceled && index < total) {
-      activeTask = scheduler.schedule(lane, runChunk);
-    } else if (!canceled) {
-      options.onComplete?.();
-    }
+    while (index < end && !canceled) work(items[index] as T, index++);
+    if (canceled) return;
+    if (index < total) activeTask = scheduler.schedule(lane, runChunk);
+    else options.onComplete?.();
   };
 
   activeTask = scheduler.schedule(lane, runChunk);

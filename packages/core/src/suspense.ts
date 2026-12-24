@@ -191,6 +191,8 @@ const thenableCache = new WeakMap<PromiseLike<unknown>, ThenableState<unknown>>(
 
 export { isThenable };
 
+export const _ssr = { v: false };
+
 /**
  * React 19 `use()` primitive: unwraps a Promise (suspending via thrown thenable)
  * or reads a Context value.
@@ -204,7 +206,9 @@ export function use<T>(usable: PromiseLike<T> | Context<T>): T {
     readonly status?: unknown;
     readonly value?: T;
     readonly reason?: unknown;
+    readonly _b?: 1;
   };
+  if (_ssr.v && tagged._b) throw usable;
   if (tagged.status === "fulfilled") return tagged.value as T;
   if (tagged.status === "rejected") throw tagged.reason;
 

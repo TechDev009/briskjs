@@ -535,7 +535,7 @@ export function useTransition(): readonly [boolean, (scope: TransitionCallback) 
   const start = useCallback(
     (scope: TransitionCallback): void => {
       const settle = (): void => {
-        if (--tracker.a === 0) setIsPending(false);
+        if (--tracker.a === 0) startTransition(() => setIsPending(false));
       };
       tracker.a += 1;
       setIsPending(true);

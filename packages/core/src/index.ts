@@ -101,6 +101,7 @@ export {
   type ActivityProps,
   getHydrationWrapperMode,
   isThenable,
+  _ssr,
   lazy,
   STRICT_MODE_CONTEXT,
   Suspense,

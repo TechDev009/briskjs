@@ -1,4 +1,9 @@
-import { type FormStatus, createPortal, useFormStatus } from "@reactant/core";
+import {
+  type FormStatus,
+  createPortal,
+  scheduleTransitionReset,
+  useFormStatus,
+} from "@reactant/core";
 import { createRoot, flushSync } from "./client.ts";
 import { hydrateRoot } from "./hydrate.ts";
 import {
@@ -54,7 +59,6 @@ export {
 
 export const version: string = "19.0.0";
 
-import { scheduleTransitionReset } from "@reactant/core";
 import { isManagedForm } from "./dom-host.ts";
 
 /** React 19 `requestFormReset(form)` imperatively resets a React-managed form element. */
@@ -112,18 +116,30 @@ export const __DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: React
     m: preloadModule,
     X: preinit,
     S: (href, precedence, options) =>
-      preinit(
-        href,
-        precedence !== undefined
-          ? { ...options, as: "style", precedence }
-          : { ...options, as: "style" },
-      ),
+      preinit(href, {
+        ...options,
+        as: "style",
+        ...(precedence !== undefined ? { precedence } : {}),
+      }),
     M: preinitModule,
   },
 };
 
+const BROWSER: PromiseLike<undefined> & {
+  readonly status: "fulfilled";
+  readonly value: undefined;
+  readonly _b: 1;
+} = Object.assign(Promise.resolve(undefined), {
+  status: "fulfilled" as const,
+  value: undefined,
+  _b: 1 as const,
+});
+
+export const browser = (_reason?: unknown): PromiseLike<undefined> => BROWSER;
+
 export interface ReactDomDefaultExport {
   readonly version: string;
+  readonly browser: typeof browser;
   readonly createPortal: typeof createPortal;
   readonly createRoot: typeof createRoot;
   readonly hydrateRoot: typeof hydrateRoot;
@@ -143,6 +159,7 @@ export interface ReactDomDefaultExport {
 
 const ReactDomDefault: ReactDomDefaultExport = {
   version,
+  browser,
   createPortal,
   createRoot,
   hydrateRoot,

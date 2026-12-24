@@ -54,7 +54,8 @@ function toFormString(v: unknown): string {
 function setControlledValue(el: Element, nextValue: unknown): void {
   const isInvalid = isInvalidValue(nextValue);
   const str = isInvalid ? "" : toFormString(nextValue);
-  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+  const t = el.tagName;
+  if (t === "INPUT" || t === "TEXTAREA") {
     const input = el as HTMLInputElement | HTMLTextAreaElement;
     if (input.value === str) return;
     const isFocused = el.ownerDocument?.activeElement === el;
@@ -70,7 +71,7 @@ function setControlledValue(el: Element, nextValue: unknown): void {
     }
     return;
   }
-  if (el.tagName === "SELECT") {
+  if (t === "SELECT") {
     const select = el as HTMLSelectElement;
     if (select.multiple) {
       const targetValues = Array.isArray(nextValue)
@@ -87,7 +88,7 @@ function setControlledValue(el: Element, nextValue: unknown): void {
     }
     return;
   }
-  if (el.tagName === "OPTION") {
+  if (t === "OPTION") {
     if (isInvalid) {
       el.removeAttribute("value");
     } else {
@@ -213,10 +214,9 @@ export function createDomHostConfig(
     insertBefore(parent: Element, child: Element | Text, anchor: Element | null): void {
       if (parent.nodeType === 9) {
         if (child.nodeType === 3) return;
-        if (child.nodeType === 1 && (child as Element).tagName !== "HTML") {
-          const target = /^(META|LINK|TITLE|STYLE)$/.test((child as Element).tagName)
-            ? doc.head
-            : doc.body;
+        const t = (child as Element).tagName;
+        if (child.nodeType === 1 && t !== "HTML") {
+          const target = /^(META|LINK|TITLE|STYLE)$/.test(t) ? doc.head : doc.body;
           if (target !== null) {
             target.appendChild(child);
             return;
@@ -318,15 +318,16 @@ export function createDomHostConfig(
         return;
       }
 
+      const t = node.tagName;
       if (key === "value") {
-        if (node.tagName === "SELECT" && nextValue === undefined) return;
+        if (t === "SELECT" && nextValue === undefined) return;
         if (prevValue === undefined || !eventBridge.ic(node)) setControlledValue(node, nextValue);
         return;
       }
 
       if (key === "defaultValue") {
         const str = nextValue == null ? "" : toFormString(nextValue);
-        if (node.tagName === "INPUT" || node.tagName === "TEXTAREA") {
+        if (t === "INPUT" || t === "TEXTAREA") {
           (node as HTMLInputElement | HTMLTextAreaElement).defaultValue = str;
         }
         if (prevValue === undefined) setControlledValue(node, nextValue);

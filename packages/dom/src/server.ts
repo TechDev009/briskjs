@@ -9,6 +9,7 @@ import {
   type SetStatePartial,
   SuspenseList,
   type VNode,
+  _ssr,
   getHydrationWrapperMode,
   isContextConsumer,
   isContextProvider,
@@ -745,7 +746,7 @@ function renderSuspense(
       });
       return `<!--$?--><template id="B:${id}"></template>${fallback}<!--/$-->`;
     }
-    if (suspended && !pass.staticMarkup) {
+    if (suspended && !pass.staticMarkup && !(thrown as { readonly _b?: boolean })._b) {
       return `<!--$!--><template data-msg="${escapeHtml(SUSPENSE_RENDER_TO_STRING_MSG)}"></template>${fallback}<!--/$-->`;
     }
     return pass.staticMarkup ? fallback : `<!--$!--><template></template>${fallback}<!--/$-->`;
@@ -1099,6 +1100,8 @@ function renderRootToString(
   head: string[] | null = null,
 ): string {
   const pass = createPass(createSecuritySink(options.securityPolicy), null, staticMarkup, head);
+  const prev = _ssr.v;
+  _ssr.v = true;
   try {
     return renderChild(element, pass, EMPTY_SERVER_CONTEXT, rootTreePath(options));
   } catch (err) {
@@ -1110,6 +1113,8 @@ function renderRootToString(
       );
     }
     throw err;
+  } finally {
+    _ssr.v = prev;
   }
 }
 
@@ -1209,6 +1214,8 @@ function renderToReadableStreamInternal(
 
   const head: string[] | null = options.hoistHead === true ? [] : null;
   let shellHtml: string;
+  const prevSsr = _ssr.v;
+  _ssr.v = true;
   try {
     const pass = createPass(security, collector, false, head);
     shellHtml = renderChild(element, pass, EMPTY_SERVER_CONTEXT, rootTreePath(options));
@@ -1217,6 +1224,8 @@ function renderToReadableStreamInternal(
     if (digest === undefined) return Promise.reject(err);
     shellHtml = `<!--${escapeHtml(digest)}-->`;
     if (head !== null) head.length = 0;
+  } finally {
+    _ssr.v = prevSsr;
   }
 
   const encoder = new TextEncoder();

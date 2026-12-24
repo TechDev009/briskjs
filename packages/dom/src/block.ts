@@ -176,22 +176,58 @@ function compileSetter(
  * hoisted `<template>` clone + pre-compiled monomorphic slot resolvers and setters.
  * Zero VDOM tree allocation, zero per-row key validation, and zero slot array cloning on mount.
  */
+function compileSlots(
+  bindings: readonly BlockSlotTarget[],
+  security: SecuritySink,
+  listen: boolean,
+): CompiledSlot[] {
+  return bindings.map((b) => ({
+    resolve: compileResolver(b.path),
+    set: compileSetter(b, security, listen),
+  }));
+}
+
+function mountClone(
+  proto: Element,
+  slots: readonly CompiledSlot[],
+  vals: readonly unknown[],
+): readonly [Element, (Node | null)[]] {
+  const cloned = proto.cloneNode(true) as Element;
+  const nodes = new Array<Node | null>(slots.length);
+  for (let i = 0; i < slots.length; i += 1) {
+    const slot = slots[i];
+    if (slot === undefined) continue;
+    const node = slot.resolve(cloned);
+    nodes[i] = node;
+    if (node !== null) slot.set(node, vals[i]);
+  }
+  return [cloned, nodes];
+}
+
+function patchSlots(
+  slots: readonly CompiledSlot[],
+  nodes: (Node | null)[],
+  prevVals: readonly unknown[],
+  nextVals: readonly unknown[],
+): void {
+  for (let i = 0; i < slots.length; i += 1) {
+    const nextVal = nextVals[i];
+    if (!Object.is(prevVals[i], nextVal)) {
+      const node = nodes[i];
+      const slot = slots[i];
+      if (node !== null && node !== undefined && slot !== undefined) {
+        slot.set(node, nextVal);
+      }
+    }
+  }
+}
+
 export function createDomCompiledBlockFactory(
   templateHtml: string,
   bindings: readonly BlockSlotTarget[],
   security: SecuritySink = createSecuritySink(),
 ): CompiledBlockFactory<Element> {
-  const slotCount = bindings.length;
-  const slots: CompiledSlot[] = new Array(slotCount);
-  for (let i = 0; i < slotCount; i += 1) {
-    const b = bindings[i];
-    if (b === undefined) continue;
-    slots[i] = {
-      resolve: compileResolver(b.path),
-      set: compileSetter(b, security, true),
-    };
-  }
-
+  const slots = compileSlots(bindings, security, true);
   const getTemplatePrototype = createTemplateCache(templateHtml);
 
   return (initialSlots: readonly unknown[]): RenderNode<Element, readonly unknown[]> => {
@@ -203,35 +239,14 @@ export function createDomCompiledBlockFactory(
       mount(parent: Element, anchor: Element | null): void {
         const proto = getTemplatePrototype(parent.ownerDocument);
         if (proto === null) return;
-        const cloned = proto.cloneNode(true) as Element;
-        rootEl = cloned;
-
-        const nodes = new Array<Node | null>(slotCount);
-        for (let i = 0; i < slotCount; i += 1) {
-          const slot = slots[i];
-          if (slot === undefined) continue;
-          const node = slot.resolve(cloned);
-          nodes[i] = node;
-          if (node !== null) slot.set(node, initialSlots[i]);
-        }
-        resolvedNodes = nodes;
-
-        if (anchor === null) parent.appendChild(cloned);
-        else parent.insertBefore(cloned, anchor);
+        [rootEl, resolvedNodes] = mountClone(proto, slots, initialSlots);
+        if (anchor === null) parent.appendChild(rootEl);
+        else parent.insertBefore(rootEl, anchor);
       },
 
       patch(nextSlots: readonly unknown[]): void {
         if (resolvedNodes === null) return;
-        for (let i = 0; i < slotCount; i += 1) {
-          const nextVal = nextSlots[i];
-          if (!Object.is(prevSlots[i], nextVal)) {
-            const node = resolvedNodes[i];
-            const slot = slots[i];
-            if (node !== null && node !== undefined && slot !== undefined) {
-              slot.set(node, nextVal);
-            }
-          }
-        }
+        patchSlots(slots, resolvedNodes, prevSlots, nextSlots);
         prevSlots = nextSlots;
       },
 
@@ -268,57 +283,29 @@ export function createDomCompiledBlockListFactory<T>(
   getSlots: (item: T) => readonly unknown[],
   security: SecuritySink = createSecuritySink(),
 ): (container: Element) => BlockListController<T> {
-  const slotCount = bindings.length;
-  const slots: CompiledSlot[] = new Array(slotCount);
+  const slots = compileSlots(bindings, security, false);
   const eventSlots: { readonly index: number; readonly eventName: string }[] = [];
-  for (let i = 0; i < slotCount; i += 1) {
+  for (let i = 0; i < bindings.length; i += 1) {
     const b = bindings[i];
-    if (b === undefined) continue;
-    if (b.kind === "event") {
-      eventSlots.push({ index: i, eventName: b.eventName.toLowerCase() });
-    }
-    slots[i] = {
-      resolve: compileResolver(b.path),
-      set: compileSetter(b, security, false),
-    };
+    if (b?.kind === "event") eventSlots.push({ index: i, eventName: b.eventName.toLowerCase() });
   }
   const hasEvents = eventSlots.length > 0;
 
   const getTemplatePrototype = createTemplateCache(templateHtml);
 
-  function mountRow(
+  const mountRow = (
     proto: Element,
     item: T,
-  ): readonly [Element, (Node | null)[], readonly unknown[]] {
-    const cloned = proto.cloneNode(true) as Element;
+  ): readonly [Element, (Node | null)[], readonly unknown[]] => {
     const vals = getSlots(item);
-    const nodes = new Array<Node | null>(slotCount);
-    for (let i = 0; i < slotCount; i += 1) {
-      const slot = slots[i];
-      if (slot === undefined) continue;
-      const node = slot.resolve(cloned);
-      nodes[i] = node;
-      if (node !== null) slot.set(node, vals[i]);
-    }
-    return [cloned, nodes, vals];
-  }
+    return [...mountClone(proto, slots, vals), vals];
+  };
 
-  function patchRow(
+  const patchRow = (
     nodes: (Node | null)[],
     prevVals: readonly unknown[],
     nextVals: readonly unknown[],
-  ): void {
-    for (let i = 0; i < slotCount; i += 1) {
-      const nextVal = nextVals[i];
-      if (!Object.is(prevVals[i], nextVal)) {
-        const node = nodes[i];
-        const slot = slots[i];
-        if (node !== null && node !== undefined && slot !== undefined) {
-          slot.set(node, nextVal);
-        }
-      }
-    }
-  }
+  ): void => patchSlots(slots, nodes, prevVals, nextVals);
 
   return (container: Element): BlockListController<T> => {
     let keys: (string | number)[] = [];

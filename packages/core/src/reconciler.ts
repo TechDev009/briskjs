@@ -290,7 +290,7 @@ export function createReconciler<THostNode, TTextNode>(
       return;
     }
     if (Array.isArray(input)) {
-      for (let i = 0; i < input.length; i += 1) flattenChildren(input[i], out);
+      for (const item of input) flattenChildren(item, out);
       return;
     }
     if (isLazyType(input)) {
@@ -431,18 +431,14 @@ export function createReconciler<THostNode, TTextNode>(
     if (prevProps === nextProps) return;
     if (prevProps !== EMPTY_RECORD) {
       for (const rawKey in prevProps) {
-        if (isReservedProp(rawKey)) continue;
-        const nextVal = nextProps[rawKey];
         if (
-          nextVal === undefined &&
+          !isReservedProp(rawKey) &&
           prevProps[rawKey] !== undefined &&
-          Object.hasOwn(prevProps, rawKey) &&
-          !Object.hasOwn(nextProps, rawKey)
+          !Object.hasOwn(nextProps, rawKey) &&
+          Object.hasOwn(prevProps, rawKey)
         ) {
           const safeKey = host.security.validatePropKey(rawKey);
-          if (safeKey !== null) {
-            host.setProp(hostNode, safeKey, prevProps[rawKey], undefined);
-          }
+          if (safeKey !== null) host.setProp(hostNode, safeKey, prevProps[rawKey], undefined);
         }
       }
     }
@@ -451,7 +447,7 @@ export function createReconciler<THostNode, TTextNode>(
       if (isReservedProp(rawKey)) continue;
       const prevValue = prevProps[rawKey];
       const nextValue = nextProps[rawKey];
-      if (prevValue === nextValue || Object.is(prevValue, nextValue)) continue;
+      if (Object.is(prevValue, nextValue)) continue;
       if (rawKey === "className") {
         if (!hydrating) host.setProp(hostNode, "className" as SafePropKey, prevValue, nextValue);
         continue;
@@ -1123,13 +1119,7 @@ export function createReconciler<THostNode, TTextNode>(
         if (saved) saved.set(el, val);
         if (activeSuspense?.h !== saved) activeSuspense?.h?.delete(el);
       };
-      if (mounted.k === K_ELEMENT) {
-        if (mounted.h) {
-          for (const child of mounted.ch) {
-            if (child !== undefined) hideSuspendedElements(child, saved);
-          }
-          return;
-        }
+      if (mounted.k === K_ELEMENT && !mounted.h) {
         if (!saved?.has(mounted.el)) {
           const prevStyle = mounted.props["style"] as Readonly<Record<string, unknown>> | undefined;
           save(mounted.el, mounted.ref !== null ? mounted : prevStyle?.["display"]);
@@ -1149,6 +1139,7 @@ export function createReconciler<THostNode, TTextNode>(
         return;
       }
       if (mounted.k === K_SUSPENSE && mounted.hs === 1) {
+        if (mounted.h !== null && mounted.h !== saved) return;
         const sib = host.siblingAfter;
         const start = mounted.h0 ?? null;
         if (sib !== undefined && start !== null) {
@@ -1175,7 +1166,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
         return;
       }
-      if (mounted.k === K_FRAGMENT) {
+      if (mounted.k === K_FRAGMENT || mounted.k === K_ELEMENT) {
         for (const child of mounted.ch) {
           if (child !== undefined) hideSuspendedElements(child, saved);
         }
@@ -1562,6 +1553,19 @@ export function createReconciler<THostNode, TTextNode>(
       return true;
     }
 
+    const runClient = <T>(fn: () => T): T => {
+      const saved = hydrationCursors;
+      const prevFb = inClientFallback;
+      hydrationCursors = null;
+      inClientFallback = true;
+      try {
+        return fn();
+      } finally {
+        hydrationCursors = saved;
+        inClientFallback = prevFb;
+      }
+    };
+
     function renderSuspenseChild(
       node: MountedSuspense<THostNode, TTextNode>,
       anchor: THostNode | TTextNode | null,
@@ -1580,18 +1584,6 @@ export function createReconciler<THostNode, TTextNode>(
       listCoord?.rg(node.id);
       waitingOn.delete(node);
       if (deferBoundaries && deferHydrationBoundary(node)) return node.c;
-      const runClient = <T>(fn: () => T): T => {
-        const saved = hydrationCursors;
-        const prevFb = inClientFallback;
-        hydrationCursors = null;
-        inClientFallback = true;
-        try {
-          return fn();
-        } finally {
-          hydrationCursors = saved;
-          inClientFallback = prevFb;
-        }
-      };
       const ownMarkers = hydrationCursors !== null ? findBoundaryMarkers(node) : null;
       if (
         ownMarkers !== null &&
@@ -1880,13 +1872,10 @@ export function createReconciler<THostNode, TTextNode>(
       if (ownEffects !== undefined && !isHidden(comp.cx)) {
         const inStrictHydrate =
           strictHydrateEffects !== null && comp.cx.get(STRICT_MODE_CONTEXT._id) === true;
-        for (let i = 0; i < ownEffects.length; i += 1) {
-          const rec = ownEffects[i];
-          if (rec !== undefined) {
-            qe(rec);
-            if (inStrictHydrate && rec.tm > 0) {
-              strictHydrateEffects?.[rec.tm - 1]?.push(rec);
-            }
+        for (const rec of ownEffects) {
+          qe(rec);
+          if (inStrictHydrate && rec.tm > 0) {
+            strictHydrateEffects?.[rec.tm - 1]?.push(rec);
           }
         }
       }
@@ -2703,8 +2692,7 @@ export function createReconciler<THostNode, TTextNode>(
       if (nextLen === 0) {
         if (prevLen === 0) return prevChildren;
         const clearFn = allowBulkClear && endAnchor === null ? host.clearChildren : undefined;
-        for (let k = 0; k < prevLen; k += 1) {
-          const oldNode = prevChildren[k];
+        for (const oldNode of prevChildren) {
           if (oldNode !== undefined) unmountNode(oldNode, clearFn === undefined);
         }
         clearFn?.(parentHost);
@@ -2790,12 +2778,14 @@ export function createReconciler<THostNode, TTextNode>(
         return nextMounted;
       }
 
+      const drop = (i: number): void => {
+        const n = prevChildren[i];
+        if (n !== undefined) unmountNode(n);
+      };
+
       // 4. Pure removal in the middle
       if (start > nextEnd) {
-        for (let k = start; k <= prevEnd; k += 1) {
-          const oldNode = prevChildren[k];
-          if (oldNode !== undefined) unmountNode(oldNode);
-        }
+        for (let k = start; k <= prevEnd; k += 1) drop(k);
         return nextMounted;
       }
 
@@ -2885,16 +2875,10 @@ export function createReconciler<THostNode, TTextNode>(
         }
       }
 
-      for (const leftoverIdx of keyedOld.values()) {
-        const leftover = prevChildren[leftoverIdx];
-        if (leftover !== undefined) unmountNode(leftover);
-      }
+      for (const idx of keyedOld.values()) drop(idx);
       for (let i = unkeyedCursor; i < unkeyedOld.length; i += 1) {
-        const leftoverIdx = unkeyedOld[i];
-        if (leftoverIdx !== undefined && leftoverIdx >= 0) {
-          const leftover = prevChildren[leftoverIdx];
-          if (leftover !== undefined) unmountNode(leftover);
-        }
+        const idx = unkeyedOld[i];
+        if (idx !== undefined && idx >= 0) drop(idx);
       }
 
       const inLis = moved ? computeLisIndices(sourceIndices) : null;
@@ -2932,11 +2916,13 @@ export function createReconciler<THostNode, TTextNode>(
       nextCtx: ReadonlyMap<symbol, unknown>,
       anchor: THostNode | TTextNode | null,
     ): void {
-      if (selectiveMode && nextProps !== undefined && node !== ihFailed) {
+      const hidden = hasHiddenAncestor(node);
+      if (!hidden && selectiveMode && nextProps !== undefined && node !== ihFailed) {
         ihNode = node;
         throw node;
       }
       node.p = [nextProps ?? node.p?.[0], nextCtx];
+      if (hidden) return;
       const alreadyFailed = node === ihFailed;
       ihFailed = null;
       if ((!alreadyFailed && !hydrateBoundaryNow(node)) || isRenderingTransition()) return;
@@ -2971,9 +2957,7 @@ export function createReconciler<THostNode, TTextNode>(
     ): void {
       if (node.k === K_TEXT || node.k === K_COMPILED) return;
       if (node.k === K_ELEMENT || node.k === K_FRAGMENT || node.k === K_PORTAL) {
-        const list = node.ch;
-        for (let i = 0; i < list.length; i += 1) {
-          const child = list[i];
+        for (const child of node.ch) {
           if (child !== undefined) propagateContext(child, contextMap, anchor);
         }
         return;
@@ -3056,8 +3040,7 @@ export function createReconciler<THostNode, TTextNode>(
         // Portal content was never server rendered, so it is always taken down.
         const prevKeep = keepHostNodes;
         if (node.k === K_PORTAL) keepHostNodes = false;
-        for (let i = 0; i < node.ch.length; i += 1) {
-          const child = node.ch[i];
+        for (const child of node.ch) {
           if (child !== undefined) unmountNode(child, rmChild);
         }
         keepHostNodes = prevKeep;
@@ -3119,18 +3102,21 @@ export function createReconciler<THostNode, TTextNode>(
       pendingDetaches = null;
     }
 
+    function clearPending(): ((error: unknown) => void) | undefined {
+      if (!hydrationPending) return undefined;
+      hydrationPending = false;
+      const h = pendingErrorHandler;
+      pendingErrorHandler = undefined;
+      hostHooks.sp?.(undefined);
+      host.clearChildren?.(container);
+      return h;
+    }
+
     return {
       render(element: unknown): void {
         const renderPass = (next: unknown, fromTransition: boolean): void => {
           // An update before hydration finished replaces the server HTML, as in React.
-          let earlyHandler: ((error: unknown) => void) | undefined;
-          if (hydrationPending) {
-            hydrationPending = false;
-            earlyHandler = pendingErrorHandler;
-            pendingErrorHandler = undefined;
-            hostHooks.sp?.(undefined);
-            host.clearChildren?.(container);
-          }
+          const earlyHandler = clearPending();
           const prevTrans = setRenderingTransition(fromTransition || isInTransition());
           try {
             rootNode = patchSingleChild(
@@ -3279,11 +3265,7 @@ export function createReconciler<THostNode, TTextNode>(
       },
 
       unmount(): void {
-        if (hydrationPending) {
-          hydrationPending = false;
-          hostHooks.sp?.(undefined);
-          host.clearChildren?.(container);
-        }
+        clearPending();
         if (rootNode !== null) {
           unmountNode(rootNode);
           rootNode = null;
