@@ -137,7 +137,7 @@ main > .hero {
   display: block;
   height: 1.25rem;
   border-radius: 0 4px 4px 0;
-  animation: pour var(--dur-bar) var(--ease-out) both;
+  animation: pour linear both;
   transform-origin: left;
 }
 .weight-react {
@@ -148,8 +148,7 @@ main > .hero {
 }
 @keyframes pour {
   from {
-    transform: scaleX(0.2);
-    opacity: 0;
+    transform: scaleX(0);
   }
 }
 
@@ -238,9 +237,6 @@ button[aria-pressed="true"] {
 .lane-block {
   --lane: var(--color-warm);
 }
-.lane[data-busy="true"] h3 {
-  color: var(--lane);
-}
 .lane-note {
   font-size: var(--text-sm);
 }
@@ -260,7 +256,14 @@ button[aria-pressed="true"] {
   height: 0.5rem;
   background: var(--lane);
   transform-origin: left;
-  transition: transform var(--dur-bar) var(--ease-out);
+  transition-property: transform;
+  transition-timing-function: linear;
+}
+.meter dd {
+  transition: opacity var(--dur-fast) linear;
+}
+.race[data-busy="true"] .stage {
+  visibility: hidden;
 }
 .stage {
   height: 7.5rem;
@@ -502,4 +505,14 @@ footer {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.scores td:not(.plot) {
+  white-space: nowrap;
+}
+.scores tbody th::first-letter {
+  text-transform: uppercase;
+}
+.scores tbody th {
+  min-width: 12rem;
 }

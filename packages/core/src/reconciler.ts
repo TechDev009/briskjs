@@ -319,6 +319,14 @@ export function createReconciler<THostNode, TTextNode>(
     if (isNil(input) || typeof input === "boolean") return EMPTY_CHILDREN;
     if (isVerifiedVNode(input)) return [input];
     if (isTextVal(input)) return [String(input)];
+    if (Array.isArray(input)) {
+      let i = 0;
+      for (; i < input.length; i += 1) {
+        const it = input[i];
+        if (!isVerifiedVNode(it) && typeof it !== "string" && it !== null) break;
+      }
+      if (i === input.length) return input as NormalizedChild[];
+    }
     const out: NormalizedChild[] = [];
     flattenChildren(input, out);
     return out;
@@ -437,6 +445,7 @@ export function createReconciler<THostNode, TTextNode>(
       for (const rawKey in prevProps) {
         if (
           !isReservedProp(rawKey) &&
+          nextProps[rawKey] === undefined &&
           prevProps[rawKey] !== undefined &&
           !Object.hasOwn(nextProps, rawKey) &&
           Object.hasOwn(prevProps, rawKey)
@@ -487,6 +496,7 @@ export function createReconciler<THostNode, TTextNode>(
       }
 
       if (hydrating && rawKey !== "action" && rawKey !== "formAction" && !isEventPropName(rawKey)) {
+        host.adoptProp?.(hostNode, safeKey, nextValue);
         continue;
       }
 
@@ -532,6 +542,8 @@ export function createReconciler<THostNode, TTextNode>(
     }
     if (unhandled !== null) throw (unhandled as { readonly error: unknown }).error;
   }
+
+  const noSetup = (): void => {};
 
   function cleanupEffectList(records: EffectRecord[]): void {
     for (const record of records) {
@@ -663,7 +675,7 @@ export function createReconciler<THostNode, TTextNode>(
       if (typeof gds !== "function" && typeof didCatch !== "function") return false;
       if (typeof gds === "function") {
         const d = gds(err);
-        if (d !== null) cls.it.state = Object.assign({}, cls.it.state, d);
+        if (d !== null) cls.it.state = { ...cls.it.state, ...d };
       }
       didCatch?.call(cls.it, err, { componentStack: stack });
       cls.it.state = applyStateQueue(cls, cls.it.state, cls.props);
@@ -779,6 +791,26 @@ export function createReconciler<THostNode, TTextNode>(
     function qe(record: EffectRecord): void {
       recordBoundaries(record);
       pendingEffects[record.tm].push(record);
+    }
+
+    /** Passive cleanups of unmounted components. */
+    let lateCleanups: EffectRecord[] = [];
+
+    function cleanUpLater(record: EffectRecord): void {
+      // With nothing left to set up, `flushEffectList` only runs the cleanup.
+      record.cr = noSetup;
+      record.pn = true;
+      if (lateCleanups.push(record) === 1) scheduler.schedule("default", runLateCleanups);
+    }
+
+    function runLateCleanups(): void {
+      const batch = lateCleanups;
+      lateCleanups = [];
+      try {
+        flushEffectList(batch, bubbleErrorToBoundary);
+      } catch (err) {
+        reportUncaughtError(err);
+      }
     }
 
     function commitEffects(): void {
@@ -1038,7 +1070,7 @@ export function createReconciler<THostNode, TTextNode>(
       }
       if (typeof type === "function") {
         // React 19 passes `ref` inside props when present so function components can accept ref directly.
-        const callProps = ref !== null ? Object.assign({}, props, { ref }) : props;
+        const callProps = ref !== null ? { ...props, ref } : props;
         return (type as ComponentFn)(callProps);
       }
       throw new EngineInvariantError("Not callable.");
@@ -1846,7 +1878,7 @@ export function createReconciler<THostNode, TTextNode>(
       let state = applyStateQueue(node, prevState, nextProps);
       if (typeof gdsfp === "function") {
         const derived = gdsfp(nextProps, state);
-        if (derived !== null) state = Object.assign({}, state, derived);
+        if (derived !== null) state = { ...state, ...derived };
       }
       const context = resolveClassContext(node.ct, node.cx);
       const changed =
@@ -2211,13 +2243,10 @@ export function createReconciler<THostNode, TTextNode>(
           el = host.createElement(tag, elementNs);
         }
 
-        const [appliedProps, childContextMap, formCh] = bindFormAction(
-          tag,
-          vnode.props,
-          contextMap,
-          actionErrorHandler(),
-          queueFormReset,
-        );
+        const fb = bindFormAction(tag, vnode.props, contextMap, actionErrorHandler, queueFormReset);
+        const appliedProps = fb ? fb[0] : vnode.props;
+        const childContextMap = fb ? fb[1] : contextMap;
+        const formCh = fb?.[2];
 
         applyElementProps(el, EMPTY_RECORD, appliedProps, tag, adopted);
 
@@ -2429,7 +2458,7 @@ export function createReconciler<THostNode, TTextNode>(
         const gdsfpMount = Ctor.getDerivedStateFromProps;
         if (typeof gdsfpMount === "function") {
           const derived = gdsfpMount(resolvedProps, instance.state);
-          if (derived !== null) instance.state = Object.assign({}, instance.state, derived);
+          if (derived !== null) instance.state = { ...instance.state, ...derived };
         } else {
           instance.UNSAFE_componentWillMount?.();
           instance.state = applyStateQueue(classNode, instance.state, resolvedProps);
@@ -2528,8 +2557,9 @@ export function createReconciler<THostNode, TTextNode>(
       contextMap: ReadonlyMap<symbol, unknown>,
       boundary: EventBoundary | null,
       tp: string,
+      reused = false,
     ): MountedNode<THostNode, TTextNode> {
-      if (prev === null || !canReuseNode(prev, next)) {
+      if (prev === null || (!reused && !canReuseNode(prev, next))) {
         if (prev !== null) unmountNode(prev);
         return mountNormalizedChild(parentHost, next, anchor, contextMap, boundary, tp);
       }
@@ -2551,15 +2581,17 @@ export function createReconciler<THostNode, TTextNode>(
         }
 
         if (prev.k === K_ELEMENT) {
-          const [nextPropsToApply, childContextMap, formCh] = bindFormAction(
+          const fb = bindFormAction(
             prev.tg,
             vnode.props,
             contextMap,
-            actionErrorHandler(),
+            actionErrorHandler,
             queueFormReset,
             prev.fc,
           );
-          if (formCh !== undefined) prev.fc = formCh;
+          const nextPropsToApply = fb ? fb[0] : vnode.props;
+          const childContextMap = fb ? fb[1] : contextMap;
+          if (fb) prev.fc = fb[2];
           const isSelect = prev.tg === "select";
           const prevMultiple = isSelect && Boolean(prev.props["multiple"]);
           applyElementProps(prev.el, prev.props, nextPropsToApply, prev.tg);
@@ -2773,19 +2805,18 @@ export function createReconciler<THostNode, TTextNode>(
         return [];
       }
 
-      const nextMounted: MountedNode<THostNode, TTextNode>[] = new Array(nextLen);
       let start = 0;
       let prevEnd = prevLen - 1;
       let nextEnd = nextLen - 1;
 
-      // 1. Common prefix scan (zero Map allocations, zero DOM moves)
+      // 1. Common prefix scan (zero Array/Map allocations, zero DOM moves)
       while (start <= prevEnd && start <= nextEnd) {
         const oldNode = prevChildren[start];
         const nextItem = nextChildren[start];
         if (isNil(oldNode) || isNil(nextItem) || !canReuseNode(oldNode, nextItem)) {
           break;
         }
-        nextMounted[start] = patchNormalizedChild(
+        prevChildren[start] = patchNormalizedChild(
           parentHost,
           oldNode,
           nextItem,
@@ -2793,9 +2824,15 @@ export function createReconciler<THostNode, TTextNode>(
           contextMap,
           boundary,
           `${tp}.${start}`,
+          true,
         );
         start += 1;
       }
+      if (start > prevEnd && start > nextEnd) {
+        return prevChildren;
+      }
+      const nextMounted: MountedNode<THostNode, TTextNode>[] = prevChildren.slice(0, start);
+      nextMounted.length = nextLen;
 
       // 2. Common suffix scan (zero Map allocations, zero DOM moves)
       while (prevEnd >= start && nextEnd >= start) {
@@ -2812,6 +2849,7 @@ export function createReconciler<THostNode, TTextNode>(
           contextMap,
           boundary,
           `${tp}.${nextEnd}`,
+          true,
         );
         prevEnd -= 1;
         nextEnd -= 1;
@@ -3130,7 +3168,7 @@ export function createReconciler<THostNode, TTextNode>(
           node.it._updater = null;
           detachRef(node.ref, node.rc);
         }
-        if (node.k === K_COMPONENT) cleanupHooks(node.hk);
+        if (node.k === K_COMPONENT) cleanupHooks(node.hk, cleanUpLater);
         if (node.k === K_SUSPENSE) {
           if (node.hs === 1) deleteDehydrated(node, remove, true);
           if (node.fb !== null) {
@@ -3346,6 +3384,8 @@ export function createReconciler<THostNode, TTextNode>(
           unmountNode(rootNode);
           rootNode = null;
         }
+        // As in React, `root.unmount()` is done with every cleanup when it returns.
+        runLateCleanups();
         dirtyComponents.clear();
         continuousDirty.clear();
         selectiveMode = false;
@@ -3488,14 +3528,12 @@ function bindFormAction(
   tag: string,
   props: Readonly<Record<string, unknown>>,
   contextMap: ReadonlyMap<symbol, unknown>,
-  handle: (error: unknown) => boolean,
+  getHandle: () => (error: unknown) => boolean,
   onTransitionIdle: (fn: () => void, forceDefer?: boolean) => void,
   existing?: FormStatusChannel,
-): readonly [
-  Readonly<Record<string, unknown>>,
-  ReadonlyMap<symbol, unknown>,
-  FormStatusChannel | undefined,
-] {
+):
+  | readonly [Readonly<Record<string, unknown>>, ReadonlyMap<symbol, unknown>, FormStatusChannel]
+  | null {
   if (
     tag === "form" &&
     (props["action"] !== undefined || typeof props["onSubmit"] === "function")
@@ -3506,19 +3544,20 @@ function bindFormAction(
     const coercedAction = coerceFormAction(props["action"]);
     let patched: Record<string, unknown> | undefined;
     if (typeof props["action"] === "function") {
-      patched = Object.assign({}, props, {
+      patched = {
+        ...props,
         action: wrapActionFn(
           props["action"] as (formData: FormData) => unknown,
           method,
           channel,
-          handle,
+          getHandle(),
           onTransitionIdle,
         ),
-      });
+      };
     }
     const origOnSubmit = props["onSubmit"];
     if (typeof origOnSubmit === "function") {
-      const target = patched ?? Object.assign({}, props);
+      const target = patched ?? { ...props };
       target["onSubmit"] = (event: unknown): unknown =>
         runWithActiveSubmit(channel, method, coercedAction, event, () =>
           (origOnSubmit as (e: unknown) => unknown)(event),
@@ -3535,12 +3574,12 @@ function bindFormAction(
       props["formAction"] as (formData: FormData) => unknown,
       method,
       channel,
-      handle,
+      getHandle(),
       onTransitionIdle,
     );
-    return [Object.assign({}, props, { formAction: wrapped }), contextMap, channel];
+    return [{ ...props, formAction: wrapped }, contextMap, channel];
   }
-  return [props, contextMap, undefined];
+  return null;
 }
 
 function readCtx<T>(

@@ -148,6 +148,8 @@ function loadReact(): Promise<NonNullable<Window["ReactBaseline"]>> {
   });
 }
 
+// The slowest bar of each row takes this long; every bar grows at the same speed.
+const REPLAY_MS = 1600;
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 60));
 const ms = (n: number) => (n < 0.1 ? "<0.1" : n.toFixed(n < 10 ? 2 : 1));
 
@@ -168,17 +170,26 @@ export function Race() {
         vdom: lane(createRoot, flushSync, (rows) => vdomTable(createElement, rows)),
         block: lane(createRoot, flushSync, blockTable),
       };
-      for (const { id } of LANES) {
-        setRunning(id);
-        await nextFrame();
-        const stage = stages[id];
-        const target = lanes[id];
-        if (!stage || !target) continue;
-        const container = document.createElement("div");
-        stage.replaceChildren(container);
-        const times = measure(target, container);
-        setResults((prev) => ({ ...prev, [id]: times }));
+      setRunning("measure");
+      // Random order, and one discarded pass each: the page has already warmed up its own
+      // runtime, so React would otherwise be timed cold.
+      const order = [...LANES].sort(() => Math.random() - 0.5);
+      const timed: Record<string, number[]> = {};
+      for (const pass of ["warm-up", "timed"]) {
+        for (const { id } of order) {
+          await nextFrame();
+          const stage = stages[id];
+          const target = lanes[id];
+          if (!stage || !target) continue;
+          const container = document.createElement("div");
+          stage.replaceChildren(container);
+          const times = measure(target, container);
+          if (pass === "timed") timed[id] = times;
+        }
       }
+      // All lanes at once: revealing them as they are measured reads as a finishing order.
+      await nextFrame();
+      setResults(timed);
     } catch (cause) {
       setError(`The race stopped: ${(cause as Error).message}. Reload and run it again.`);
     }
@@ -188,13 +199,14 @@ export function Race() {
   const worst = OPS.map((_, i) => Math.max(0.1, ...Object.values(results).map((r) => r[i] ?? 0)));
 
   return (
-    <div className="race" id="race">
+    <div className="race" id="race" data-busy={running !== null}>
       <div className="race-head">
         <div>
           <h2>Race them in your browser</h2>
           <p>
-            Same 1,000 rows, same operations, your CPU. Script and DOM time, median of {RUNS}.
-            Shorter is faster.
+            Same 1,000 rows, same operations, your CPU. All three are timed first, median of {RUNS},
+            then replayed slowed down: the bar that stops first is the fastest. It skips layout and
+            paint and uses simpler rows than the table above, so its gaps are wider.
           </p>
         </div>
         <button type="button" className="btn btn-hot" onClick={run} disabled={running !== null}>
@@ -204,21 +216,29 @@ export function Race() {
       {error ? <p className="race-error">{error}</p> : null}
       <div className="lanes">
         {LANES.map((l) => (
-          <section key={l.id} className={`lane lane-${l.id}`} data-busy={running === l.id}>
+          <section key={l.id} className={`lane lane-${l.id}`}>
             <h3>{l.name}</h3>
             <p className="lane-note">{l.note}</p>
             <dl>
               {OPS.map((op, i) => {
                 const value = results[l.id]?.[i];
+                const share = value === undefined ? 0 : Math.max(0.01, value / (worst[i] ?? 1));
+                const replay = `${Math.round(share * REPLAY_MS)}ms`;
                 return (
                   <div key={op} className="meter">
                     <dt>{op}</dt>
-                    <dd>{value === undefined ? "–" : `${ms(value)} ms`}</dd>
+                    {/* The time appears as its bar stops. */}
+                    <dd
+                      style={{
+                        opacity: value === undefined ? 0.4 : 1,
+                        transitionDelay: replay,
+                      }}
+                    >
+                      {value === undefined ? "–" : `${ms(value)} ms`}
+                    </dd>
                     <span
                       className="meter-bar"
-                      style={{
-                        transform: `scaleX(${value === undefined ? 0 : Math.max(0.01, value / (worst[i] ?? 1))})`,
-                      }}
+                      style={{ transform: `scaleX(${share})`, transitionDuration: replay }}
                     />
                   </div>
                 );

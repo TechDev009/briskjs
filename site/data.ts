@@ -1,3 +1,4 @@
+import browsers from "./browsers.json";
 import results from "./results.json";
 
 // Not published to npm yet.
@@ -5,9 +6,10 @@ export const NAME = "Graftdom";
 export const SCOPE = "@graftdom";
 
 // Gzipped client, KB. React and Preact from `npm run bench`, ours from `npm run check:size`.
-export const SIZE = { react: 67.32, ours: 25.01, preact: 4.56 };
+export const SIZE = { react: 67.32, ours: 25.71, preact: 4.56 };
 
 export const RESULTS = results;
+export const BROWSERS = browsers;
 
 export const SOURCE = `npm ci
 npm run typecheck
@@ -76,6 +78,8 @@ await build({
   jsx: "automatic",
   jsxImportSource: "${SCOPE}/core",
   alias: {
+    "react/jsx-runtime": "${SCOPE}/core/jsx-runtime",
+    "react/jsx-dev-runtime": "${SCOPE}/core/jsx-dev-runtime",
     react: "${SCOPE}/compat",
     "react-dom": "${SCOPE}/dom",
     "react-dom/client": "${SCOPE}/dom/client",

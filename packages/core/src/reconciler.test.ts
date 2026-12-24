@@ -186,7 +186,7 @@ describe("Reconciler (headless DIP verification)", () => {
 
     log.length = 0;
     root.unmount();
-    expect(log).toEqual(["cleanup-passive:2", "cleanup-layout:2", "cleanup-insertion:2"]);
+    expect(log).toEqual(["cleanup-insertion:2", "cleanup-layout:2", "cleanup-passive:2"]);
   });
 
   it("reorders keyed children while preserving host node identity", () => {

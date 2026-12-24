@@ -963,6 +963,7 @@ function renderComponent(
       updated = true;
     });
     let output: unknown;
+    let prevHooks = -1;
     // A `setState` during render re-runs the component, as it does on the client.
     for (let passes = 0; passes === 0 || updated; passes += 1) {
       if (passes >= MAX_SERVER_RENDER_PASSES)
@@ -971,6 +972,9 @@ function renderComponent(
         );
       updated = false;
       output = runWithHookContext(hooks, fn);
+      if (prevHooks !== -1 && hooks.hi > prevHooks)
+        throw new Error("Rendered more hooks than during the previous render.");
+      prevHooks = hooks.hi;
     }
     // A returned error boundary takes the component's own place in the tree.
     const isBoundary = isVerifiedVNode(output) && output.type === ERROR_BOUNDARY_SYMBOL;

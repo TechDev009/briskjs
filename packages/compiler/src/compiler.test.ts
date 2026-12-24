@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  compileJsxFastPath,
-  compileListMapFastPath,
-  createEngineBundlerAliases,
-  createVitePlugin,
-} from "./index.ts";
+import { compileJsxFastPath, createEngineBundlerAliases, createVitePlugin } from "./index.ts";
 
 describe("@graftdom/compiler fast-path transform & bundler plugin", () => {
   it("hoists pure static JSX templates and extracts dynamic attr/text slots", () => {
@@ -102,11 +97,10 @@ describe("@graftdom/compiler fast-path transform & bundler plugin", () => {
       },
     );
     expect(res.fellBackToVdom).toBe(false);
-    expect(res.lists).toHaveLength(1);
-    expect(res.blocks).toHaveLength(2);
+    expect(res.blocks).toHaveLength(3);
     expect(res.componentCount).toBe(1);
-    expect(res.code).toContain("createDomCompiledBlockListFactory");
-    expect(res.code).toContain("createCompiledBlockVNode");
+    // The row stays inside its `.map()`, so the list is still a list of children.
+    expect(res.code).toContain("rows.map((r) => createCompiledBlockVNode(");
     expect(res.code).toContain("createElement(Badge, { count: n })");
   });
 
@@ -131,32 +125,7 @@ describe("@graftdom/compiler fast-path transform & bundler plugin", () => {
     expect(plugin.transform("const x = 1;", "src/util.ts")).toBeNull();
   });
 
-  it("lowers keyed .map() lists into createDomCompiledBlockListFactory with delegated events", () => {
-    const src =
-      "const list = rows.map((r) => <li key={r.id} className={r.cls} onClick={r.onSelect}>{r.label}</li>);";
-    const res = compileListMapFastPath(src, {
-      filename: "src/List.tsx",
-      dev: false,
-      optimizeNodeModules: false,
-      trustPrimitiveSlots: true,
-    });
-    expect(res.fellBackToVdom).toBe(false);
-    expect(res.lists).toHaveLength(1);
-    expect(res.lists[0]?.keyExpression).toBe("r.id");
-    expect(res.lists[0]?.staticHtmlTemplate).toBe("<li> </li>");
-    expect(res.code).toContain("createDomCompiledBlockListFactory");
-    expect(res.code).toContain('{ kind: "event", path: [], eventName: "click" }');
-
-    const unkeyed = compileListMapFastPath("rows.map((r) => <li>{r.label}</li>)", {
-      filename: "src/List.tsx",
-      dev: false,
-      optimizeNodeModules: false,
-      trustPrimitiveSlots: true,
-    });
-    expect(unkeyed.fellBackToVdom).toBe(true);
-  });
-
-  it("compiles nested HTML element trees and keyed nested rows with exact DOM childNodes paths", () => {
+  it("compiles nested HTML element trees with exact DOM childNodes paths", () => {
     const nested = compileJsxFastPath(
       `const row = <tr><td className="id">{id}</td><td><a href={url}>{label}</a></td></tr>;`,
       {
@@ -175,21 +144,6 @@ describe("@graftdom/compiler fast-path transform & bundler plugin", () => {
       { kind: "attr", attrName: "href", expression: "url", path: [1, 0] },
       { kind: "text", expression: "label", path: [1, 0, 0] },
     ]);
-
-    const nestedList = compileListMapFastPath(
-      "rows.map((r) => (<tr key={r.id}><td>{r.id}</td><td><button onClick={r.onRemove}>{r.label}</button></td></tr>))",
-      {
-        filename: "src/Table.tsx",
-        dev: false,
-        optimizeNodeModules: false,
-        trustPrimitiveSlots: true,
-      },
-    );
-    expect(nestedList.fellBackToVdom).toBe(false);
-    expect(nestedList.lists[0]?.keyExpression).toBe("r.id");
-    expect(nestedList.code).toContain('{ kind: "text", path: [0, 0] }');
-    expect(nestedList.code).toContain('{ kind: "event", path: [1, 0], eventName: "click" }');
-    expect(nestedList.code).toContain('{ kind: "text", path: [1, 0, 0] }');
   });
 
   it("compiles SVG element trees preserving camelCase attributes and marking isSvg", () => {

@@ -25,15 +25,16 @@ export type BundlerAliasMap = {
 };
 
 export function createEngineBundlerAliases(): BundlerAliasMap {
+  // Vite takes the first alias that matches, so subpaths come before their package.
   return {
-    react: "@graftdom/compat",
     "react/jsx-runtime": "@graftdom/core/jsx-runtime",
     "react/jsx-dev-runtime": "@graftdom/core/jsx-dev-runtime",
-    "react-dom": "@graftdom/dom",
+    react: "@graftdom/compat",
     "react-dom/client": "@graftdom/dom/client",
     "react-dom/server": "@graftdom/dom/server",
     "react-dom/server.edge": "@graftdom/dom/server.edge",
     "react-dom/server.browser": "@graftdom/dom/server.browser",
+    "react-dom": "@graftdom/dom",
     "@vitejs/plugin-rsc/rsc/server": "@graftdom/compat/rsc",
     "@vitejs/plugin-rsc/ssr": "@graftdom/compat/rsc",
     "@vitejs/plugin-rsc/browser": "@graftdom/compat/rsc",

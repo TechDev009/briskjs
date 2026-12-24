@@ -301,12 +301,6 @@ export function createDomCompiledBlockListFactory<T>(
     return [...mountClone(proto, slots, vals), vals];
   };
 
-  const patchRow = (
-    nodes: (Node | null)[],
-    prevVals: readonly unknown[],
-    nextVals: readonly unknown[],
-  ): void => patchSlots(slots, nodes, prevVals, nextVals);
-
   return (container: Element): BlockListController<T> => {
     let keys: (string | number)[] = [];
     let els: Element[] = [];
@@ -414,7 +408,7 @@ export function createDomCompiledBlockListFactory<T>(
         const prev = prevSlots[idx];
         const vals = getSlots(item);
         if (nodes !== undefined && prev !== undefined) {
-          patchRow(nodes, prev, vals);
+          patchSlots(slots, nodes, prev, vals);
           if (hasEvents) syncEventHandlers(nodes, vals);
         }
         prevSlots[idx] = vals;
@@ -452,38 +446,26 @@ export function createDomCompiledBlockListFactory<T>(
           }
         }
         if (interiorOk) {
-          const elStart = els[start];
-          const elEnd = els[prevEnd];
-          const nodesStart = slotNodes[start];
-          const nodesEnd = slotNodes[prevEnd];
-          const prevStart = prevSlots[start];
-          const prevEndVals = prevSlots[prevEnd];
-          const newStartVals = getSlots(items[start] as T);
-          const newEndVals = getSlots(items[nextEnd] as T);
-
-          if (elStart !== undefined && elEnd !== undefined) {
-            const afterEnd = elEnd.nextSibling;
-            container.insertBefore(elEnd, elStart);
-            container.insertBefore(elStart, afterEnd === elStart ? elEnd : afterEnd);
-          }
-
-          const tmpKey = keys[start] as string | number;
-          keys[start] = keys[prevEnd] as string | number;
-          keys[prevEnd] = tmpKey;
-          els[start] = elEnd as Element;
-          els[prevEnd] = elStart as Element;
-          slotNodes[start] = nodesEnd as (Node | null)[];
-          slotNodes[prevEnd] = nodesStart as (Node | null)[];
-          if (nodesEnd !== undefined && prevEndVals !== undefined) {
-            patchRow(nodesEnd, prevEndVals, newStartVals);
-            if (hasEvents) syncEventHandlers(nodesEnd, newStartVals);
-          }
-          if (nodesStart !== undefined && prevStart !== undefined) {
-            patchRow(nodesStart, prevStart, newEndVals);
-            if (hasEvents) syncEventHandlers(nodesStart, newEndVals);
-          }
-          prevSlots[start] = newStartVals;
-          prevSlots[prevEnd] = newEndVals;
+          const elStart = els[start] as Element;
+          const elEnd = els[prevEnd] as Element;
+          const afterEnd = elEnd.nextSibling;
+          container.insertBefore(elEnd, elStart);
+          container.insertBefore(elStart, afterEnd === elStart ? elEnd : afterEnd);
+          [keys[start], keys[prevEnd]] = [
+            keys[prevEnd] as string | number,
+            keys[start] as string | number,
+          ];
+          [els[start], els[prevEnd]] = [elEnd, elStart];
+          [slotNodes[start], slotNodes[prevEnd]] = [
+            slotNodes[prevEnd] as (Node | null)[],
+            slotNodes[start] as (Node | null)[],
+          ];
+          [prevSlots[start], prevSlots[prevEnd]] = [
+            prevSlots[prevEnd] as readonly unknown[],
+            prevSlots[start] as readonly unknown[],
+          ];
+          patchAt(start, items[start] as T);
+          patchAt(prevEnd, items[nextEnd] as T);
 
           for (let k = start + 1; k < prevEnd; k += 1) patchAt(k, items[k] as T);
           return;
@@ -536,7 +518,7 @@ export function createDomCompiledBlockListFactory<T>(
           el = els[foundIdx] as Element;
           nodes = slotNodes[foundIdx] as (Node | null)[];
           vals = getSlots(item);
-          patchRow(nodes, prevSlots[foundIdx] as readonly unknown[], vals);
+          patchSlots(slots, nodes, prevSlots[foundIdx] as readonly unknown[], vals);
         } else {
           [el, nodes, vals] = mountRow(proto, item);
         }
@@ -548,9 +530,7 @@ export function createDomCompiledBlockListFactory<T>(
         anchor = el;
       }
 
-      for (const oldIdx of oldMap.values()) {
-        els[oldIdx]?.parentNode?.removeChild(els[oldIdx]);
-      }
+      for (const oldIdx of oldMap.values()) els[oldIdx]?.remove();
 
       keys = nextKeys;
       els = nextEls;

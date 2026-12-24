@@ -8,6 +8,8 @@ export interface DomEventBridge {
   sp?(handler: ((target: Element, replay?: (() => void) | false) => boolean) | undefined): void;
   rp(portalContainer: Element, reactParentHost: Element): EventBoundary;
   ic(el: Element): boolean;
+  /** Calls `restore` with a controlled field once an edit to it has been reported. */
+  ct?(restore: (target: Element) => void): void;
   ds(): void;
 }
 
@@ -141,8 +143,18 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   const onCompStart: EventListener = (evt: Event): void => {
     composingTarget = evt.target instanceof Element ? evt.target : null;
   };
-  const onCompEnd: EventListener = (): void => {
+  let restore: ((target: Element) => void) | undefined;
+  const onCompEnd: EventListener = (evt: Event): void => {
     composingTarget = null;
+    const target = evt.target;
+    // Later, since Firefox sends the composed `input` after this.
+    if (target instanceof Element) setTimeout(() => restore?.(target), 0);
+  };
+  /** A text field reports an edit through `input`, every other control through `change`. */
+  const settle = (evt: Event): void => {
+    const target = evt.target;
+    if (restore === undefined || !(target instanceof Element) || composingTarget === target) return;
+    if (evt.type === (isTextControl(target) ? "input" : "change")) restore(target);
   };
 
   function buildDispatchPath(target: Element): Element[] {
@@ -208,12 +220,19 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     return queued;
   }
 
+  const def = (o: object, k: string, value: unknown): void => {
+    Object.defineProperty(o, k, { value, configurable: true });
+  };
+  const del = (o: object, k: string): void => {
+    Reflect.deleteProperty(o, k);
+  };
+
   /** Runs every handler until one stops propagation; the first error is rethrown after. */
   function run(event: Event, queued: readonly Queued[], stopped: () => boolean): void {
     let failed: { readonly error: unknown } | null = null;
     for (const entry of queued) {
       if (stopped()) break;
-      Object.defineProperty(event, "currentTarget", { value: entry.n, configurable: true });
+      def(event, "currentTarget", entry.n);
       try {
         entry.f(event);
       } catch (error) {
@@ -230,13 +249,11 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     queued: readonly Queued[],
   ): void {
     if (queued.length === 0) return;
-    for (const [key, value] of Object.entries(overrides)) {
-      Object.defineProperty(event, key, { value, configurable: true });
-    }
+    for (const key in overrides) def(event, key, overrides[key]);
     try {
       run(event, queued, () => false);
     } finally {
-      for (const key of Object.keys(overrides)) Reflect.deleteProperty(event, key);
+      for (const key in overrides) del(event, key);
     }
   }
 
@@ -346,9 +363,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
           : eventName === "textInput"
             ? "beforeinput"
             : undefined;
-    if (syntheticType !== undefined) {
-      Object.defineProperty(nativeEvent, "type", { value: syntheticType, configurable: true });
-    }
+    if (syntheticType !== undefined) def(nativeEvent, "type", syntheticType);
 
     try {
       const over = eventName === "mouseover" || eventName === "pointerover";
@@ -409,10 +424,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       return propagationStopped;
     } finally {
       patchedEvent.stopPropagation = origStopPropagation;
-      Reflect.deleteProperty(nativeEvent, "currentTarget");
-      if (syntheticType !== undefined) {
-        Reflect.deleteProperty(nativeEvent, "type");
-      }
+      del(nativeEvent, "currentTarget");
+      if (syntheticType !== undefined) del(nativeEvent, "type");
     }
   }
 
@@ -440,6 +453,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
             );
           }
         }
+        // Stopped here, the event never reaches the bubble listener.
+        if (evt.cancelBubble) settle(evt);
       };
       container.addEventListener(eventName, capListener, true);
       map.set(capKey, capListener);
@@ -452,6 +467,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
         } else {
           dispatchDelegated(eventName, evt, false);
         }
+        settle(evt);
       };
       container.addEventListener(eventName, bubbleListener, false);
       map.set(eventName, bubbleListener);
@@ -605,6 +621,12 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
 
     ic(el: Element): boolean {
       return composingTarget === el;
+    },
+
+    ct(fn: (target: Element) => void): void {
+      restore = fn;
+      ensureDelegated("input");
+      ensureDelegated("change");
     },
 
     ds(): void {

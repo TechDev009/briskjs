@@ -765,13 +765,26 @@ export function useFormStatus(): FormStatus {
   return useSyncExternalStore(channel.subscribe, getSnapshot, channel.getSnapshot);
 }
 
-export function cleanupHooks(hooks: readonly HookSlot[]): void {
-  for (const slot of hooks) {
-    if (slot.t === 3 || slot.t === 5) {
-      slot.rc.pn = false;
-      if (slot.rc.cl !== undefined) {
-        const fn = slot.rc.cl;
-        slot.rc.cl = undefined;
+/**
+ * Cleanups in React's order: insertion, layout, passive. Passive ones go to `later` when given,
+ * to run after every layout cleanup of the commit.
+ */
+export function cleanupHooks(
+  hooks: readonly HookSlot[],
+  later?: (record: EffectRecord) => void,
+): void {
+  for (let timing = 0; timing < 3; timing += 1) {
+    for (const slot of hooks) {
+      if (slot.t !== 3 && slot.t !== 5) continue;
+      const record = slot.rc;
+      // A store subscription is a passive effect in React.
+      if ((slot.t === 5 ? 2 : record.tm) !== timing) continue;
+      record.pn = false;
+      const fn = record.cl;
+      if (fn === undefined) continue;
+      if (timing === 2 && later !== undefined) later(record);
+      else {
+        record.cl = undefined;
         fn();
       }
     }

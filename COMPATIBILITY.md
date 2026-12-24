@@ -12,25 +12,25 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Lint & Format (`biome check .`) | Pass (`0` errors) |
 | Architecture DAG (`check:boundaries`) | Pass (`43` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
-| Prod Clone Check (`check:clones:prod`) | `33` files, `12,373` lines, `0` clones (`0%`) |
-| Unit & Integration Tests (`vitest`) | **42/42** files, **365/365** tests passed (with the stock React baseline installed) |
-| Upstream React Conformance (`test:conformance`) | **759** pass, **39** fail across 28 upstream files (`0` load errors, `100%` pass on 15 files) |
-| Bundle: Browser client (`@graftdom/core` + `@graftdom/dom/client`) | `65,269 B` raw / `25,342 B` gzipped (budget: `25,344 B`) |
-| Bundle: Full DOM barrel (`@graftdom/core` + `@graftdom/dom`) | `73,827 B` raw / `28,528 B` gzipped (budget: `28,544 B`) |
-| Bundle: Server SSR (`@graftdom/dom/server`) | `28,041 B` raw / `10,879 B` gzipped (budget: `12,288 B`) |
+| Prod Clone Check (`check:clones:prod`) | `33` files, `12,337` lines, `0` clones (`0%`) |
+| Unit & Integration Tests (`vitest`) | **42/42** files, **374/374** non-socket tests passed (`server-stress.test.ts` binds loopback `127.0.0.1`) |
+| Upstream React Conformance (`test:conformance`) | **765** pass, **33** fail across 28 upstream files (`0` load errors, `100%` pass on 16 files) |
+| Bundle: Browser client (`@graftdom/core` + `@graftdom/dom/client`) | `65,242 B` raw / `25,713 B` gzipped (budget: `25,728 B`) |
+| Bundle: Full DOM barrel (`@graftdom/core` + `@graftdom/dom`) | `73,150 B` raw / `28,784 B` gzipped (budget: `28,800 B`) |
+| Bundle: Server SSR (`@graftdom/dom/server`) | `28,205 B` raw / `10,993 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
-Verified via `npm run bench` (1,000 rows, `happy-dom`, production minified, median of 7 runs):
+Verified via `scripts/bench.mjs` (1,000 rows, `happy-dom`, production minified, median of 9 runs):
 
 | Benchmark | React 19 | Preact | @graftdom VDOM | @graftdom Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `24.75 KB` | `24.75 KB` | **2.72x smaller** |
-| Create 1,000 rows | `30.32 ms` | `26.38 ms` | `28.70 ms` | `20.71 ms` | **1.46x (Block) / 1.64x (List)** |
-| Update every 10th row | `0.91 ms` | `1.98 ms` | `0.92 ms` | `0.20 ms` | **4.45x (Block) / 10.28x (List)** |
-| Swap 2 rows (1 <-> 998) | `7.31 ms` | `1.98 ms` | `0.87 ms` | `0.19 ms` | **39.30x (Block) / 101.27x (List)** |
-| Clear 1,000 rows | `7.95 ms` | `2.74 ms` | `2.54 ms` | `2.21 ms` | **3.59x (Block) / 2.88x (List)** |
-| SSR `renderToString` (1,000 rows) | `0.97 ms` | `0.63 ms` | `0.63 ms` | — | **1.54x faster** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `25.71 KB` | `25.71 KB` | **2.62x smaller** |
+| Create 1,000 rows | `31.75 ms` | `26.72 ms` | `27.60 ms` | `20.98 ms` | **1.15x (VDOM) / 1.51x (Block)** |
+| Update every 10th row | `0.91 ms` | `2.06 ms` | `0.93 ms` | `0.22 ms` | **0.98x (VDOM) / 4.14x (Block)** |
+| Swap 2 rows (1 <-> 998) | `8.12 ms` | `1.89 ms` | `0.97 ms` | `0.38 ms` | **8.37x (VDOM) / 21.37x (Block)** |
+| Clear 1,000 rows | `6.65 ms` | `3.06 ms` | `2.80 ms` | `2.15 ms` | **2.38x (VDOM) / 3.09x (Block)** |
+| SSR `renderToString` (1,000 rows) | `0.95 ms` | `0.59 ms` | `0.76 ms` | — | **1.25x faster** |
 
 ## Public Repository Verification
 
@@ -75,8 +75,8 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **759 pass / 39 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
-- **100% pass** on 15 files:
+- **765 pass / 33 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
+- **100% pass** on 16 files:
   - `ReactDOMEventPropagation-test.js` (`92/0`)
   - `ReactDOMSelect-test.js` (`61/0`)
   - `ReactDOMHydrationDiff-test.js` (`39/0`)
@@ -87,21 +87,23 @@ Script: `scripts/conformance-upstream.mjs`
   - `ReactDOMFizzSuppressHydrationWarning-test.js` (`12/0`)
   - `ReactDOMFizzSuspenseThrottle-test.js` (`12/0`)
   - `ReactBrowserEventEmitter-test.js` (`10/0`)
+  - `ReactDOMServerSuspense-test.internal.js` (`10/0`)
   - `ReactDOMNativeEventHeuristic-test.js` (`8/0`)
   - `ReactEventIndependence-test.js` (`3/0`)
   - `ReactDOMHooks-test.js` (`2/0`)
   - `ReactDOMNestedEvents-test.js` (`1/0`)
   - `ReactErrorBoundariesHooks-test.internal.js` (`1/0`)
 - High-coverage suites:
-  - `ReactDOMServerPartialHydration-test.internal.js` (`68/4`)
-  - `ReactDOMServerPartialHydrationActivity-test.internal.js` (`40/2`)
-  - `ReactDOMServerSuspense-test.internal.js` (`9/1`)
+  - `ReactDOMServerIntegrationHooks-test.js` (`138/3`)
+  - `ReactDOMServerPartialHydration-test.internal.js` (`70/2`)
   - `ReactDOMServerIntegrationSelect-test.js` (`67/4`)
-  - `ReactDOMServerIntegrationHooks-test.js` (`137/4`)
-  - `ReactDOMEventListener-test.js` (`20/4`)
+  - `ReactDOMServerPartialHydrationActivity-test.internal.js` (`41/1`)
+  - `ReactDOMForm-test.js` (`38/8`)
   - `ReactServerRenderingHydration-test.js` (`23/1`)
-  - `ReactDOMForm-test.js` (`36/10`)
-- The 42 failures include real gaps in public behaviour (selective and Fiber-yielding partial hydration, remaining `ReactDOMForm` `useActionState` / ErrorBoundary edge cases) as well as intentional differences and harness limits. [`CONFORMANCE.md`](CONFORMANCE.md) has the triage.
+  - `ReactDOMEventListener-test.js` (`20/4`)
+  - `ReactDOMServerSelectiveHydration-test.internal.js` (`19/4`)
+  - `ReactDOMServerSelectiveHydrationActivity-test.internal.js` (`18/2`)
+- Every remaining failure (33 total) has a proven reason documented in [`CONFORMANCE.md`](CONFORMANCE.md).
 
 ## Real-World Compatibility Fixes Found by Public OSS & Conformance Testing
 

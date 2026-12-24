@@ -66,6 +66,8 @@ export interface HostConfig<THostNode, TTextNode = THostNode> {
   clearChildren?(parent: THostNode): void;
   setProp(node: THostNode, key: SafePropKey, prevValue: unknown, nextValue: unknown): void;
   setUrlProp(node: THostNode, key: SafePropKey, safeUrl: SafeUrl): void;
+  /** A prop hydration left as the server wrote it, for a host that must still remember it. */
+  adoptProp?(node: THostNode, key: SafePropKey, value: unknown): void;
   setTrustedHtml(node: THostNode, html: TrustedHtml): void;
   firstChild?(parent: THostNode): THostNode | TTextNode | null;
   rawFirstChild?(parent: THostNode): THostNode | TTextNode | null;

@@ -57,18 +57,29 @@ function setControlledValue(el: Element, nextValue: unknown): void {
   const t = el.tagName;
   if (t === "INPUT" || t === "TEXTAREA") {
     const input = el as HTMLInputElement | HTMLTextAreaElement;
-    if (input.value === str) return;
-    const isFocused = el.ownerDocument?.activeElement === el;
-    const start = isFocused ? input.selectionStart : null;
-    const end = isFocused ? input.selectionEnd : null;
-    input.value = str;
-    if (isFocused && start !== null && end !== null) {
-      try {
-        input.setSelectionRange(start, end);
-      } catch {
-        // Non-text input types (e.g. checkbox, number) do not support setSelectionRange.
+    // As in React, "1.50" already means 1.5, and rewriting it would stop the user typing.
+    const same =
+      input.type === "number" &&
+      typeof nextValue === "number" &&
+      input.value !== "" &&
+      Number(input.value) === nextValue;
+    if (!same && input.value !== str) {
+      const isFocused = el.ownerDocument?.activeElement === el;
+      const start = isFocused ? input.selectionStart : null;
+      const end = isFocused ? input.selectionEnd : null;
+      input.value = str;
+      if (isFocused && start !== null && end !== null) {
+        try {
+          input.setSelectionRange(start, end);
+        } catch {
+          // Non-text input types (e.g. checkbox, number) do not support setSelectionRange.
+        }
       }
     }
+    // The attribute (a textarea's text) follows, for `form.reset()` and `[value]` selectors.
+    const shown = same ? input.value : str;
+    const kept = t === "INPUT" ? input.getAttribute("value") : input.defaultValue;
+    if (!isInvalid && kept !== shown) input.defaultValue = shown;
     return;
   }
   if (t === "SELECT") {
@@ -118,7 +129,50 @@ export function createDomHostConfig(
   doc: Document,
   security: SecuritySink,
   eventBridge: DomEventBridge,
+  flush: () => void = () => {},
 ): DomHostConfig {
+  /** The `value` and `checked` props a field goes back to after an edit state did not accept. */
+  const controlled = new WeakMap<Element, { value?: unknown; checked?: unknown }>();
+
+  function restoreField(el: Element): void {
+    const props = controlled.get(el);
+    if (props === undefined) return;
+    if (props.value !== undefined) setControlledValue(el, props.value);
+    if (props.checked !== undefined) (el as HTMLInputElement).checked = Boolean(props.checked);
+  }
+
+  function restore(el: Element): void {
+    if (!controlled.has(el)) return;
+    // What the handlers set has to reach the props first.
+    flush();
+    restoreField(el);
+    const input = el as HTMLInputElement;
+    if (input.type !== "radio" || input.name === "") return;
+    // The browser unchecked another button of the group in order to check this one.
+    const scope = input.form ?? (input.getRootNode() as ParentNode);
+    for (const other of scope.querySelectorAll<HTMLInputElement>("input[type=radio]")) {
+      if (other !== input && other.name === input.name && other.form === input.form) {
+        restoreField(other);
+      }
+    }
+  }
+
+  function remember(el: Element, key: "value" | "checked", next: unknown): void {
+    const t = el.tagName;
+    if (t !== "INPUT" && t !== "TEXTAREA" && t !== "SELECT") return;
+    let props = controlled.get(el);
+    if (isInvalidValue(next)) {
+      if (props !== undefined) props[key] = undefined;
+      return;
+    }
+    if (props === undefined) {
+      props = {};
+      controlled.set(el, props);
+    }
+    props[key] = next;
+    eventBridge.ct?.(restore);
+  }
+
   function dispatchFormSubmit(form: Element, ev: Event): void {
     if (ev.defaultPrevented) return;
     const submitter = (ev as { readonly submitter?: Element | null }).submitter ?? null;
@@ -320,6 +374,7 @@ export function createDomHostConfig(
 
       const t = node.tagName;
       if (key === "value") {
+        remember(node, "value", nextValue);
         if (t === "SELECT" && nextValue === undefined) return;
         if (prevValue === undefined || !eventBridge.ic(node)) setControlledValue(node, nextValue);
         return;
@@ -338,6 +393,15 @@ export function createDomHostConfig(
         const checked = Boolean(nextValue);
         (node as HTMLInputElement).defaultChecked = checked;
         if (prevValue === undefined) (node as HTMLInputElement).checked = checked;
+        return;
+      }
+
+      if (key === "checked" && t === "INPUT") {
+        remember(node, "checked", nextValue);
+        const input = node as HTMLInputElement;
+        input.checked = Boolean(nextValue);
+        // As in React, the attribute is written once, when the field is created.
+        if (prevValue === undefined && nextValue != null) input.defaultChecked = input.checked;
         return;
       }
 
@@ -379,6 +443,11 @@ export function createDomHostConfig(
       }
 
       node.setAttribute(attrName, boolean || nextValue === true ? "" : String(nextValue));
+    },
+
+    adoptProp(node: Element, key: SafePropKey, value: unknown): void {
+      const name: string = key;
+      if (name === "value" || name === "checked") remember(node, name, value);
     },
 
     setUrlProp(node: Element, key: SafePropKey, safeUrl: SafeUrl): void {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CONFIGS, LIBRARIES, NAME, RESULTS, SIZE, SOURCE } from "./data.ts";
+import { BROWSERS, CONFIGS, LIBRARIES, NAME, RESULTS, SIZE, SOURCE } from "./data.ts";
 import { Race } from "./race.tsx";
 
 type Spread = { median: number; min: number; max: number };
@@ -7,19 +7,31 @@ type Spread = { median: number; min: number; max: number };
 const ms = (n: number) => n.toFixed(n < 10 ? 2 : 1);
 const range = (s: Spread) => `${ms(s.min)} to ${ms(s.max)} ms`;
 
-const SCORES = RESULTS.browser
-  .map((r) => {
-    // Doublings, so that twice as fast and twice as slow mirror each other.
-    const doublings = Math.log2(r.react.median / r.graftdom.median);
-    const clear = r.graftdom.max < r.react.min || r.react.max < r.graftdom.min;
-    return { ...r, doublings, clear, faster: doublings >= 0 };
-  })
-  .sort((a, b) => b.doublings - a.doublings);
+const ENGINES = [
+  { id: "chromium", label: "Chromium" },
+  { id: "firefox", label: "Firefox" },
+] as const;
 
-const SPAN = Math.max(...SCORES.map((s) => Math.abs(s.doublings)));
-const WINS = SCORES.filter((s) => s.clear && s.faster).length;
-const LOSSES = SCORES.filter((s) => s.clear && !s.faster).length;
-const NOISE = SCORES.length - WINS - LOSSES;
+function score(engine: (typeof ENGINES)[number]["id"]) {
+  return BROWSERS.browsers[engine].ops
+    .map(({ name, react, preact, graftdom }) => {
+      const ours = graftdom.total;
+      const theirs = react.total;
+      // Doublings, so that twice as fast and twice as slow mirror each other.
+      const doublings = Math.log2(theirs.median / ours.median);
+      const clear = ours.max < theirs.min || theirs.max < ours.min;
+      return {
+        name,
+        ours,
+        theirs,
+        preact: preact.total,
+        doublings,
+        clear,
+        faster: doublings >= 0,
+      };
+    })
+    .sort((a, b) => b.doublings - a.doublings);
+}
 
 const SIZES = [
   { label: "React 19", kb: SIZE.react, tone: "weight-react" },
@@ -46,16 +58,34 @@ function Copy({ text }: { text: string }) {
 }
 
 function Scoreboard() {
+  const [engine, setEngine] = useState<(typeof ENGINES)[number]["id"]>("chromium");
+  const scores = score(engine);
+  const widest = Math.max(...scores.map((s) => Math.abs(s.doublings)));
+  const wins = scores.filter((s) => s.clear && s.faster).length;
+  const losses = scores.filter((s) => s.clear && !s.faster).length;
   return (
     <section id="numbers">
       <h2>
-        {WINS} clearly faster, {LOSSES} clearly slower, {NOISE} too close to call
+        {wins} clearly faster, {losses} clearly slower, {scores.length - wins - losses} too close to
+        call
       </h2>
       <p>
-        Nine operations in headless Chromium against React 19, median of {RESULTS.runs} runs. A bar
-        is solid only when the two ranges do not overlap. A hollow bar is a difference these runs
-        cannot separate from noise.
+        {scores.length} React operations against React 19, script and layout, median of{" "}
+        {BROWSERS.rounds} fresh pages. Every library had to produce the same DOM. A bar is solid
+        only when the two ranges do not overlap; a hollow bar is noise.
       </p>
+      <fieldset className="filters" aria-label="Browser">
+        {ENGINES.map((e) => (
+          <button
+            type="button"
+            key={e.id}
+            aria-pressed={e.id === engine}
+            onClick={() => setEngine(e.id)}
+          >
+            {e.label} {BROWSERS.browsers[e.id].version.split(".")[0]}
+          </button>
+        ))}
+      </fieldset>
       <ul className="legend" aria-hidden="true">
         <li className="slower">{NAME} slower</li>
         <li className="faster">{NAME} faster</li>
@@ -70,17 +100,18 @@ function Scoreboard() {
               </th>
               <th scope="col">{NAME}</th>
               <th scope="col">React 19</th>
+              <th scope="col">Preact</th>
             </tr>
           </thead>
           <tbody>
-            {SCORES.map((s) => (
+            {scores.map((s) => (
               <tr key={s.name}>
                 <th scope="row">{s.name}</th>
                 <td className="plot">
                   <span className="track" aria-hidden="true">
                     <span
                       className={`bar ${s.faster ? "faster" : "slower"}${s.clear ? "" : " hollow"}`}
-                      style={{ width: `${(Math.abs(s.doublings) / SPAN) * 50}%` }}
+                      style={{ width: `${(Math.abs(s.doublings) / widest) * 50}%` }}
                     />
                   </span>
                   <span className="verdict">
@@ -88,18 +119,18 @@ function Scoreboard() {
                     {s.clear ? "" : " (noise)"}
                   </span>
                 </td>
-                <td title={range(s.graftdom)}>{ms(s.graftdom.median)} ms</td>
-                <td title={range(s.react)}>{ms(s.react.median)} ms</td>
+                <td title={range(s.ours)}>{ms(s.ours.median)} ms</td>
+                <td title={range(s.theirs)}>{ms(s.theirs.median)} ms</td>
+                <td title={range(s.preact)}>{ms(s.preact.median)} ms</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="fine">
-        {RESULTS.machine}, measured {RESULTS.date} on a busy machine (load average{" "}
-        {RESULTS.load.min} to {RESULTS.load.max}). Hover a time for its range. Reproduce with{" "}
-        <code>node site/measure.mjs</code>. Heap growth over 2,000 mount and unmount cycles:{" "}
-        {Math.round(RESULTS.heapGrowthBytes / 1024)} KB, with no leaked nodes or listeners.
+        {BROWSERS.machine}, headless, measured {BROWSERS.date} at load average {BROWSERS.load.min}{" "}
+        to {BROWSERS.load.max}. Paint is not included. Hover a time for its range. Reproduce with{" "}
+        <code>node scripts/browser-bench.mjs 7</code>.
       </p>
     </section>
   );
@@ -273,7 +304,10 @@ export function App() {
                 <dd>
                   <span
                     className={`weight ${s.tone}`}
-                    style={{ width: `${(s.kb / SIZE.react) * 100}%` }}
+                    style={{
+                      width: `${(s.kb / SIZE.react) * 100}%`,
+                      animationDuration: `${Math.round((s.kb / SIZE.react) * 1600)}ms`,
+                    }}
                   />
                   {s.kb} KB
                 </dd>
@@ -309,13 +343,12 @@ export function App() {
           <h2>What does not match React yet</h2>
           <div>
             <p>
-              On React's own <code>react-dom</code> tests, 764 pass and 34 fail. Not every failure
-              has been read, so treat this list as a start.
+              On React's own <code>react-dom</code> tests, 765 pass and 33 fail. Every remaining
+              failure is triaged in <code>CONFORMANCE.md</code>.
             </p>
             <ul className="facts">
               <li>Development warnings are not emitted.</li>
               <li>Hydration does not yield in the middle of a render.</li>
-              <li>An invalid hook call inside a reducer does not throw during server rendering.</li>
               <li>
                 The legacy <code>findDOMNode</code> API is not provided.
               </li>

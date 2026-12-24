@@ -68,7 +68,7 @@ function createInternalRoot(
   const security = createSecuritySink(options.securityPolicy);
   const scheduler = options.scheduler ?? createMicrotaskScheduler();
   const eventBridge = createDomEventBridge(container);
-  const host = createDomHostConfig(doc, security, eventBridge);
+  const host = createDomHostConfig(doc, security, eventBridge, () => flushSync());
   const isContinuous = (): boolean => isContinuousNativeEvent(doc.defaultView);
 
   const reconciler = createReconciler(host, scheduler, {

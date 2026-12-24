@@ -37,22 +37,6 @@ export interface CompileResult {
   readonly fellBackToVdom: boolean;
 }
 
-export interface CompiledListBlockDescriptor {
-  readonly id: string;
-  readonly listExpr: string;
-  readonly itemParam: string;
-  readonly keyExpression: string;
-  readonly staticHtmlTemplate: string;
-  readonly slots: readonly CompiledSlotMeta[];
-  readonly isSvg?: boolean;
-}
-
-export interface CompileListResult {
-  readonly code: string;
-  readonly lists: readonly CompiledListBlockDescriptor[];
-  readonly fellBackToVdom: boolean;
-}
-
 /** The parts of a Babel AST node this transform reads. */
 interface Node {
   readonly type: string;
@@ -624,64 +608,6 @@ export function compileConditionalFastPath(source: string, options: CompileOptio
   return compileBlocks(source, options, "__cond");
 }
 
-/**
- * Rewrites keyed `rows.map((r) => <tag key={...} />)` into a block list factory. A factory is
- * mounted by hand rather than rendered, so this only runs with `trustPrimitiveSlots`.
- */
-export function compileListMapFastPath(source: string, options: CompileOptions): CompileListResult {
-  const unchanged: CompileListResult = { code: source, lists: [], fellBackToVdom: true };
-  if (shouldBail(source, options) || options.trustPrimitiveSlots !== true) return unchanged;
-  const program = parseModule(source);
-  if (program === null) return unchanged;
-
-  const lists: CompiledListBlockDescriptor[] = [];
-  const edits: Edit[] = [];
-  walk(program, (node) => {
-    if (node.type !== "CallExpression") return true;
-    const callee = child(node, "callee");
-    const [callback, ...rest] = children(node, "arguments");
-    if (callee?.type !== "MemberExpression" || child(callee, "property")?.["name"] !== "map") {
-      return true;
-    }
-    if (callback?.type !== "ArrowFunctionExpression" || rest.length > 0) return true;
-    const params = children(callback, "params");
-    const body = child(callback, "body");
-    const list = child(callee, "object");
-    if (params.length !== 1 || params[0]?.type !== "Identifier") return true;
-    if (body?.type !== "JSXElement" || list === undefined) return true;
-    const lowered = lower(body, source, true);
-    if (lowered === null || lowered.keyExpression === undefined) return true;
-
-    const itemParam = String(params[0]["name"]);
-    lists.push({
-      id: `__list_${lists.length}`,
-      listExpr: slice(source, list),
-      itemParam,
-      keyExpression: lowered.keyExpression,
-      staticHtmlTemplate: lowered.html,
-      slots: lowered.slots,
-      ...(lowered.isSvg ? { isSvg: true } : {}),
-    });
-    const bindings = lowered.slots.map(bindingLiteral).join(", ");
-    const values = lowered.slots.map((slot) => slot.expression).join(", ");
-    edits.push({
-      start: node.start,
-      end: node.end,
-      text: `createDomCompiledBlockListFactory(${JSON.stringify(lowered.html)}, [${bindings}], (${itemParam}) => ${lowered.keyExpression}, (${itemParam}) => [${values}])`,
-    });
-    return false;
-  });
-
-  if (lists.length === 0) return unchanged;
-  const code = withPrelude(
-    applyEdits(source, edits),
-    program,
-    [["createDomCompiledBlockListFactory", "@graftdom/dom"]],
-    [],
-  );
-  return { code, lists, fellBackToVdom: false };
-}
-
 function componentName(element: Node): string | null {
   let name = child(child(element, "openingElement") ?? element, "name");
   const parts: string[] = [];
@@ -773,21 +699,19 @@ export function compileComponentFastPath(
 export interface CompiledPipelineResult {
   readonly code: string;
   readonly blocks: readonly CompiledBlockDescriptor[];
-  readonly lists: readonly CompiledListBlockDescriptor[];
   readonly componentCount: number;
   readonly fellBackToVdom: boolean;
 }
 
 /**
- * Unified compiler fast-path pipeline composing keyed `.map()` lists, conditional
- * ternary branches, static HTML/SVG/spread/html blocks, and PascalCase components.
+ * Unified compiler fast-path pipeline composing conditional ternary branches, static
+ * HTML/SVG/spread/html blocks, and PascalCase components.
  */
 export function compileAllFastPaths(
   source: string,
   options: CompileOptions,
 ): CompiledPipelineResult {
-  const listRes = compileListMapFastPath(source, options);
-  const condRes = compileConditionalFastPath(listRes.code, options);
+  const condRes = compileConditionalFastPath(source, options);
   const jsxRes = compileJsxFastPath(condRes.code, options);
   const compRes = compileComponentFastPath(jsxRes.code, options);
   const program = compRes.count > 0 ? parseModule(compRes.code) : null;
@@ -797,12 +721,11 @@ export function compileAllFastPaths(
       : withPrelude(compRes.code, program, [["createElement", "@graftdom/core"]], []);
 
   const blocks = [...condRes.blocks, ...jsxRes.blocks];
-  const fellBackToVdom = listRes.lists.length === 0 && blocks.length === 0 && compRes.count === 0;
+  const fellBackToVdom = blocks.length === 0 && compRes.count === 0;
 
   return {
     code,
     blocks,
-    lists: listRes.lists,
     componentCount: compRes.count,
     fellBackToVdom,
   };

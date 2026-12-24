@@ -8,6 +8,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./compiler-runtime": {
+      "types": "./dist/compiler-runtime.d.ts",
+      "import": "./dist/compiler-runtime.js"
+    },
     "./rsc": {
       "types": "./dist/rsc.d.ts",
       "import": "./dist/rsc.js"

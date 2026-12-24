@@ -4,7 +4,6 @@ import {
   compileComponentFastPath,
   compileConditionalFastPath,
   compileJsxFastPath,
-  compileListMapFastPath,
 } from "./index.ts";
 
 function createRng(seed: number): () => number {
@@ -72,7 +71,6 @@ describe("@graftdom/compiler fuzzing & invariants", () => {
 
       // Individual passes must also be total functions (never throw)
       expect(() => compileJsxFastPath(src, OPTS)).not.toThrow();
-      expect(() => compileListMapFastPath(src, OPTS)).not.toThrow();
       expect(() => compileConditionalFastPath(src, OPTS)).not.toThrow();
       expect(() => compileComponentFastPath(src, OPTS)).not.toThrow();
     }
@@ -84,7 +82,6 @@ describe("@graftdom/compiler fuzzing & invariants", () => {
       const nm = compileAllFastPaths(`<div id="x${i}">{val}</div>`, nmOpts);
       expect(nm.fellBackToVdom).toBe(true);
       expect(nm.blocks).toHaveLength(0);
-      expect(nm.lists).toHaveLength(0);
       expect(nm.componentCount).toBe(0);
 
       const ce = compileAllFastPaths(`cloneElement(<div id="x${i}" />, { a: ${i} })`, OPTS);

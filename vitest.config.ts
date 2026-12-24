@@ -16,6 +16,10 @@ export default defineConfig({
         find: /^react\/jsx-dev-runtime$/,
         replacement: resolve(ROOT, "packages/core/src/jsx-runtime.ts"),
       },
+      {
+        find: /^react\/compiler-runtime$/,
+        replacement: resolve(ROOT, "packages/compat/src/compiler-runtime.ts"),
+      },
       { find: /^react$/, replacement: resolve(ROOT, "packages/compat/src/index.ts") },
       { find: /^react-dom\/client$/, replacement: resolve(ROOT, "packages/dom/src/client.ts") },
       {
