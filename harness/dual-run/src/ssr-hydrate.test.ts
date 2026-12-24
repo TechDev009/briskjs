@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 /** Server render, then hydrate: any recoverable error, replaced node or changed id fails. */
 import {
+  Activity,
   Suspense,
+  ViewTransition,
   createContext,
   createElement,
   use,
@@ -75,6 +77,84 @@ function hydrate(host: Element, element: unknown, identifierPrefix?: string): un
   flushSync();
   return errors;
 }
+
+describe("updates inside a hydrated wrapper", () => {
+  /** Hydrates `<main>{render(state)}</main>` and returns a state setter that commits at once. */
+  async function hydrateState<S>(initial: S, render: (state: S) => unknown) {
+    let set: (state: S) => void = () => {};
+    const Inner = (): unknown => {
+      const [state, setState] = useState(initial);
+      set = setState;
+      return render(state);
+    };
+    const element = createElement("main", null, createElement(Inner, null));
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    host.innerHTML = renderToString(element);
+    expect(hydrate(host, element)).toEqual([]);
+    // Suspense boundaries hydrate in a later task.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return {
+      main: host.firstElementChild as HTMLElement,
+      set: (state: S) => {
+        set(state);
+        flushSync();
+      },
+    };
+  }
+
+  const i = (text: string): unknown => createElement("i", null, text);
+  const b = createElement("b", { key: "b" }, "b");
+  const shown = (main: HTMLElement): string[] =>
+    [...main.querySelectorAll<HTMLElement>("i, b")]
+      .filter((el) => el.closest("[hidden]") === null && el.style.display !== "none")
+      .map((el) => el.textContent ?? "");
+
+  it("shows a hidden Activity nested in a visible one", async () => {
+    const { main, set } = await hydrateState<"hidden" | "visible">("hidden", (mode) =>
+      createElement(Activity, null, createElement(Activity, { mode }, i("y"))),
+    );
+    expect(shown(main)).toEqual([]);
+    set("visible");
+    expect(shown(main)).toEqual(["y"]);
+  });
+
+  for (const [name, wrapper] of [
+    ["Activity", Activity],
+    ["ViewTransition", ViewTransition],
+  ] as const) {
+    it(`adds and removes content directly inside <${name}>`, async () => {
+      const { main, set } = await hydrateState(false, (more) => [
+        createElement(
+          wrapper,
+          { key: "w", name: "w" },
+          i("y"),
+          more ? i("z") : null,
+          more ? "text" : null,
+        ),
+        b,
+      ]);
+      const y = main.querySelector("i");
+      set(true);
+      expect(shown(main)).toEqual(["y", "z", "b"]);
+      expect(main.textContent).toBe("yztextb");
+      expect(main.querySelector("i")).toBe(y);
+      set(false);
+      expect(main.textContent).toBe("yb");
+    });
+  }
+
+  it("hides content in place, including content added by the same update", async () => {
+    const { main, set } = await hydrateState<"hidden" | "visible">("visible", (mode) =>
+      createElement(Activity, { mode }, i("y"), mode === "hidden" ? i("z") : null),
+    );
+    const y = main.querySelector("i");
+    set("hidden");
+    expect(main.querySelectorAll("i")).toHaveLength(2);
+    expect(shown(main)).toEqual([]);
+    expect(main.querySelector("i")).toBe(y);
+  });
+});
 
 describe("SSR then hydrate", () => {
   for (const identifierPrefix of [undefined, "app-"]) {

@@ -116,6 +116,8 @@ interface MountedFragment<THostNode, TTextNode> {
   ch: MountedNode<THostNode, TTextNode>[];
   /** A list of children rather than a `<Fragment>` element. */
   im?: boolean;
+  /** A wrapper the server wrote no element for: its children sit in the host parent. */
+  vw?: boolean;
 }
 
 interface MountedPortal<THostNode, TTextNode> {
@@ -2051,11 +2053,14 @@ export function createReconciler<THostNode, TTextNode>(
         const elementNs = resolveElementNs(tag, prevNs);
         const childNs = resolveChildNs(tag, elementNs);
 
-        if (inClientFallback && getHydrationWrapperMode(vnode.props) === 1) {
+        if (
+          (inClientFallback || hydrationCursors !== null) &&
+          getHydrationWrapperMode(vnode.props) === 1
+        ) {
           return {
             k: K_FRAGMENT,
             key: vnode.key,
-            im: true,
+            vw: true,
             ch: mountChildren(
               parentHost,
               normalizeChildren(vnode.props["children"]),
@@ -2070,15 +2075,10 @@ export function createReconciler<THostNode, TTextNode>(
         let el: THostNode;
         let adopted = false;
         let wrapperMode: 1 | 2 | undefined;
-        let passthrough = false;
         if (hydrationCursors !== null && host.isMatchingElement !== undefined) {
           const cur = hydrationCursors.get(parentHost) ?? null;
           wrapperMode = getHydrationWrapperMode(vnode.props);
-          if (wrapperMode === 1) {
-            el = host.createElement(tag, elementNs);
-            passthrough = vnode.props["hidden"] === undefined;
-            if (!passthrough) hydrationCursors.set(el, cur);
-          } else if (wrapperMode === 2) {
+          if (wrapperMode === 2) {
             el = host.createElement(tag, elementNs);
           } else if (cur !== null && host.isMatchingElement(cur, tag)) {
             el = cur;
@@ -2164,18 +2164,17 @@ export function createReconciler<THostNode, TTextNode>(
               // suppressHydrationWarning allows a single client-only text child on an empty server node;
               // leave mountedChildren empty so a later update inserts the text normally.
               mountedChildren = [];
-            } else if (!adopted && wrapperMode !== 1 && isTextVal(rawChildren)) {
+            } else if (!adopted && isTextVal(rawChildren)) {
               const text = String(rawChildren);
               const textNode = host.createText(text);
               host.insertBefore(el, textNode, null);
               mountedChildren = [{ k: K_TEXT, key: null, tx: text, el: textNode }];
             } else {
-              const childHost = passthrough ? parentHost : el;
               mountedChildren =
                 isVerifiedVNode(rawChildren) && rawChildren.type !== REACT_FRAGMENT_SYMBOL
                   ? [
                       mountNormalizedChild(
-                        childHost,
+                        el,
                         rawChildren,
                         null,
                         childContextMap,
@@ -2184,7 +2183,7 @@ export function createReconciler<THostNode, TTextNode>(
                       ),
                     ]
                   : mountChildren(
-                      childHost,
+                      el,
                       normalizeChildren(rawChildren),
                       null,
                       childContextMap,
@@ -2197,10 +2196,6 @@ export function createReconciler<THostNode, TTextNode>(
             suppressHydration = prevSuppress;
             if (savedHydration !== undefined) hydrationCursors = savedHydration;
           }
-        }
-        if (wrapperMode === 1 && !passthrough && hydrationCursors !== null) {
-          hydrationCursors.set(parentHost, hydrationCursors.get(el) ?? null);
-          hydrationCursors.delete(el);
         }
         if (tag === "select") {
           const selVal = appliedProps["value"] ?? appliedProps["defaultValue"];
@@ -2225,8 +2220,6 @@ export function createReconciler<THostNode, TTextNode>(
           isHeadHoistTag(tag) &&
           hostHooks.mh?.(tag, el, appliedProps)
         ) {
-          hoisted = true;
-        } else if (wrapperMode === 1 && hydrationCursors !== null) {
           hoisted = true;
         } else {
           host.insertBefore(parentHost, el, anchor as THostNode | null);
@@ -2424,6 +2417,9 @@ export function createReconciler<THostNode, TTextNode>(
         );
       }
       if ((flags & VNodeFlag.Element) !== 0) {
+        if (prev.k === K_FRAGMENT) {
+          return prev.vw === true && getHydrationWrapperMode(vnode.props) !== undefined;
+        }
         return prev.k === K_ELEMENT && prev.tg === vnode.type;
       }
       if ((flags & VNodeFlag.FunctionComponent) !== 0) {
@@ -2487,9 +2483,6 @@ export function createReconciler<THostNode, TTextNode>(
           const isSelect = prev.tg === "select";
           const prevMultiple = isSelect && Boolean(prev.props["multiple"]);
           applyElementProps(prev.el, prev.props, nextPropsToApply, prev.tg);
-          if (prev.h && nextPropsToApply["hidden"] === true) {
-            hideSuspendedElements(prev);
-          }
           prev.props = nextPropsToApply;
           const rawChildren = prev.tg === "noscript" ? null : vnode.props["children"];
           const prevNs = currentNamespace;
@@ -2562,6 +2555,8 @@ export function createReconciler<THostNode, TTextNode>(
             boundary,
             tp,
           );
+          // Only a server-less Activity wrapper carries `hidden`: there is no element to set it on.
+          if (vnode.props["hidden"] === true) hideSuspendedElements(prev);
           return prev;
         }
 
