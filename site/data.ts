@@ -6,7 +6,7 @@ export const NAME = "Graftdom";
 export const SCOPE = "@graftdom";
 
 // Gzipped client, KB. React and Preact from `npm run bench`, ours from `npm run check:size`.
-export const SIZE = { react: 67.32, ours: 25.71, preact: 4.56 };
+export const SIZE = { react: 67.32, ours: 26.53, preact: 4.56 };
 
 export const RESULTS = results;
 export const BROWSERS = browsers;
@@ -14,34 +14,6 @@ export const BROWSERS = browsers;
 export const SOURCE = `npm ci
 npm run typecheck
 npm test`;
-
-export const LIBRARIES: Record<string, string[]> = {
-  "UI and motion": [
-    "framer-motion",
-    "@radix-ui/react-dialog",
-    "@radix-ui/react-tabs",
-    "@radix-ui/react-accordion",
-    "@radix-ui/react-toast",
-    "@ariakit/react",
-    "react-aria-components",
-    "cmdk",
-    "input-otp",
-    "react-call",
-    "react-zoom-pan-pinch",
-    "lucide-react",
-    "use-stick-to-bottom",
-    "react-confetti",
-  ],
-  State: [
-    "zustand",
-    "@tanstack/react-store",
-    "@xstate/react",
-    "@preact/signals-react",
-    "@legendapp/state",
-    "jotai",
-  ],
-  "Forms and data": ["@tanstack/react-query", "react-hook-form"],
-};
 
 export const CONFIGS = [
   {

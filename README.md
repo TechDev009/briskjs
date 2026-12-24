@@ -14,35 +14,42 @@ Apple M3 Max (16 cores), Node 26.15.1, React 19.3.1, Preact 11.3.0, on 2026-12-2
 
 | React 19 | Graftdom | Preact |
 | ---: | ---: | ---: |
-| 67.32 KB | 25.71 KB | 4.56 KB |
+| 67.32 KB | 26.53 KB | 4.56 KB |
 
-The full DOM barrel is 28.68 KB. Preact is far smaller than both.
+The full DOM barrel is 29.54 KB. Preact is far smaller than both.
+
+### Compatibility
+
+The website has two pages for this, both generated from recorded runs:
+
+- **Libraries:** one demo per library, running live on React 19 and on Graftdom side by side. `node scripts/gallery-check.mjs` compares DOM, title, page errors and screenshots in Chromium and Firefox.
+- **Tests:** every test by name, with the message for each failure. `node scripts/collect-tests.mjs` records them.
 
 ### Real browsers: Chromium 161 and Firefox 162
 
-Ordinary React components, the same source for all three libraries, and the same DOM checked for each. Times are ms for script plus layout (no paint), median of 7 fresh pages, headless, at load average 10 to 24. "Noise" means the two ranges overlap.
+Ordinary React components, the same source for all three libraries, and the same DOM checked for each. Times are ms for script plus layout (no paint), median of 7 fresh pages, headless, at load average 9 to 20. "Noise" means the two ranges overlap.
 
-- Chromium: 9 clearly faster than React, 0 clearly slower, 7 within noise.
-- Firefox: 13 clearly faster than React, 0 clearly slower, 3 within noise.
+- Chromium: 5 clearly faster than React, 0 clearly slower, 11 within noise.
+- Firefox: 12 clearly faster than React, 0 clearly slower, 4 within noise.
 
 | Operation | Chromium: Graftdom | React | Preact | vs React | Firefox: Graftdom | React | Preact | vs React |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Create 1,000 rows | 9.91 | 10.4 | 11.6 | **1.05x faster** | 14.4 | 20.5 | 20.7 | **1.42x faster** |
-| Replace 1,000 rows | 14.0 | 13.5 | 16.1 | 1.04x slower (noise) | 17.6 | 24.0 | 24.4 | **1.36x faster** |
-| Update every 10th row | 2.42 | 2.61 | 2.77 | 1.08x faster (noise) | 2.96 | 3.72 | 3.54 | **1.26x faster** |
-| Select row | 0.24 | 0.24 | 0.37 | 1.00x faster (noise) | 0.18 | 0.52 | 0.56 | **2.89x faster** |
-| Swap 2 rows | 0.86 | 9.38 | 0.94 | **10.97x faster** | 1.50 | 14.0 | 1.74 | **9.35x faster** |
-| Remove row | 0.78 | 0.79 | 0.91 | 1.01x faster (noise) | 1.32 | 1.76 | 1.76 | **1.33x faster** |
-| Reverse 1,000 rows | 8.35 | 9.59 | 10.9 | **1.15x faster** | 11.4 | 14.5 | 13.5 | **1.27x faster** |
-| Prepend 1,000 rows | 11.6 | 12.1 | 15.2 | **1.04x faster** | 14.8 | 22.7 | 23.4 | **1.53x faster** |
-| Append 1,000 rows | 11.5 | 12.3 | 13.2 | **1.06x faster** | 15.2 | 22.7 | 22.9 | **1.49x faster** |
-| Create 10,000 rows | 113.8 | 221.6 | 129.0 | **1.95x faster** | 165.5 | 388.9 | 207.7 | **2.35x faster** |
-| Clear 1,000 rows | 1.38 | 1.76 | 1.16 | **1.28x faster** | 2.34 | 5.12 | 2.28 | **2.19x faster** |
-| One leaf updates among 1,000 | 0.12 | 0.22 | 0.14 | **1.76x faster** | 0.08 | 0.26 | 0.06 | **3.25x faster** |
-| Context change, 1,000 consumers | 2.11 | 2.07 | 2.62 | 1.02x slower (noise) | 2.64 | 2.82 | 3.58 | 1.07x faster (noise) |
-| Mount 1,000 with effects | 4.43 | 5.19 | 4.72 | **1.17x faster** | 5.76 | 8.12 | 6.42 | **1.41x faster** |
-| Show a 1,000-item subtree | 5.10 | 5.11 | 5.75 | 1.00x faster (noise) | 6.86 | 7.62 | 8.20 | 1.11x faster (noise) |
-| Type in input above 1,000 memo items | 0.20 | 0.17 | 0.29 | 1.21x slower (noise) | 0.28 | 0.40 | 0.32 | 1.43x faster (noise) |
+| Create 1,000 rows | 10.6 | 10.4 | 11.8 | 1.02x slower (noise) | 15.1 | 20.2 | 20.7 | **1.34x faster** |
+| Replace 1,000 rows | 14.7 | 13.9 | 16.3 | 1.06x slower (noise) | 17.6 | 23.9 | 24.5 | **1.36x faster** |
+| Update every 10th row | 2.64 | 2.87 | 2.81 | 1.09x faster (noise) | 3.14 | 3.66 | 3.48 | 1.17x faster (noise) |
+| Select row | 0.25 | 0.23 | 0.38 | 1.11x slower (noise) | 0.22 | 0.50 | 0.54 | **2.27x faster** |
+| Swap 2 rows | 0.93 | 9.10 | 0.97 | **9.78x faster** | 1.54 | 13.8 | 1.86 | **8.97x faster** |
+| Remove row | 0.80 | 0.78 | 0.92 | 1.03x slower (noise) | 1.36 | 1.86 | 1.70 | **1.37x faster** |
+| Reverse 1,000 rows | 8.85 | 9.50 | 11.0 | 1.07x faster (noise) | 11.7 | 14.3 | 13.7 | **1.22x faster** |
+| Prepend 1,000 rows | 11.8 | 12.5 | 14.8 | 1.05x faster (noise) | 15.4 | 22.8 | 22.9 | **1.47x faster** |
+| Append 1,000 rows | 12.0 | 12.0 | 13.1 | 1.00x slower (noise) | 15.2 | 22.4 | 22.1 | **1.47x faster** |
+| Create 10,000 rows | 115.9 | 225.5 | 132.3 | **1.95x faster** | 167.8 | 384.2 | 207.2 | **2.29x faster** |
+| Clear 1,000 rows | 1.53 | 1.75 | 1.20 | **1.14x faster** | 2.40 | 5.18 | 2.30 | **2.16x faster** |
+| One leaf updates among 1,000 | 0.13 | 0.20 | 0.14 | **1.64x faster** | 0.08 | 0.34 | 0.08 | **4.25x faster** |
+| Context change, 1,000 consumers | 2.15 | 2.12 | 2.67 | 1.01x slower (noise) | 2.66 | 2.82 | 3.48 | 1.06x faster (noise) |
+| Mount 1,000 with effects | 4.43 | 5.32 | 4.84 | **1.20x faster** | 5.80 | 8.72 | 6.42 | **1.50x faster** |
+| Show a 1,000-item subtree | 5.19 | 5.20 | 5.87 | 1.00x faster (noise) | 7.02 | 7.60 | 8.48 | 1.08x faster (noise) |
+| Type in input above 1,000 memo items | 0.24 | 0.18 | 0.33 | 1.27x slower (noise) | 0.36 | 0.40 | 0.34 | 1.11x faster (noise) |
 
 Heap grew 66 KB over 2,000 mount and unmount cycles in Chromium, with no leaked DOM nodes or listeners.
 

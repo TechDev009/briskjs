@@ -7,8 +7,28 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "ignore": ["dist", "node_modules", "coverage", "docs/*.js", "*.tsbuildinfo"]
+    "ignore": [
+      "dist",
+      "node_modules",
+      "coverage",
+      "docs/*.js",
+      "docs/gallery",
+      "tests.json",
+      "gallery/results.json",
+      "*.tsbuildinfo"
+    ]
   },
+  "overrides": [
+    {
+      "include": ["site/gallery/demos"],
+      "linter": {
+        "rules": {
+          "a11y": { "noLabelWithoutControl": "off" },
+          "suspicious": { "noArrayIndexKey": "off", "noAssignInExpressions": "off" }
+        }
+      }
+    }
+  ],
   "formatter": {
     "enabled": true,
     "indentStyle": "space",

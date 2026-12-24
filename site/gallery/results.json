@@ -1,0 +1,1439 @@
+{
+ "date": "2026-12-24",
+ "browsers": {
+  "chromium": "161.0.8219.4",
+  "firefox": "162.0.1"
+ },
+ "results": [
+  {
+   "lib": "@radix-ui/react-accessible-icon",
+   "category": "radix",
+   "version": "1.2.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-accordion",
+   "category": "radix",
+   "version": "1.3.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-alert-dialog",
+   "category": "radix",
+   "version": "1.2.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-aspect-ratio",
+   "category": "radix",
+   "version": "1.2.4",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-avatar",
+   "category": "radix",
+   "version": "1.3.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-checkbox",
+   "category": "radix",
+   "version": "1.4.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-collapsible",
+   "category": "radix",
+   "version": "1.2.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-context-menu",
+   "category": "radix",
+   "version": "2.5.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-dialog",
+   "category": "radix",
+   "version": "1.3.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-direction",
+   "category": "radix",
+   "version": "1.2.2",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-dropdown-menu",
+   "category": "radix",
+   "version": "2.3.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-hover-card",
+   "category": "radix",
+   "version": "1.3.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-label",
+   "category": "radix",
+   "version": "2.1.21",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-menubar",
+   "category": "radix",
+   "version": "1.3.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-navigation-menu",
+   "category": "radix",
+   "version": "1.4.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-popover",
+   "category": "radix",
+   "version": "1.4.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-portal",
+   "category": "radix",
+   "version": "1.3.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-progress",
+   "category": "radix",
+   "version": "1.2.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-radio-group",
+   "category": "radix",
+   "version": "1.5.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-scroll-area",
+   "category": "radix",
+   "version": "1.4.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-separator",
+   "category": "radix",
+   "version": "1.2.4",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-slider",
+   "category": "radix",
+   "version": "1.7.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-slot",
+   "category": "radix",
+   "version": "1.5.4",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-switch",
+   "category": "radix",
+   "version": "1.4.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-tabs",
+   "category": "radix",
+   "version": "1.2.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-toast",
+   "category": "radix",
+   "version": "1.3.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-toggle",
+   "category": "radix",
+   "version": "1.2.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-toggle-group",
+   "category": "radix",
+   "version": "1.2.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-toolbar",
+   "category": "radix",
+   "version": "1.2.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-tooltip",
+   "category": "radix",
+   "version": "1.5.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@radix-ui/react-visually-hidden",
+   "category": "radix",
+   "version": "1.2.17",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@ariakit/react",
+   "category": "ui",
+   "version": "0.4.44",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@headlessui/react",
+   "category": "ui",
+   "version": "2.2.10",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-aria-components",
+   "category": "ui",
+   "version": "1.23.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "cmdk",
+   "category": "ui",
+   "version": "1.1.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "downshift",
+   "category": "ui",
+   "version": "9.6.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "vaul",
+   "category": "ui",
+   "version": "1.1.2",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "sonner",
+   "category": "ui",
+   "version": "2.0.8",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-hot-toast",
+   "category": "ui",
+   "version": "2.6.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-select",
+   "category": "ui",
+   "version": "5.10.2",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-day-picker",
+   "category": "ui",
+   "version": "10.0.3",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-dropzone",
+   "category": "ui",
+   "version": "20.2.3",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-colorful",
+   "category": "ui",
+   "version": "5.9.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-easy-crop",
+   "category": "ui",
+   "version": "6.2.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "input-otp",
+   "category": "ui",
+   "version": "1.5.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-otp-input",
+   "category": "ui",
+   "version": "3.1.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-number-format",
+   "category": "ui",
+   "version": "5.4.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-textarea-autosize",
+   "category": "ui",
+   "version": "8.5.9",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-tooltip",
+   "category": "ui",
+   "version": "6.0.14",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-tiny-popover",
+   "category": "ui",
+   "version": "8.1.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@floating-ui/react",
+   "category": "ui",
+   "version": "0.27.20",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@floating-ui/react-dom",
+   "category": "ui",
+   "version": "2.1.10",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-call",
+   "category": "ui",
+   "version": "2.0.2",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-focus-lock",
+   "category": "ui",
+   "version": "2.13.7",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-resizable-panels",
+   "category": "ui",
+   "version": "4.27.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "embla-carousel-react",
+   "category": "ui",
+   "version": "8.6.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-loading-skeleton",
+   "category": "ui",
+   "version": "3.5.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-spinners",
+   "category": "ui",
+   "version": "0.17.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-qr-code",
+   "category": "ui",
+   "version": "2.2.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "lucide-react",
+   "category": "ui",
+   "version": "1.94.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-icons",
+   "category": "ui",
+   "version": "5.7.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-markdown",
+   "category": "ui",
+   "version": "10.1.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-wrap-balancer",
+   "category": "ui",
+   "version": "1.1.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-fast-marquee",
+   "category": "ui",
+   "version": "1.6.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "framer-motion",
+   "category": "motion",
+   "version": "15.0.3",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@react-spring/web",
+   "category": "motion",
+   "version": "10.1.2",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@formkit/auto-animate",
+   "category": "motion",
+   "version": "0.11.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@use-gesture/react",
+   "category": "motion",
+   "version": "10.3.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@dnd-kit/core",
+   "category": "motion",
+   "version": "6.3.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@dnd-kit/sortable",
+   "category": "motion",
+   "version": "10.0.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-countup",
+   "category": "motion",
+   "version": "6.5.3",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-type-animation",
+   "category": "motion",
+   "version": "3.2.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-confetti",
+   "category": "motion",
+   "version": "6.4.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-zoom-pan-pinch",
+   "category": "motion",
+   "version": "4.4.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "use-stick-to-bottom",
+   "category": "motion",
+   "version": "1.1.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "zustand",
+   "category": "state",
+   "version": "5.1.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "jotai",
+   "category": "state",
+   "version": "3.1.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@reduxjs/toolkit",
+   "category": "state",
+   "version": "2.16.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-redux",
+   "category": "state",
+   "version": "9.3.2",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "mobx",
+   "category": "state",
+   "version": "7.1.8",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "mobx-react-lite",
+   "category": "state",
+   "version": "5.1.4",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "valtio",
+   "category": "state",
+   "version": "2.3.2",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "xstate",
+   "category": "state",
+   "version": "5.33.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@xstate/react",
+   "category": "state",
+   "version": "6.1.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "nanostores",
+   "category": "state",
+   "version": "1.5.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@nanostores/react",
+   "category": "state",
+   "version": "2.0.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@legendapp/state",
+   "category": "state",
+   "version": "2.1.15",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@preact/signals-react",
+   "category": "state",
+   "version": "3.13.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@tanstack/react-store",
+   "category": "state",
+   "version": "0.11.4",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "immer",
+   "category": "state",
+   "version": "11.2.15",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "use-immer",
+   "category": "state",
+   "version": "0.11.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "use-context-selector",
+   "category": "state",
+   "version": "2.0.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@tanstack/react-query",
+   "category": "data",
+   "version": "5.108.9",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "swr",
+   "category": "data",
+   "version": "2.5.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@tanstack/react-table",
+   "category": "data",
+   "version": "9.3.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@tanstack/react-virtual",
+   "category": "data",
+   "version": "3.15.4",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-window",
+   "category": "data",
+   "version": "2.5.7",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-virtuoso",
+   "category": "data",
+   "version": "4.18.27",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "recharts",
+   "category": "data",
+   "version": "3.11.3",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-hook-form",
+   "category": "data",
+   "version": "7.94.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "formik",
+   "category": "data",
+   "version": "2.4.9",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@tanstack/react-form",
+   "category": "data",
+   "version": "1.33.6",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-router",
+   "category": "data",
+   "version": "8.5.5",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "wouter",
+   "category": "data",
+   "version": "3.13.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "nuqs",
+   "category": "data",
+   "version": "2.10.3",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "i18next",
+   "category": "data",
+   "version": "27.2.15",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-i18next",
+   "category": "data",
+   "version": "18.0.4",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-intl",
+   "category": "data",
+   "version": "13.0.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-helmet-async",
+   "category": "data",
+   "version": "3.2.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-use-websocket",
+   "category": "data",
+   "version": "4.13.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-error-boundary",
+   "category": "data",
+   "version": "6.1.7",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "styled-components",
+   "category": "data",
+   "version": "6.7.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@emotion/react",
+   "category": "data",
+   "version": "11.14.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@mantine/hooks",
+   "category": "hooks",
+   "version": "9.9.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "ahooks",
+   "category": "hooks",
+   "version": "3.11.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-use",
+   "category": "hooks",
+   "version": "17.6.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "usehooks-ts",
+   "category": "hooks",
+   "version": "3.1.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@uidotdev/usehooks",
+   "category": "hooks",
+   "version": "2.4.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "@react-hookz/web",
+   "category": "hooks",
+   "version": "26.1.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "use-debounce",
+   "category": "hooks",
+   "version": "10.1.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "use-local-storage-state",
+   "category": "hooks",
+   "version": "20.0.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "use-memo-one",
+   "category": "hooks",
+   "version": "1.1.3",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "use-constant",
+   "category": "hooks",
+   "version": "2.0.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "use-deep-compare-effect",
+   "category": "hooks",
+   "version": "1.8.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-hotkeys-hook",
+   "category": "hooks",
+   "version": "5.4.0",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-intersection-observer",
+   "category": "hooks",
+   "version": "11.0.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-use-measure",
+   "category": "hooks",
+   "version": "2.1.7",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-responsive",
+   "category": "hooks",
+   "version": "10.0.1",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-timer-hook",
+   "category": "hooks",
+   "version": "4.0.9",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  },
+  {
+   "lib": "react-merge-refs",
+   "category": "hooks",
+   "version": "3.0.2",
+   "chromium": {
+    "status": "same"
+   },
+   "firefox": {
+    "status": "same"
+   }
+  }
+ ]
+}

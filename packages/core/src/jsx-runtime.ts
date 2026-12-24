@@ -101,11 +101,17 @@ export function createElement(
 ): VNode {
   const childCount = children.length;
   const childValue = childCount === 1 ? children[0] : children;
-  if (rawProps == null) {
+  // As in React 19, `createElement` applies `defaultProps` to any type; `jsx` does not.
+  const defaults = (type as { defaultProps?: Record<string, unknown> } | null | undefined)
+    ?.defaultProps;
+  if (rawProps == null && defaults === undefined) {
     return createVNode(type, childCount > 0 ? { children: childValue } : null, null, null);
   }
-  const [clean, key, ref] = extractSpecialProps(rawProps);
+  const [clean, key, ref] = extractSpecialProps(rawProps ?? {});
   if (childCount > 0) clean["children"] = childValue;
+  for (const name in defaults) {
+    if (clean[name] === undefined) clean[name] = defaults?.[name];
+  }
   return createVNode(type, clean, key, ref);
 }
 

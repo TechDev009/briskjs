@@ -87,9 +87,9 @@ function mount(node, options) {
 
 const CASES = [
   {
-    name: "Security default blocks data: and blob: URLs (differs from React 19)",
+    name: "Security default blocks data: outside <img> and blob: URLs (differs from React 19)",
     async run() {
-      const dataUrl = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+      const dataUrl = "data:text/html,hi";
       const blobUrl = "blob:https://example.test/12345";
       let dataBlocked = false;
       let blobBlocked = false;
@@ -98,7 +98,7 @@ const CASES = [
       document.body.appendChild(h1);
       const r1 = ReactDOMClient.createRoot(h1);
       try {
-        ReactDOM.flushSync(() => r1.render(h("img", { src: dataUrl })));
+        ReactDOM.flushSync(() => r1.render(h("a", { href: dataUrl })));
       } catch (err) {
         dataBlocked = err instanceof SecurityViolationError || String(err).includes("data:");
       } finally {

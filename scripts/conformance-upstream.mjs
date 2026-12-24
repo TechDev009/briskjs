@@ -448,8 +448,14 @@ function makeJest(defaultFakeTimers = false) {
     dontMock() {},
     resetModules() {},
     isolateModules(fn) {
-      globalThis.__graftdomIsolateGen = (globalThis.__graftdomIsolateGen || 0) + 1;
-      fn();
+      const outer = globalThis.__graftdomIsolateGen;
+      globalThis.__graftdomIsolateCount = (globalThis.__graftdomIsolateCount || 0) + 1;
+      globalThis.__graftdomIsolateGen = globalThis.__graftdomIsolateCount;
+      try {
+        fn();
+      } finally {
+        globalThis.__graftdomIsolateGen = outer;
+      }
     },
     useFakeTimers: timersApi.useFakeTimers,
     useRealTimers: timersApi.useRealTimers,
@@ -593,6 +599,7 @@ async function runFile(filename) {
     unstable_cancelCallback: (id) => clearTimeout(id),
     unstable_shouldYield: () => false,
     unstable_flushAll: () => {},
+    unstable_flushAllWithoutAsserting: () => {},
   };
 
   const waitStep = async (expected) => {
@@ -655,6 +662,35 @@ async function runFile(filename) {
     }
   };
 
+  // As with Jest, a copy loaded in `isolateModules` has its own scheduler and its own log.
+  const copies = new Map();
+  const isolated = () => {
+    const generation = globalThis.__graftdomIsolateGen;
+    if (!generation) return undefined;
+    let copy = copies.get(generation);
+    if (copy === undefined) {
+      const own = [];
+      const assertLog = (expected) => {
+        const actual = own.splice(0, own.length);
+        if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+          throw new Error(
+            `assertLog mismatch: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
+          );
+        }
+      };
+      const settleThen = async (expected) => {
+        await actImpl(() => {});
+        if (expected !== undefined) assertLog(expected);
+      };
+      copy = {
+        scheduler: { ...SchedulerShim, log: (v) => own.push(v) },
+        utils: { ...InternalTestUtils, assertLog, waitFor: settleThen, waitForAll: settleThen },
+      };
+      copies.set(generation, copy);
+    }
+    return copy;
+  };
+
   const customRequire = (id) => {
     if (id === "react") return reactCjs;
     if (id === "react-dom")
@@ -676,8 +712,10 @@ async function runFile(filename) {
       };
     }
     if (id === "react-dom/test-utils") return { act: actImpl };
-    if (id === "internal-test-utils") return InternalTestUtils;
-    if (id === "scheduler" || id === "scheduler/unstable_mock") return SchedulerShim;
+    if (id === "internal-test-utils") return isolated()?.utils ?? InternalTestUtils;
+    if (id === "scheduler" || id === "scheduler/unstable_mock") {
+      return isolated()?.scheduler ?? SchedulerShim;
+    }
     if (id === "react-dom-bindings/src/events/isEventSupported") return () => true;
     if (id === "util" || id === "stream" || id === "async_hooks")
       return requireFromRepo(`node:${id}`);
@@ -889,6 +927,7 @@ async function runFile(filename) {
   let fail = 0;
   let skip = 0;
   const errors = [];
+  const cases = [];
 
   async function execSuite(s, inheritedBefore, inheritedAfter) {
     const befores = [...inheritedBefore, ...s.beforeEach];
@@ -896,6 +935,7 @@ async function runFile(filename) {
     for (const t of s.tests) {
       if (t.skip || !t.fn) {
         skip++;
+        cases.push({ group: s.name, name: t.name, status: "skip" });
         continue;
       }
       logs.length = 0;
@@ -909,12 +949,14 @@ async function runFile(filename) {
           new Promise((_, rej) => setTimeout(() => rej(new Error("TIMEOUT_2S")), 2000)),
         ]);
         pass++;
+        cases.push({ group: s.name, name: t.name, status: "pass" });
       } catch (e) {
         fail++;
         const msg = String(e?.message ?? e)
           .split("\n")[0]
           .slice(0, Number(process.env["CONFORMANCE_WIDTH"] ?? 120));
         errors.push(`${s.name ? `${s.name} > ` : ""}${t.name}: ${msg}`);
+        cases.push({ group: s.name, name: t.name, status: "fail", note: msg });
       } finally {
         for (const a of afters) {
           try {
@@ -942,7 +984,7 @@ async function runFile(filename) {
   globalThis.MouseEvent = prevMouse;
   console.error = origConsoleError;
 
-  return { filename, pass, fail, skip, loadError, errors };
+  return { filename, pass, fail, skip, loadError, errors, cases };
 }
 
 const activeUncaught = [];
@@ -986,6 +1028,9 @@ const totals = results.reduce(
   { pass: 0, fail: 0, skip: 0, loadErr: 0 },
 );
 console.log("\nTOTALS:", totals);
+if (process.env["CONFORMANCE_JSON"]) {
+  fs.writeFileSync(process.env["CONFORMANCE_JSON"], JSON.stringify(results));
+}
 
 // Group failure categories
 const cats = new Map();

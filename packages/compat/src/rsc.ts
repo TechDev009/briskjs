@@ -122,7 +122,7 @@ function serializeVNode(
       const val = vnode.props[rawKey];
       if (typeof val === "function" || typeof val === "symbol") continue;
       if (needsUrlSanitizing(safeKey, val, tag)) {
-        props[safeKey] = security.sanitizeUrl(val, safeKey);
+        props[safeKey] = security.sanitizeUrl(val, safeKey, tag);
       } else {
         props[safeKey] = serializeValue(val, security);
       }
@@ -221,7 +221,7 @@ function deserializeValue(
         if (isInlineEventAttr(safeKey)) continue;
         const val = rawProps[rawKey];
         if (needsUrlSanitizing(safeKey, val, rec["t"])) {
-          cleanProps[safeKey] = security.sanitizeUrl(val, safeKey);
+          cleanProps[safeKey] = security.sanitizeUrl(val, safeKey, rec["t"]);
         } else {
           cleanProps[safeKey] = decode(val);
         }

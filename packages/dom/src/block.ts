@@ -61,7 +61,7 @@ function applyAttrValue(
     isStrBool
       ? String(val)
       : needsUrlSanitizing(safeKey, val, el.localName)
-        ? security.sanitizeUrl(val, safeKey)
+        ? security.sanitizeUrl(val, safeKey, el.localName)
         : val === true
           ? ""
           : String(val),

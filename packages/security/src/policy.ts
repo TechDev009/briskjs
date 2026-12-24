@@ -26,7 +26,7 @@ export interface SecurityPolicy {
 }
 
 export interface SecuritySink {
-  sanitizeUrl(rawUrl: unknown, attrName: string): SafeUrl;
+  sanitizeUrl(rawUrl: unknown, attrName: string, tag?: string): SafeUrl;
   validatePropKey(key: string): SafePropKey | null;
   sanitizeHtml(rawHtml: string): TrustedHtml;
 }
@@ -73,12 +73,13 @@ export function isSafePropKey(key: string): key is SafePropKey {
 
 export function createSecuritySink(policy: SecurityPolicy = DEFAULT_SECURITY_POLICY): SecuritySink {
   return {
-    sanitizeUrl(input: unknown, attrName: string): SafeUrl {
+    sanitizeUrl(input: unknown, attrName: string, tag?: string): SafeUrl {
       // Stringify once: a second `toString()` could return something else.
       const rawUrl = String(input);
       // Strip control characters and whitespace before scheme inspection
       // to defeat obfuscated payloads like "  ja\tvAscript:alert(1)".
-      const schemeMatch = SCHEME_RE.exec(rawUrl.replace(CTRL_WS_RE, ""));
+      const url = rawUrl.replace(CTRL_WS_RE, "");
+      const schemeMatch = SCHEME_RE.exec(url);
 
       if (!schemeMatch) {
         // Relative URLs ("/path", "./x", "#hash", "?q=1") have no scheme.
@@ -87,6 +88,11 @@ export function createSecuritySink(policy: SecurityPolicy = DEFAULT_SECURITY_POL
 
       const scheme = (schemeMatch[1] ?? "").toLowerCase();
       if (policy.allowedUrlSchemes.has(scheme)) {
+        return rawUrl as SafeUrl;
+      }
+
+      // An image may carry its own bytes: a browser never runs script from an `<img>`.
+      if (tag === "img" && attrName.toLowerCase() === "src" && /^data:image\//i.test(url)) {
         return rawUrl as SafeUrl;
       }
 

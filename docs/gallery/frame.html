@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo</title>
+<style>
+  body { margin: 0; padding: 12px; font: 14px/1.5 system-ui, sans-serif; color: #16181d; background: #fff; }
+  button, input, textarea { font: inherit; }
+  button { padding: 4px 12px; border: 1px solid #c9ced8; border-radius: 6px; background: #f6f7f9; cursor: pointer; }
+  input, textarea { padding: 4px 8px; border: 1px solid #c9ced8; border-radius: 6px; }
+  h2 { margin: 0 0 8px; font-size: 18px; }
+  table { border-collapse: collapse; }
+  th, td { padding: 2px 14px 2px 0; text-align: left; }
+  .swatch { display: block; padding: 8px 12px; border: 1px dashed #9aa3b2; border-radius: 6px; }
+  .box { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; margin-right: 4px; border: 1px solid #c9ced8; border-radius: 4px; }
+  .float { position: fixed; inset: auto 12px 12px 12px; padding: 12px; border: 1px solid #c9ced8; border-radius: 8px; background: #fff; }
+  .float-inline { padding: 8px 12px; border: 1px solid #c9ced8; border-radius: 8px; background: #fff; }
+  .avatar { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #e0e7ff; }
+  .progress { width: 220px; height: 10px; overflow: hidden; border-radius: 99px; background: #e5e7eb; }
+  .progress > * { display: block; height: 100%; background: #2563eb; }
+  .switch { width: 40px; height: 22px; padding: 2px; border-radius: 99px; }
+  .switch > span { display: block; width: 16px; height: 16px; border-radius: 50%; background: #64748b; }
+  .switch[data-state="checked"] > span { margin-left: 18px; background: #2563eb; }
+  .rule { height: 1px; margin: 8px 0; background: #c9ced8; }
+  .rule-v { width: 4px; background: #c9ced8; }
+  .slider { position: relative; display: flex; align-items: center; width: 220px; height: 22px; }
+  .slider-track { position: relative; flex: 1; height: 4px; background: #e5e7eb; }
+  .slider-range { position: absolute; height: 100%; background: #2563eb; }
+  .slider-thumb { display: block; width: 14px; height: 14px; border-radius: 50%; background: #2563eb; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="frame.js"></script>
+</body>
+</html>

@@ -25,7 +25,7 @@ Verified via `scripts/bench.mjs` (1,000 rows, `happy-dom`, production minified, 
 
 | Benchmark | React 19 | Preact | @graftdom VDOM | @graftdom Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `25.71 KB` | `25.71 KB` | **2.62x smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `26.53 KB` | `26.53 KB` | **2.54x smaller** |
 | Create 1,000 rows | `31.75 ms` | `26.72 ms` | `27.60 ms` | `20.98 ms` | **1.15x (VDOM) / 1.51x (Block)** |
 | Update every 10th row | `0.91 ms` | `2.06 ms` | `0.93 ms` | `0.22 ms` | **0.98x (VDOM) / 4.14x (Block)** |
 | Swap 2 rows (1 <-> 998) | `8.12 ms` | `1.89 ms` | `0.97 ms` | `0.38 ms` | **8.37x (VDOM) / 21.37x (Block)** |

@@ -35,6 +35,7 @@ import {
   VNodeFlag,
   acceptsBoolean,
   cssPropertyName,
+  cssValue,
   isBooleanAttr,
   isInlineEventAttr,
   isSafeAttributeName,
@@ -86,65 +87,14 @@ function escapeHtml(raw: string): string {
   return lastIndex !== len ? out + raw.slice(lastIndex) : out;
 }
 
-const UNITLESS_CSS_PROPS: ReadonlySet<string> = new Set([
-  "animationIterationCount",
-  "aspectRatio",
-  "borderImageOutset",
-  "borderImageSlice",
-  "borderImageWidth",
-  "boxFlex",
-  "boxFlexGroup",
-  "boxOrdinalGroup",
-  "columnCount",
-  "columns",
-  "flex",
-  "flexGrow",
-  "flexPositive",
-  "flexShrink",
-  "flexNegative",
-  "flexOrder",
-  "gridArea",
-  "gridRow",
-  "gridRowEnd",
-  "gridRowSpan",
-  "gridRowStart",
-  "gridColumn",
-  "gridColumnEnd",
-  "gridColumnSpan",
-  "gridColumnStart",
-  "fontWeight",
-  "lineClamp",
-  "lineHeight",
-  "opacity",
-  "order",
-  "orphans",
-  "scale",
-  "tabSize",
-  "widows",
-  "zIndex",
-  "zoom",
-  "fillOpacity",
-  "floodOpacity",
-  "stopOpacity",
-  "strokeDasharray",
-  "strokeDashoffset",
-  "strokeMiterlimit",
-  "strokeOpacity",
-  "strokeWidth",
-]);
-
 function serializeStyle(style: Readonly<Record<string, unknown>>): string {
   let out = "";
   for (const key in style) {
     if (!Object.hasOwn(style, key)) continue;
     const val = style[key];
     if (val === null || val === undefined || typeof val === "boolean" || val === "") continue;
-    const isCustom = key.startsWith("--");
     const prop = cssPropertyName(key);
-    const str =
-      typeof val === "number" && val !== 0 && !isCustom && !UNITLESS_CSS_PROPS.has(key)
-        ? `${val}px`
-        : String(val);
+    const str = cssValue(key, val);
     out += out.length === 0 ? `${prop}:${str}` : `;${prop}:${str}`;
   }
   return out;
@@ -456,7 +406,7 @@ function renderAttributes(tag: string, props: VNode["props"], pass: RenderPass):
     }
 
     if (needsUrlSanitizing(safeKey, val, tag)) {
-      out += ` ${attrName}="${escapeHtml(pass.security.sanitizeUrl(val, safeKey))}"`;
+      out += ` ${attrName}="${escapeHtml(pass.security.sanitizeUrl(val, safeKey, tag))}"`;
       continue;
     }
 

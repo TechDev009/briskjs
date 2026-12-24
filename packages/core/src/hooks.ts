@@ -1,6 +1,6 @@
 import { EngineInvariantError } from "@graftdom/shared";
 import { type Context, createContext } from "./context.ts";
-import type { HookOwner, PriorityLane, RefObject, RefTarget } from "./contracts.ts";
+import type { HookOwner, RefObject, RefTarget } from "./contracts.ts";
 
 export type EffectTiming = "insertion" | "layout" | "passive";
 export type EffectCleanup = () => void;
@@ -23,7 +23,11 @@ type StateHook = {
   rd: (prev: unknown, action: unknown) => unknown;
   /** Actions dispatched during render are reduced with the next render's reducer. */
   q?: unknown[];
+  /** The value last rendered, while an update to it is waiting; `NONE` otherwise. */
+  b: unknown;
 };
+
+const NONE: unique symbol = Symbol();
 
 type RefHook = {
   readonly t: 1;
@@ -134,11 +138,13 @@ function createStateSlot<TState, TAction>(
       } else {
         const next = slot.rd(slot.v, action);
         if (Object.is(slot.v, next)) return;
+        if (slot.b === NONE) slot.b = slot.v;
         slot.v = next;
       }
       if (inTransition) markTransitionUpdate();
       owner.scheduleUpdate(inTransition ? "transition" : "default");
     },
+    b: NONE,
   };
   if (deferInRender) slot.q = [];
   ctx.hk[idx] = slot;
@@ -152,6 +158,7 @@ export function useState<T>(
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, 0);
+    slot.b = NONE;
     return [slot.v as T, slot.dp as Dispatch<SetStateAction<T>>];
   }
 
@@ -179,6 +186,7 @@ export function useReducer<TState, TAction, TInit>(
 
   if (existing !== undefined) {
     const slot = assertHookTag(existing, 0);
+    slot.b = NONE;
     slot.rd = reducer as (prev: unknown, action: unknown) => unknown;
     const q = slot.q;
     if (q !== undefined && q.length > 0) {
@@ -328,7 +336,8 @@ export function useSyncExternalStore<T>(
           const nextSnapshot = slot.gs();
           if (!Object.is(slot.sn, nextSnapshot)) {
             slot.sn = nextSnapshot;
-            owner.scheduleUpdate("sync" as PriorityLane);
+            // Batched like any other update: React renders after the handler or effects finish.
+            owner.scheduleUpdate(inTransition ? "transition" : "default");
           }
         };
         const unsubscribe = slot.sb(checkForUpdates);
@@ -620,6 +629,8 @@ interface ActionQueue<TState, TPayload> {
   s: TState;
   a: (state: TState, payload: TPayload) => TState | Promise<TState>;
   readonly p: [ActionQueue<TState, TPayload>["a"], TPayload][];
+  /** An action threw: as in React, this queue runs nothing more. */
+  x?: true;
 }
 
 function drainActions<TState, TPayload>(
@@ -630,6 +641,7 @@ function drainActions<TState, TPayload>(
 ): void {
   const stop = (error: unknown): void => {
     queue.p.length = 0;
+    queue.x = true;
     fail(error);
   };
   let entry = queue.p[0];
@@ -684,7 +696,7 @@ export function useActionState<TState, TPayload = void>(
         throw new EngineInvariantError("Cannot update action state while rendering.");
       }
       // Anything already queued is being drained and will reach this entry.
-      if (queue.p.push([queue.a, payload]) > 1) return;
+      if (queue.x || queue.p.push([queue.a, payload]) > 1) return;
       const commitInTransition = inTransition;
       setIsPending(true);
       const apply = (fn: () => void): void => {
@@ -763,6 +775,22 @@ export function useFormStatus(): FormStatus {
     [channel],
   );
   return useSyncExternalStore(channel.subscribe, getSnapshot, channel.getSnapshot);
+}
+
+/**
+ * Whether every waiting update nets out to what was last rendered, as with a ref callback that
+ * sets `null` and then the same node. React does not commit such a render, and neither do we.
+ */
+export function cancelledOut(hooks: readonly HookSlot[]): boolean {
+  let waiting = false;
+  for (const slot of hooks) {
+    if (slot.t === 5 && !Object.is(slot.sn, slot.gs())) return false;
+    if (slot.t !== 0 || slot.b === NONE) continue;
+    if (!Object.is(slot.b, slot.v)) return false;
+    slot.b = NONE;
+    waiting = true;
+  }
+  return waiting;
 }
 
 /**

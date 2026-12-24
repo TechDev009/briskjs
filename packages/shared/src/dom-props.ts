@@ -20,6 +20,21 @@ export function cssPropertyName(key: string): string {
   return key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`).replace(/^ms-/, "-ms-");
 }
 
+/** React's list of CSS properties whose numbers carry no unit; vendor prefixes are stripped first. */
+const UNITLESS_CSS_PROPS: ReadonlySet<string> = new Set(
+  "animationIterationCount aspectRatio borderImageOutset borderImageSlice borderImageWidth boxFlex boxFlexGroup boxOrdinalGroup columnCount columns flex flexGrow flexPositive flexShrink flexNegative flexOrder gridArea gridRow gridRowEnd gridRowSpan gridRowStart gridColumn gridColumnEnd gridColumnSpan gridColumnStart fontWeight lineClamp lineHeight opacity order orphans scale tabSize widows zIndex zoom fillOpacity floodOpacity stopOpacity strokeDasharray strokeDashoffset strokeMiterlimit strokeOpacity strokeWidth".split(
+    " ",
+  ),
+);
+
+/** A style value as React writes it: a bare number means pixels, unless the property has no unit. */
+export function cssValue(key: string, value: unknown): string {
+  if (key.startsWith("--")) return String(value);
+  if (typeof value !== "number" || value === 0) return String(value).trim();
+  const name = key.replace(/^(?:ms|Moz|Webkit|WebKit)([A-Z])/, (_, c: string) => c.toLowerCase());
+  return UNITLESS_CSS_PROPS.has(name) ? String(value) : `${value}px`;
+}
+
 /**
  * Whether a `true` / `false` value means anything on this attribute. Elsewhere React writes
  * nothing, so `name={true}` does not become `name=""`.

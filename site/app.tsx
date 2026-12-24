@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { BROWSERS, CONFIGS, LIBRARIES, NAME, RESULTS, SIZE, SOURCE } from "./data.ts";
+import { Footer, Header } from "./chrome.tsx";
+import { BROWSERS, CONFIGS, NAME, RESULTS, SIZE, SOURCE } from "./data.ts";
+import { Badges, LIBRARY_RESULTS, Pair, identical } from "./pair.tsx";
 import { Race } from "./race.tsx";
+import { totals } from "./tests.json";
 
 type Spread = { median: number; min: number; max: number };
 
@@ -241,44 +244,79 @@ function Setup() {
   );
 }
 
-function Ecosystem() {
-  const [filter, setFilter] = useState("All");
-  const groups = Object.keys(LIBRARIES);
-  const shown = filter === "All" ? Object.values(LIBRARIES).flat() : (LIBRARIES[filter] ?? []);
+const FEATURED = [
+  "@radix-ui/react-tabs",
+  "recharts",
+  "react-day-picker",
+  "@tanstack/react-table",
+  "react-hook-form",
+  "zustand",
+];
+
+function SideBySide() {
+  const [lib, setLib] = useState(FEATURED[0]);
+  const row = LIBRARY_RESULTS.find((r) => r.lib === lib);
   return (
     <section id="ecosystem">
-      <h2>22 npm libraries, unpatched</h2>
-      <p>One interactive flow each in headless Chromium, with no page errors.</p>
-      <fieldset className="filters" aria-label="Filter libraries">
-        {["All", ...groups].map((g) => (
-          <button type="button" key={g} aria-pressed={g === filter} onClick={() => setFilter(g)}>
-            {g}
+      <h2>Real libraries, side by side</h2>
+      <p>
+        The same source on React 19 and on {NAME}, running live. {LIBRARY_RESULTS.length} libraries
+        are compared this way; <a href="gallery.html">see all of them</a>.
+      </p>
+      <fieldset className="filters" aria-label="Library">
+        {FEATURED.map((name) => (
+          <button type="button" key={name} aria-pressed={name === lib} onClick={() => setLib(name)}>
+            {name}
           </button>
         ))}
       </fieldset>
-      <ul className="libs">
-        {shown.map((name) => (
-          <li key={name}>{name}</li>
-        ))}
-      </ul>
+      {row ? (
+        <>
+          <Pair key={row.lib} row={row} />
+          <Badges row={row} />
+        </>
+      ) : null}
     </section>
+  );
+}
+
+/** The three figures a reader checks first, each linking to its evidence. */
+function Proof() {
+  const same = LIBRARY_RESULTS.filter(identical).length;
+  return (
+    <dl className="stats proof">
+      <div>
+        <dt>
+          <a href="gallery.html">Libraries identical to React</a>
+        </dt>
+        <dd>
+          {same} / {LIBRARY_RESULTS.length}
+        </dd>
+      </div>
+      <div>
+        <dt>
+          <a href="tests.html">React's own react-dom tests</a>
+        </dt>
+        <dd>
+          {totals.upstream.pass} / {totals.upstream.all}
+        </dd>
+      </div>
+      <div>
+        <dt>
+          <a href="tests.html">Our own tests</a>
+        </dt>
+        <dd>
+          {totals.unit.pass} / {totals.unit.all}
+        </dd>
+      </div>
+    </dl>
   );
 }
 
 export function App() {
   return (
     <>
-      <header className="top">
-        <a className="mark" href="#main">
-          {NAME.toLowerCase()}
-        </a>
-        <nav aria-label="Primary">
-          <a href="#numbers">Numbers</a>
-          <a href="#race">Race</a>
-          <a href="#switch">Switch</a>
-          <a href="#limits">Limits</a>
-        </nav>
-      </header>
+      <Header page="home" />
 
       <main id="main">
         <section className="hero">
@@ -293,9 +331,14 @@ export function App() {
               {(SIZE.react / SIZE.ours).toFixed(1)}× smaller than React 19.
             </p>
             <p>Pre-release. This page is a React app running on it.</p>
-            <a className="btn" href="#numbers">
-              See the numbers
-            </a>
+            <div className="actions">
+              <a className="btn btn-hot" href="gallery.html">
+                Compare with React
+              </a>
+              <a className="btn" href="#numbers">
+                See the benchmarks
+              </a>
+            </div>
           </div>
           <dl className="weights">
             {SIZES.map((s) => (
@@ -316,11 +359,12 @@ export function App() {
           </dl>
         </section>
 
+        <Proof />
+        <SideBySide />
         <Scoreboard />
         <Race />
         <Simulated />
         <Setup />
-        <Ecosystem />
 
         <section id="security" className="split">
           <h2>URL and HTML sinks are guarded in the runtime</h2>
@@ -343,8 +387,9 @@ export function App() {
           <h2>What does not match React yet</h2>
           <div>
             <p>
-              On React's own <code>react-dom</code> tests, 765 pass and 33 fail. Every remaining
-              failure is triaged in <code>CONFORMANCE.md</code>.
+              On React's own <code>react-dom</code> tests, {totals.upstream.pass} pass and{" "}
+              {totals.upstream.fail} fail. <a href="tests.html">Every failure is listed</a> with its
+              reason, and none is a known bug. The differences you could notice:
             </p>
             <ul className="facts">
               <li>Development warnings are not emitted.</li>
@@ -357,10 +402,7 @@ export function App() {
         </section>
       </main>
 
-      <footer>
-        <p className="mark">{NAME.toLowerCase()}</p>
-        <p>MIT licensed. Version 0.0.1: run your own test suite before you ship it.</p>
-      </footer>
+      <Footer />
     </>
   );
 }

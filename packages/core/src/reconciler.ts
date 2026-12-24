@@ -33,6 +33,7 @@ import {
   type HookSlot,
   IDLE_FORM_STATUS,
   beginTransitionSuspense,
+  cancelledOut,
   cleanupHooks,
   createFormStatusChannel,
   isInTransition,
@@ -199,7 +200,8 @@ interface MountedComponent<THostNode, TTextNode> {
   lv: boolean;
   ec: boolean;
   ev: unknown;
-  rx?: boolean;
+  /** The contexts this component has read: only a change to one of these re-renders it. */
+  rx?: Set<symbol>;
   rf?: boolean;
   pv?: ProvidedContext;
   /** The last render threw, so `props` are ahead of what is on screen. */
@@ -477,7 +479,8 @@ export function createReconciler<THostNode, TTextNode>(
             "Can only set one of `children` or `props.dangerouslySetInnerHTML`.",
           );
         }
-        if (hydrating && nextProps["suppressHydrationWarning"] === true) continue;
+        // As in React: the server's markup stays, with whatever is already mounted inside it.
+        if (hydrating) continue;
         const htmlObj = nextValue as { readonly __html?: unknown };
         const rawHtml = typeof htmlObj.__html === "string" ? htmlObj.__html : "";
         if (tag === "style") {
@@ -490,7 +493,7 @@ export function createReconciler<THostNode, TTextNode>(
       }
 
       if (needsUrlSanitizing(rawKey, nextValue, tag)) {
-        const safeUrl = host.security.sanitizeUrl(nextValue, rawKey);
+        const safeUrl = host.security.sanitizeUrl(nextValue, rawKey, tag);
         host.setUrlProp(hostNode, safeKey, safeUrl);
         continue;
       }
@@ -584,7 +587,6 @@ export function createReconciler<THostNode, TTextNode>(
     /** Run before any attach, so no ref is set while another still holds the old node. */
     let pendingDetaches: (() => void)[] | null = null;
     let flushScheduled = false;
-    let currentNamespace: string | undefined;
     let hydrationCursors: Map<THostNode, THostNode | TTextNode | null> | null = null;
     let pendingHydrations: MountedSuspense<THostNode, TTextNode>[] | null = null;
     /** Boundary comments hydration has taken: starts being hydrated, and ends already passed. */
@@ -822,10 +824,12 @@ export function createReconciler<THostNode, TTextNode>(
       if (buckets[2].length > 0) {
         const passiveBatch = buckets[2];
         scheduler.schedule("default", () => {
-          flushEffectList(passiveBatch, bubbleErrorToBoundary);
-          if (strictBatch !== null && (strictBatch[0].length > 0 || strictBatch[1].length > 0)) {
-            replayStrictEffects(strictBatch[0], strictBatch[1]);
-          }
+          guarded(() => {
+            flushEffectList(passiveBatch, bubbleErrorToBoundary);
+            if (strictBatch !== null && (strictBatch[0].length > 0 || strictBatch[1].length > 0)) {
+              replayStrictEffects(strictBatch[0], strictBatch[1]);
+            }
+          });
         });
       } else if (strictBatch !== null && strictBatch[0].length > 0) {
         replayStrictEffects(strictBatch[0], strictBatch[1]);
@@ -867,30 +871,38 @@ export function createReconciler<THostNode, TTextNode>(
       if (lane === "transition") transitionNodes.add(node);
       else transitionNodes.delete(node);
 
-      if (lane !== "sync" && hostHooks.ic?.()) {
+      if (hostHooks.ic?.()) {
         continuousDirty.add(node);
         void Promise.resolve().then(() => {
           if (continuousDirty.size === 0) return;
           for (const n of continuousDirty) dirtyComponents.add(n);
           continuousDirty.clear();
-          flushDirtyComponents();
+          guarded(flushDirtyComponents);
         });
         return;
       }
 
       dirtyComponents.add(node);
 
-      if (lane === "sync") {
-        flushDirtyComponents();
-        return;
-      }
-
       if (!flushScheduled) {
         flushScheduled = true;
         scheduler.schedule(lane, () => {
           flushScheduled = false;
-          flushDirtyComponents();
+          guarded(flushDirtyComponents);
         });
+      }
+    }
+
+    /** Work nobody is waiting on: an error would otherwise escape as a stray rejection. */
+    function guarded(work: () => void): void {
+      try {
+        work();
+      } catch (err) {
+        failRoot(err);
+        const { reportError } = globalThis as { reportError?: (error: unknown) => void };
+        if (hostHooks.ou !== undefined) reportUncaughtError(err);
+        else if (reportError !== undefined) reportError(err);
+        else throw err;
       }
     }
 
@@ -911,6 +923,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
         const batch = Array.from(dirtyComponents);
         dirtyComponents.clear();
+        const own = new Map<DirtyNode, ReturnType<typeof createEffectBuckets>>();
         if (batch.length > 1) {
           batch.sort((a, b) => Number(transitionNodes.has(a)) - Number(transitionNodes.has(b)));
         }
@@ -922,6 +935,8 @@ export function createReconciler<THostNode, TTextNode>(
           activeErrorBoundary = errorBoundaryOf.get(node) ?? null;
           activeSuspense = suspenseOf.get(node) ?? null;
           let suspended = false;
+          const shared = pendingEffects;
+          if (batch.length > 1) pendingEffects = createEffectBuckets();
           try {
             if (node.k === K_SUSPENSE) {
               node.c = renderSuspenseChild(node, null);
@@ -931,7 +946,7 @@ export function createReconciler<THostNode, TTextNode>(
               updateClass(node, node.props, null);
             } else {
               node.d = false;
-              node.c = renderComponentChild(node, null);
+              if (!cancelledOut(node.hk)) node.c = renderComponentChild(node, null);
             }
             if (activeSuspense !== null) waitingOn.get(activeSuspense)?.delete(node);
           } catch (err) {
@@ -963,8 +978,13 @@ export function createReconciler<THostNode, TTextNode>(
             setRenderingTransition(prevTrans);
             activeErrorBoundary = prevEB;
             activeSuspense = prevSuspense;
+            if (batch.length > 1) {
+              if (pendingEffects.some((list) => list.length > 0)) own.set(node, pendingEffects);
+              pendingEffects = shared;
+            }
           }
         }
+        if (own.size > 0) queueInCommitOrder(own);
         revealSettled();
         commitEffects();
         if (transitionSuspensesCount === 0 && pendingFormResets !== null) {
@@ -973,6 +993,34 @@ export function createReconciler<THostNode, TTextNode>(
           for (const fn of resets) fn();
         }
       }
+    }
+
+    /**
+     * Components updated apart from each other queued their effects in update order. React runs
+     * them in tree order, children first, so a parent's effect can read what a child's did.
+     */
+    function queueInCommitOrder(own: Map<DirtyNode, ReturnType<typeof createEffectBuckets>>): void {
+      const queue = (node: DirtyNode): void => {
+        const buckets = own.get(node);
+        if (buckets === undefined) return;
+        own.delete(node);
+        buckets.forEach((records, timing) => {
+          for (const record of records) pendingEffects[timing as 0 | 1 | 2].push(record);
+        });
+      };
+      const walk = (node: MountedNode<THostNode, TTextNode> | null | undefined): void => {
+        // The last one left goes at the end wherever it is, so the search can stop.
+        if (node == null || own.size < 2 || node.k === K_TEXT || node.k === K_COMPILED) return;
+        if (node.k === K_ELEMENT || node.k === K_FRAGMENT || node.k === K_PORTAL) {
+          for (const child of node.ch) walk(child);
+          return;
+        }
+        walk(node.c);
+        if (node.k === K_SUSPENSE) walk(node.fb);
+        queue(node);
+      };
+      walk(rootNode);
+      for (const node of own.keys()) queue(node);
     }
 
     /** A transition keeps what is on screen; any other update shows the nearest fallback. */
@@ -1101,7 +1149,8 @@ export function createReconciler<THostNode, TTextNode>(
         sv: hydrationCursors !== null,
         ip: hostHooks.identifierPrefix,
         rc<T>(ctx: Context<T>): T {
-          comp.rx = true;
+          comp.rx ??= new Set();
+          comp.rx.add(ctx._id);
           if (ctx._id === FORM_STATUS_CONTEXT._id) comp.rf = true;
           return readCtx(comp.cx, ctx);
         },
@@ -1120,10 +1169,12 @@ export function createReconciler<THostNode, TTextNode>(
           for (let passes = 0; ; passes += 1) {
             if (passes >= MAX_RENDER_PASSES) throw new EngineInvariantError(TOO_MANY_RENDERS);
             renderUpdated = false;
-            ownEffects = undefined;
             if (strictModeDoubleInvoke) invoke();
             const out = invoke();
-            if (!renderUpdated) return out;
+            if (renderUpdated) continue;
+            // An effect queued by an earlier pass is not queued again, so all passes are kept.
+            if (passes > 0) ownEffects = inHookOrder(comp.hk, ownEffects);
+            return out;
           }
         });
         lastOwnEffects = ownEffects;
@@ -2153,9 +2204,8 @@ export function createReconciler<THostNode, TTextNode>(
 
       if ((flags & VNodeFlag.Element) !== 0) {
         const tag = vnode.type as string;
-        const prevNs = currentNamespace;
-        const elementNs = resolveElementNs(tag, prevNs);
-        const childNs = resolveChildNs(tag, elementNs);
+        // Read from the DOM parent: a re-render or a portal does not pass through the `<svg>`.
+        const elementNs = resolveElementNs(tag, host.childNamespace(parentHost));
 
         const wrapperMode = getHydrationWrapperMode(vnode.props);
         const vt = vnode.props["vt"] as string | undefined;
@@ -2217,7 +2267,7 @@ export function createReconciler<THostNode, TTextNode>(
               adopted = true;
               hydrationCursors.set(el, host.firstChild?.(el) ?? null);
             } else {
-              el = host.createElement(tag, elementNs);
+              el = host.createElement(tag, elementNs, vnode.props);
             }
           } else if (
             elementNs === undefined &&
@@ -2227,7 +2277,7 @@ export function createReconciler<THostNode, TTextNode>(
                 cur !== null &&
                 host.isMatchingElement(cur, "html")))
           ) {
-            el = host.createElement(tag, elementNs);
+            el = host.createElement(tag, elementNs, vnode.props);
           } else {
             reportHydrationMismatch();
             let insertBefore = cur ?? anchor;
@@ -2240,7 +2290,7 @@ export function createReconciler<THostNode, TTextNode>(
             return mountUnhydrated(insertBefore);
           }
         } else {
-          el = host.createElement(tag, elementNs);
+          el = host.createElement(tag, elementNs, vnode.props);
         }
 
         const fb = bindFormAction(tag, vnode.props, contextMap, actionErrorHandler, queueFormReset);
@@ -2260,7 +2310,6 @@ export function createReconciler<THostNode, TTextNode>(
           if (adopted && vnode.props["suppressHydrationWarning"] === true) {
             suppressHydration = true;
           }
-          currentNamespace = childNs;
           try {
             if (isNil(rawChildren) || typeof rawChildren === "boolean") {
               mountedChildren = [];
@@ -2302,7 +2351,6 @@ export function createReconciler<THostNode, TTextNode>(
                     );
             }
           } finally {
-            currentNamespace = prevNs;
             suppressHydration = prevSuppress;
           }
         }
@@ -2466,7 +2514,12 @@ export function createReconciler<THostNode, TTextNode>(
           dirtyComponents.delete(classNode);
         }
         recordBoundaries(classNode);
-        classNode.c = renderClassChild(classNode, anchor);
+        try {
+          classNode.c = renderClassChild(classNode, anchor);
+        } catch (err) {
+          classNode.lv = false;
+          throw err;
+        }
         classNode.f = false;
         if (vnode.ref !== null) scheduleRef(classNode, vnode.ref, instance);
         if (typeof instance.componentDidMount === "function") {
@@ -2504,7 +2557,13 @@ export function createReconciler<THostNode, TTextNode>(
           ev: undefined,
         };
         recordBoundaries(comp);
-        comp.c = renderComponentChild(comp, anchor);
+        try {
+          comp.c = renderComponentChild(comp, anchor);
+        } catch (err) {
+          // It never mounted: a setter kept from this render must not put its output in the DOM.
+          comp.lv = false;
+          throw err;
+        }
         return comp;
       }
 
@@ -2597,49 +2656,43 @@ export function createReconciler<THostNode, TTextNode>(
           applyElementProps(prev.el, prev.props, nextPropsToApply, prev.tg);
           prev.props = nextPropsToApply;
           const rawChildren = prev.tg === "noscript" ? null : vnode.props["children"];
-          const prevNs = currentNamespace;
-          currentNamespace = resolveChildNs(prev.tg, resolveElementNs(prev.tg, prevNs));
-          try {
-            const prevOnly = prev.ch.length === 1 ? prev.ch[0] : undefined;
-            if (
-              isTextVal(rawChildren) &&
-              prevOnly !== undefined &&
-              prevOnly.k === K_TEXT &&
-              prevOnly.key === null
-            ) {
-              const text = String(rawChildren);
-              if (prevOnly.tx !== text) {
-                prevOnly.tx = text;
-                host.setText(prevOnly.el, text);
-              }
-            } else if (
-              isVerifiedVNode(rawChildren) &&
-              rawChildren.type !== REACT_FRAGMENT_SYMBOL &&
-              prevOnly !== undefined
-            ) {
-              prev.ch[0] = patchNormalizedChild(
-                prev.el,
-                prevOnly,
-                rawChildren,
-                null,
-                childContextMap,
-                boundary,
-                `${tp}.0`,
-              );
-            } else {
-              prev.ch = patchChildrenList(
-                prev.el,
-                prev.ch,
-                normalizeChildren(rawChildren),
-                null,
-                childContextMap,
-                boundary,
-                tp,
-                true,
-              );
+          const prevOnly = prev.ch.length === 1 ? prev.ch[0] : undefined;
+          if (
+            isTextVal(rawChildren) &&
+            prevOnly !== undefined &&
+            prevOnly.k === K_TEXT &&
+            prevOnly.key === null
+          ) {
+            const text = String(rawChildren);
+            if (prevOnly.tx !== text) {
+              prevOnly.tx = text;
+              host.setText(prevOnly.el, text);
             }
-          } finally {
-            currentNamespace = prevNs;
+          } else if (
+            isVerifiedVNode(rawChildren) &&
+            rawChildren.type !== REACT_FRAGMENT_SYMBOL &&
+            prevOnly !== undefined
+          ) {
+            prev.ch[0] = patchNormalizedChild(
+              prev.el,
+              prevOnly,
+              rawChildren,
+              null,
+              childContextMap,
+              boundary,
+              `${tp}.0`,
+            );
+          } else {
+            prev.ch = patchChildrenList(
+              prev.el,
+              prev.ch,
+              normalizeChildren(rawChildren),
+              null,
+              childContextMap,
+              boundary,
+              tp,
+              true,
+            );
           }
           if (isSelect) {
             const selVal =
@@ -3116,7 +3169,7 @@ export function createReconciler<THostNode, TTextNode>(
         return;
       }
       syncActivityEffects(node, prevMap, contextMap, qe);
-      if (isContextConsumer(node.type) || node.rx) {
+      if (isContextConsumer(node.type) || anyChanged(node.rx, prevMap, contextMap)) {
         node.d = false;
         node.c = renderComponentChild(node, anchor);
         return;
@@ -3207,6 +3260,31 @@ export function createReconciler<THostNode, TTextNode>(
         return;
       }
       throw err;
+    }
+
+    function tearDown(): void {
+      clearPending();
+      if (rootNode !== null) {
+        unmountNode(rootNode);
+        rootNode = null;
+      }
+      // As in React, `root.unmount()` is done with every cleanup when it returns.
+      runLateCleanups();
+      dirtyComponents.clear();
+      continuousDirty.clear();
+      selectiveMode = false;
+      pendingReplay = null;
+      if (pendingHydrations !== null) {
+        pendingHydrations = null;
+        hostHooks.sp?.(undefined);
+      }
+      pendingMismatch = null;
+      resetPendingCommit();
+    }
+
+    /** As in React, an error no boundary catches takes the whole tree down. */
+    function failRoot(err: unknown): void {
+      if (!isThenable(err)) tearDown();
     }
 
     function resetPendingCommit(): void {
@@ -3378,25 +3456,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
       },
 
-      unmount(): void {
-        clearPending();
-        if (rootNode !== null) {
-          unmountNode(rootNode);
-          rootNode = null;
-        }
-        // As in React, `root.unmount()` is done with every cleanup when it returns.
-        runLateCleanups();
-        dirtyComponents.clear();
-        continuousDirty.clear();
-        selectiveMode = false;
-        pendingReplay = null;
-        if (pendingHydrations !== null) {
-          pendingHydrations = null;
-          hostHooks.sp?.(undefined);
-        }
-        pendingMismatch = null;
-        resetPendingCommit();
-      },
+      unmount: tearDown,
 
       flushSync(): void {
         try {
@@ -3404,6 +3464,7 @@ export function createReconciler<THostNode, TTextNode>(
           flushDirtyComponents();
           scheduler.flushSync();
         } catch (err) {
+          failRoot(err);
           reportUncaughtError(err);
         }
       },
@@ -3455,10 +3516,6 @@ function isReservedProp(k: string): boolean {
 
 function resolveElementNs(tag: string, prevNs: string | undefined): string | undefined {
   return tag === "svg" ? SVG_NAMESPACE : tag === "math" ? MATHML_NAMESPACE : prevNs;
-}
-
-function resolveChildNs(tag: string, elNs: string | undefined): string | undefined {
-  return elNs === SVG_NAMESPACE && tag === "foreignObject" ? undefined : elNs;
 }
 
 function wrapActionFn(
@@ -3587,6 +3644,30 @@ function readCtx<T>(
   ctx: { readonly _id: symbol; readonly _d: T },
 ): T {
   return map.has(ctx._id) ? (map.get(ctx._id) as T) : ctx._d;
+}
+
+/** The queued effects, once each and in the order they are declared. */
+function inHookOrder(
+  hooks: readonly HookSlot[],
+  queued: readonly EffectRecord[] | undefined,
+): EffectRecord[] | undefined {
+  if (queued === undefined) return undefined;
+  const waiting = new Set(queued);
+  const ordered: EffectRecord[] = [];
+  for (const slot of hooks) {
+    if ((slot.t === 3 || slot.t === 5) && waiting.has(slot.rc)) ordered.push(slot.rc);
+  }
+  return ordered;
+}
+
+function anyChanged(
+  read: ReadonlySet<symbol> | undefined,
+  prev: ReadonlyMap<symbol, unknown>,
+  next: ReadonlyMap<symbol, unknown>,
+): boolean {
+  if (read === undefined) return false;
+  for (const id of read) if (!Object.is(prev.get(id), next.get(id))) return true;
+  return false;
 }
 
 function hasOnlyCtxKey(

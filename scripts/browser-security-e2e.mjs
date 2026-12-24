@@ -194,6 +194,13 @@ window.__security = async () => {
       await attempt(counts, problems, label, () => mount(make(payload), label, problems));
     }
   }
+  // React never runs a script it renders on the client; a server-rendered one runs with the page.
+  const scripts = h("div", null,
+    h("script", null, "__xss()"),
+    h("script", { dangerouslySetInnerHTML: { __html: "__xss()" } }),
+    h("script", { src: "data:text/javascript,__xss()" }),
+  );
+  await attempt(counts, problems, "client/script-element", () => mount(scripts, "client/script-element", problems));
   await settle();
   return { ...counts, executed: [...new Set(ran)], problems: [...new Set(problems)] };
 };

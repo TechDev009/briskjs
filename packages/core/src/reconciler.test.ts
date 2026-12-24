@@ -62,6 +62,7 @@ function createHeadlessHost(): {
   const host: HostConfig<FakeElement, FakeText> = {
     security,
     createElement: makeEl,
+    childNamespace: () => undefined,
     createText(content: string): FakeText {
       return { kind: "text", text: content, parent: null };
     },
@@ -306,6 +307,7 @@ describe("Reconciler (headless DIP verification)", () => {
     expect(serialize(rootContainer)).toBe("<root><div>10:1</div></root>");
 
     store.set(42);
+    root.flushSync();
     expect(serialize(rootContainer)).toBe("<root><div>42:1</div></root>");
 
     panelControls.dispatchInc?.("inc");

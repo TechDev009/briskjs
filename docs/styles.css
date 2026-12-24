@@ -59,19 +59,33 @@ pre {
   outline-offset: 3px;
 }
 
-.top,
+.top-in,
 main,
 footer {
   width: min(76rem, 100% - 2 * var(--space-md));
   margin-inline: auto;
 }
 .top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: color-mix(in oklch, var(--color-paper) 86%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--color-rule);
+}
+.top-in {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-sm);
-  padding-block: var(--space-lg);
+  padding-block: var(--space-md);
+}
+html {
+  scroll-padding-top: 5rem;
+}
+.top nav a[aria-current="page"] {
+  color: var(--color-accent);
 }
 .mark {
   font-family: var(--font-display);
@@ -504,6 +518,289 @@ footer {
   *::before {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+/* The two buttons read as a pair: same size, only the fill differs. */
+.actions .btn {
+  display: inline-grid;
+  place-items: center;
+  min-height: 3rem;
+  padding: 0 var(--space-lg);
+  font-size: var(--text-md);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1px;
+  margin-top: var(--space-xl);
+  background: var(--color-rule);
+  border-block: 1px solid var(--color-rule);
+}
+.stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-xs);
+  padding: var(--space-lg) var(--space-md);
+  background: var(--color-paper);
+}
+.stats dd {
+  font: 800 var(--text-xl) / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.stats dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+main > .proof {
+  margin-top: var(--space-2xl);
+}
+
+.page-head {
+  padding-top: var(--space-xl);
+}
+main > .page-head {
+  margin-top: 0;
+}
+.page-head h1 {
+  font-size: clamp(2rem, 5vw, 3.75rem);
+  max-width: 20ch;
+}
+.page-head p {
+  margin-top: var(--space-md);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-xl);
+}
+.toolbar .filters {
+  margin-top: 0;
+}
+input[type="search"] {
+  flex: 1 1 16rem;
+  max-width: 22rem;
+  min-width: 0;
+  font: var(--text-sm) var(--font-body);
+  color: var(--color-ink);
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+  padding: var(--space-sm) var(--space-md);
+}
+
+.cards,
+.files,
+.files ul {
+  list-style: none;
+  padding: 0;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr));
+  gap: var(--space-lg);
+  margin-top: var(--space-xl);
+}
+.card {
+  min-width: 0;
+  padding: var(--space-md);
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs) var(--space-sm);
+}
+.card-head h3 {
+  font: 600 var(--text-sm) var(--font-mono);
+}
+.version {
+  font: 0.75rem var(--font-mono);
+  color: var(--color-ink-2);
+}
+.card-head .badges {
+  margin-left: auto;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+  margin-block: var(--space-sm);
+}
+.pair figcaption {
+  font-size: 0.75rem;
+  color: var(--color-ink-2);
+  margin-bottom: 0.25rem;
+}
+.pair iframe {
+  display: block;
+  width: 100%;
+  height: 15rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: white;
+  color-scheme: light;
+}
+.pair-idle {
+  height: calc(15rem + 1.5rem);
+}
+.badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.badge {
+  font: 0.6875rem / 1 var(--font-mono);
+  white-space: nowrap;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 99px;
+  color: var(--color-ink-2);
+}
+.badge-same,
+.badge-pass {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.badge-pixels,
+.badge-dom,
+.badge-error,
+.badge-fail {
+  border-color: var(--color-warm);
+  color: var(--color-warm);
+}
+.card details {
+  font-size: var(--text-sm);
+}
+.card pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: var(--space-xs);
+}
+.empty {
+  margin-top: var(--space-lg);
+}
+
+.files {
+  margin-top: var(--space-lg);
+  border-top: 1px solid var(--color-rule);
+}
+.file {
+  border-bottom: 1px solid var(--color-rule);
+}
+.file > button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+  width: 100%;
+  padding: var(--space-md) 0;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--color-ink);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.file > button:hover .file-name {
+  color: var(--color-accent);
+}
+.file-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.file-count {
+  white-space: nowrap;
+  color: var(--color-ink-2);
+}
+.file-count.has-fail {
+  color: var(--color-warm);
+}
+.test {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: var(--space-sm);
+  align-items: start;
+  padding: var(--space-xs) 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.test .badge {
+  text-align: center;
+}
+.test-group {
+  color: var(--color-ink-2);
+}
+.test-group::after {
+  content: "›";
+  margin-left: 0.4em;
+}
+.test-note {
+  display: block;
+  color: var(--color-ink-2);
+}
+.test-why {
+  display: block;
+  margin-block: var(--space-xs);
+}
+
+.reasons {
+  width: 100%;
+  max-width: 48rem;
+  margin-top: var(--space-xl);
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  text-align: left;
+}
+.reasons caption {
+  margin-bottom: var(--space-sm);
+  font: 700 var(--text-md) var(--font-display);
+  text-align: left;
+}
+.reasons th,
+.reasons td {
+  padding: var(--space-xs) var(--space-sm) var(--space-xs) 0;
+  border-bottom: 1px solid var(--color-rule);
+  font-family: var(--font-body);
+  text-align: left;
+  vertical-align: top;
+}
+.reasons thead th {
+  color: var(--color-ink-2);
+  font-weight: 400;
+}
+.reasons td:first-child {
+  width: 3.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.reason-none th {
+  color: var(--color-warm);
+}
+
+#ecosystem > .badges {
+  margin-top: var(--space-xs);
+}
+@media (max-width: 40rem) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pair-idle {
+    height: calc(30rem + 3.5rem);
+  }
+  .card-head .badges {
+    margin-left: 0;
   }
 }
 

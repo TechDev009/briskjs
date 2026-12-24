@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 25.75 * 1024, // 26,325 B actual; adds controlled-field restore and cleanup order
+    maxGzipBytes: 26.75 * 1024, // 27,166 B actual; adds uncaught-error and hydration parity
   },
   {
     label: "Full DOM barrel (@graftdom/core + @graftdom/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 28.75 * 1024, // 29,365 B actual; adds controlled-field restore and cleanup order
+    maxGzipBytes: 29.75 * 1024, // 30,246 B actual; adds uncaught-error and hydration parity
   },
   {
     label: "Server SSR (@graftdom/dom/server)",

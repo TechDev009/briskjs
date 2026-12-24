@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { buildGallery } from "./gallery/build.mjs";
 
 const SITE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(SITE, "..");
@@ -61,6 +62,17 @@ await build({
   outfile: join(DOCS, "react19.js"),
 });
 
+// The side-by-side frames are ES modules: they need a server, not file://.
+await buildGallery(join(DOCS, "gallery"), BASELINE);
+for (const page of ["gallery", "tests"]) {
+  await build({
+    ...common,
+    entryPoints: [join(SITE, `${page}-page.tsx`)],
+    format: "iife",
+    outfile: join(DOCS, `${page}.js`),
+  });
+}
+
 const server = await build({
   ...common,
   entryPoints: [join(SITE, "server.tsx")],
@@ -74,15 +86,19 @@ const { html } = await import(`data:text/javascript;base64,${bundle}`);
 copyFileSync(join(SITE, "styles.css"), join(DOCS, "styles.css"));
 copyFileSync(join(SITE, "tokens.css"), join(DOCS, "tokens.css"));
 
-writeFileSync(
-  join(DOCS, "index.html"),
-  `<!doctype html>
+const DESCRIPTION =
+  "A drop-in runtime for React 18 and 19 apps: swap your bundler aliases. Benchmarks, library comparisons and test results, losses included.";
+
+const document = (file, title, body, script) =>
+  writeFileSync(
+    join(DOCS, file),
+    `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Graftdom: a drop-in runtime for React 18 and 19 apps</title>
-<meta name="description" content="Swap your bundler aliases and ship a 25.01 KB runtime. Measured against React 19, wins and losses included.">
+<title>${title}</title>
+<meta name="description" content="${DESCRIPTION}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
@@ -90,10 +106,14 @@ writeFileSync(
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div id="root">${html}</div>
-<script src="app.js"></script>
+<div id="root">${body}</div>
+<script src="${script}"></script>
 </body>
 </html>
 `,
-);
+  );
+
+document("index.html", "Graftdom: a drop-in runtime for React 18 and 19 apps", html, "app.js");
+document("gallery.html", "Graftdom: libraries, side by side with React 19", "", "gallery.js");
+document("tests.html", "Graftdom: every test, passing and failing", "", "tests.js");
 console.log("docs/ built");

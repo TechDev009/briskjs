@@ -4,6 +4,7 @@ import {
   DOM_PROPERTY_ATTRIBUTES,
   acceptsBoolean,
   cssPropertyName,
+  cssValue,
   extractEventSpec,
   isBooleanAttr,
   isEventPropName,
@@ -37,7 +38,7 @@ function applyStyleObject(el: Element, prev: unknown, next: unknown): void {
       if (prevStyle !== undefined && Object.is(prevStyle[key], val)) continue;
       const prop = cssPropertyName(key);
       if (val == null || typeof val === "boolean" || val === "") style.removeProperty(prop);
-      else style.setProperty(prop, String(val));
+      else style.setProperty(prop, cssValue(key, val));
     }
   }
 }
@@ -99,13 +100,9 @@ function setControlledValue(el: Element, nextValue: unknown): void {
     }
     return;
   }
-  if (t === "OPTION") {
-    if (isInvalid) {
-      el.removeAttribute("value");
-    } else {
-      (el as HTMLOptionElement).value = str;
-    }
-  }
+  // Everywhere else (option, button, li, progress) `value` is an ordinary attribute.
+  if (isInvalid) el.removeAttribute("value");
+  else el.setAttribute("value", str);
 }
 
 const managedForms = new WeakSet<Element>();
@@ -248,11 +245,35 @@ export function createDomHostConfig(
   return {
     security,
 
-    createElement(tag: string, namespace?: string): Element {
+    createElement(tag: string, namespace?: string, props?: Record<string, unknown>): Element {
+      // As in React, a client-rendered script never runs, unless it is an async `src` resource.
+      // One the parser made counts as already started, so the browser leaves it alone.
+      if (
+        tag === "script" &&
+        namespace === undefined &&
+        !(
+          props?.["async"] &&
+          typeof props["src"] === "string" &&
+          !props["onLoad"] &&
+          !props["onError"]
+        )
+      ) {
+        const box = doc.createElement("div");
+        box.innerHTML = "<script></script>";
+        return box.removeChild(box.firstChild as Element);
+      }
       const el =
         namespace !== undefined ? doc.createElementNS(namespace, tag) : doc.createElement(tag);
       if (el.tagName === "FORM") managedForms.add(el);
       return el;
+    },
+
+    childNamespace(parent: Element): string | undefined {
+      const ns = parent.namespaceURI;
+      if (ns === "http://www.w3.org/2000/svg") {
+        return parent.localName === "foreignObject" ? undefined : ns;
+      }
+      return ns === "http://www.w3.org/1998/Math/MathML" ? ns : undefined;
     },
 
     createText(content: string): Text {

@@ -2,6 +2,7 @@ export {
   acceptsBoolean,
   BOOLEAN_ATTRIBUTES,
   cssPropertyName,
+  cssValue,
   DOM_PROPERTY_ATTRIBUTES,
   extractEventSpec,
   isBooleanAttr,

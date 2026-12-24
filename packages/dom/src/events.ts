@@ -137,6 +137,7 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
   let pendingHydrationHandler:
     | ((target: Element, replay?: (() => void) | false) => boolean)
     | undefined;
+  const replayed = new WeakSet<Event>();
   let composingTarget: Element | null = null;
   let compositionAttached = false;
 
@@ -318,12 +319,8 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
     return true;
   }
 
-  function dispatchDelegated(
-    eventName: string,
-    nativeEvent: Event,
-    capture: boolean,
-    replaying = false,
-  ): boolean {
+  function dispatchDelegated(eventName: string, nativeEvent: Event, capture: boolean): boolean {
+    const replaying = replayed.has(nativeEvent);
     const rawTarget = nativeEvent.target;
     if (rawTarget === null || typeof rawTarget !== "object" || (rawTarget as Node).nodeType !== 1) {
       return false;
@@ -369,13 +366,13 @@ export function createDomEventBridge(rootContainer: Element | Document): DomEven
       const over = eventName === "mouseover" || eventName === "pointerover";
       const out = eventName === "mouseout" || eventName === "pointerout";
       if (pendingHydrationHandler !== undefined && capture && !replaying) {
+        // A real event, as in React, so a root nested inside or around this one sees it too.
         const replay = over
           ? (): void => {
-              if (!rootContainer.contains(targetEl)) {
-                targetEl.dispatchEvent(new Event(eventName, { bubbles: true }));
-              } else if (!dispatchDelegated(eventName, nativeEvent, true, true)) {
-                dispatchDelegated(eventName, nativeEvent, false, true);
-              }
+              const Clone = nativeEvent.constructor as new (type: string, init: Event) => Event;
+              const clone = new Clone(eventName, nativeEvent);
+              replayed.add(clone);
+              targetEl.dispatchEvent(clone);
             }
           : out
             ? false

@@ -2,14 +2,22 @@
 /** Expected values are what React 19 produces for the same components. */
 import {
   Component,
+  Suspense,
+  createContext,
+  createPortal,
+  forwardRef,
   createElement as h,
+  startTransition,
+  useActionState,
+  useContext,
   useEffect,
   useLayoutEffect,
   useState,
+  useSyncExternalStore,
 } from "@graftdom/compat";
 import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
 import { renderToString } from "@graftdom/dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const roots: { unmount(): void }[] = [];
 afterEach(() => {
@@ -17,9 +25,9 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function mount(element: unknown) {
+function mount(element: unknown, options?: Parameters<typeof createRoot>[1]) {
   const container = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(container);
+  const root = createRoot(container, options);
   roots.push(root);
   flushSync(() => root.render(element));
   return { container, root };
@@ -108,6 +116,302 @@ describe("effect cleanup order", () => {
     flushSync(hide);
     flushSync(() => {});
     expect(container.textContent).toBe("cleanup failed");
+  });
+});
+
+describe("a component that never mounted", () => {
+  it("is not rendered into the DOM by a setter kept from its failed render", async () => {
+    let fail = true;
+    let resolve = (): void => {};
+    const waiting = new Promise<void>((r) => {
+      resolve = r;
+    });
+    let set = (_: string): void => {};
+    function Child() {
+      const [text, setText] = useState("Hello");
+      set = setText;
+      if (fail) throw waiting;
+      return text;
+    }
+    const { container } = mount(h("div", null, h(Suspense, { fallback: "Loading" }, h(Child))));
+    flushSync(() => set("Hi"));
+    expect(container.textContent).toBe("Loading");
+    fail = false;
+    resolve();
+    await waiting;
+    await new Promise((r) => setTimeout(r, 0));
+    flushSync(() => {});
+    expect(container.textContent).toBe("Hello");
+  });
+});
+
+describe("an update that throws with no error boundary", () => {
+  it("is reported to onUncaughtError and takes the tree down", async () => {
+    const reported: string[] = [];
+    let fail = (): void => {};
+    function App() {
+      const [bad, setBad] = useState(false);
+      fail = () => setBad(true);
+      if (bad) throw new Error("boom");
+      return h("b", null, "ok");
+    }
+    const { container } = mount(h(App), {
+      onUncaughtError: (error) => void reported.push((error as Error).message),
+    });
+    fail();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reported).toEqual(["boom"]);
+    expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("useActionState", () => {
+  it("runs no further action once one has thrown, as React cancels them", () => {
+    const ran: string[] = [];
+    let dispatch = (_: string): void => {};
+    function App() {
+      const [state, run] = useActionState((_state: string, next: string) => {
+        ran.push(next);
+        throw new Error("x");
+      }, "idle");
+      dispatch = run;
+      return h("b", null, state);
+    }
+    mount(h(App), { onUncaughtError: () => {} });
+    flushSync(() => startTransition(() => dispatch("first")));
+    flushSync(() => startTransition(() => dispatch("after the error")));
+    expect(ran).toEqual(["first"]);
+  });
+});
+
+describe("effects of components updated together", () => {
+  it("run in tree order, children first, whatever order they were updated in", () => {
+    const log: string[] = [];
+    const bump: Record<string, () => void> = {};
+    function useTrace(name: string) {
+      const [n, setN] = useState(0);
+      bump[name] = () => setN((v) => v + 1);
+      useLayoutEffect(() => void log.push(`${name}${n}`));
+    }
+    function Leaf({ name }: { name: string }) {
+      useTrace(name);
+      return null;
+    }
+    const leaves = h("u", null, h(Leaf, { name: "A" }), h(Leaf, { name: "B" }));
+    function Parent() {
+      useTrace("P");
+      return h("b", null, leaves);
+    }
+    mount(h(Parent));
+    log.length = 0;
+    flushSync(() => {
+      bump["P"]?.();
+      bump["B"]?.();
+      bump["A"]?.();
+    });
+    expect(log).toEqual(["A1", "B1", "P1"]);
+  });
+});
+
+describe("a store update", () => {
+  let value = 0;
+  const listeners = new Set<() => void>();
+  const subscribe = (f: () => void) => {
+    listeners.add(f);
+    return () => listeners.delete(f);
+  };
+  const set = (next: number) => {
+    value = next;
+    for (const f of listeners) f();
+  };
+  function Item() {
+    return h(
+      "i",
+      null,
+      useSyncExternalStore(subscribe, () => value),
+    );
+  }
+
+  it("is batched with the other updates of the same event handler", () => {
+    value = 0;
+    const { container } = mount(h(Item));
+    flushSync(() => {});
+    flushSync(() => {
+      set(1);
+      expect(container.textContent).toBe("0");
+    });
+    expect(container.textContent).toBe("1");
+  });
+
+  it("renders after the remaining layout effects, not in the middle of them", () => {
+    value = 0;
+    const seen: (string | null)[] = [];
+    function App() {
+      const [n, setN] = useState(0);
+      useLayoutEffect(() => setN(1), []);
+      useLayoutEffect(() => {
+        if (n !== 1) return;
+        set(1);
+        seen.push(document.querySelector("i")?.textContent ?? null);
+      }, [n]);
+      return h(Item);
+    }
+    const { container } = mount(h(App));
+    flushSync(() => {});
+    expect(seen).toEqual(["0"]);
+    expect(container.textContent).toBe("1");
+  });
+});
+
+describe("data: URLs", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+
+  it("are allowed for an image's src, on the client and the server", () => {
+    const { container } = mount(h("img", { src: png }));
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(png);
+    expect(renderToString(h("img", { src: png }))).toContain(png);
+  });
+
+  it("stay blocked everywhere else", () => {
+    for (const vnode of [
+      h("img", { src: "data:text/html,x" }),
+      h("iframe", { src: png }),
+      h("a", { href: png }),
+      h("script", { src: png }),
+    ]) {
+      expect(() => renderToString(vnode)).toThrow("Blocked disallowed URL scheme");
+    }
+  });
+});
+
+describe("SVG namespace", () => {
+  it("holds for elements added by a later render, and through a portal", () => {
+    let show = (): void => {};
+    let layer: Element | null = null;
+    function Late() {
+      const [on, setOn] = useState(false);
+      show = () => setOn(true);
+      return on ? h("rect", { id: "late" }) : null;
+    }
+    function App() {
+      const [g, setG] = useState<Element | null>(null);
+      layer = g;
+      return h(
+        "div",
+        null,
+        h("svg", null, h(Late), h("g", { ref: setG })),
+        g && createPortal(h("circle", { id: "portal" }), g),
+      );
+    }
+    const { container } = mount(h(App));
+    flushSync(() => {});
+    flushSync(show);
+    expect(layer).not.toBeNull();
+    for (const id of ["late", "portal"]) {
+      expect(container.querySelector(`#${id}`)?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+    }
+  });
+});
+
+describe("an update during render", () => {
+  it("keeps the effects of the pass it replaces", () => {
+    const log: string[] = [];
+    function App() {
+      const [n, setN] = useState(0);
+      if (n === 0) setN(1);
+      useLayoutEffect(() => void log.push("layout"), []);
+      useEffect(() => void log.push("passive"), []);
+      useEffect(() => void log.push(`n=${n}`), [n]);
+      return null;
+    }
+    mount(h(App));
+    flushSync(() => {});
+    expect(log).toEqual(["layout", "passive", "n=1"]);
+  });
+});
+
+describe("skipped renders", () => {
+  it("stops when updates cancel out, as with a new ref callback on every render", () => {
+    let renders = 0;
+    function App() {
+      const [, setNode] = useState<Element | null>(null);
+      renders += 1;
+      return h("i", { ref: (el: Element | null) => setNode(el) });
+    }
+    mount(h(App));
+    flushSync(() => {});
+    expect(renders).toBeLessThanOrEqual(3);
+  });
+
+  it("re-renders a context reader only when a context it read changes", () => {
+    const Fixed = createContext("fixed");
+    const Changing = createContext(0);
+    let renders = 0;
+    let bump = (): void => {};
+    function Reader() {
+      useContext(Fixed);
+      renders += 1;
+      return null;
+    }
+    const reader = h(Reader);
+    function App() {
+      const [n, setN] = useState(0);
+      bump = () => setN(1);
+      return h(Changing.Provider, { value: n }, reader);
+    }
+    mount(h(App));
+    renders = 0;
+    flushSync(bump);
+    expect(renders).toBe(0);
+  });
+
+  it("applies defaultProps in createElement, to forwardRef too", () => {
+    const Field = forwardRef((props: { label?: string }) => h("b", null, props.label));
+    (Field as unknown as { defaultProps: object }).defaultProps = { label: "default" };
+    const { container } = mount(h(Field));
+    expect(container.textContent).toBe("default");
+  });
+});
+
+describe("style and value", () => {
+  const style = {
+    width: 200,
+    margin: -1,
+    opacity: 0.5,
+    zIndex: 3,
+    WebkitLineClamp: 2,
+    flex: 1,
+    top: 0,
+    "--gap": 4,
+  };
+  const expected = {
+    width: "200px",
+    margin: "-1px",
+    opacity: "0.5",
+    "z-index": "3",
+    "-webkit-line-clamp": "2",
+    top: "0",
+    "--gap": "4",
+  };
+
+  it("gives bare numbers a px unit only where the property has one", () => {
+    // happy-dom accepts `width: 200`, which a browser drops, so record what is written.
+    const written: Record<string, string> = {};
+    const proto = Object.getPrototypeOf(document.createElement("div").style) as CSSStyleDeclaration;
+    const spy = vi.spyOn(proto, "setProperty").mockImplementation((name, value) => {
+      written[name] = String(value);
+    });
+    mount(h("div", { style }));
+    spy.mockRestore();
+    expect(written).toMatchObject(expected);
+  });
+
+  it("writes `value` on elements that are not form fields", () => {
+    const { container } = mount(
+      h("div", null, h("button", { value: "on" }, "x"), h("progress", { value: 0.6 })),
+    );
+    expect(get(container, "button").getAttribute("value")).toBe("on");
+    expect(get(container, "progress").getAttribute("value")).toBe("0.6");
   });
 });
 

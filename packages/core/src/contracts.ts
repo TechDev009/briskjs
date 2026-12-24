@@ -58,7 +58,9 @@ export interface Scheduler {
  */
 export interface HostConfig<THostNode, TTextNode = THostNode> {
   readonly security: SecuritySink;
-  createElement(tag: string, namespace?: string): THostNode;
+  createElement(tag: string, namespace?: string, props?: Record<string, unknown>): THostNode;
+  /** The namespace that elements placed inside `parent` belong to; `undefined` for HTML. */
+  childNamespace(parent: THostNode): string | undefined;
   createText(content: string): TTextNode;
   setText(node: TTextNode, content: string): void;
   insertBefore(parent: THostNode, child: THostNode | TTextNode, anchor: THostNode | null): void;
