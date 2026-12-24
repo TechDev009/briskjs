@@ -1468,7 +1468,7 @@ describe("@reactant/dom Phase 1 browser integration", () => {
     root.unmount();
   });
 
-  it("mounts, updates, and exits <ViewTransition> with viewTransitionName wrapper when named", async () => {
+  it("mounts, updates, and exits <ViewTransition>, naming its child element when named", async () => {
     const { ViewTransition } = await import("@reactant/core");
     const events: string[] = [];
 
@@ -1489,8 +1489,10 @@ describe("@reactant/dom Phase 1 browser integration", () => {
       ),
     );
     flushSync();
-    const wrapper = host.firstElementChild as HTMLElement;
-    expect(wrapper.style.display).toBe("contents");
+    // A `display: contents` wrapper is never captured, so the name goes on the child itself.
+    const child = host.firstElementChild as HTMLElement;
+    expect(child.tagName).toBe("SPAN");
+    expect(child.style.getPropertyValue("view-transition-name")).toBe("hero");
     expect(events).toEqual(["enter:hero"]);
 
     root.render(

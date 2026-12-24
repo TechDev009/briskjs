@@ -144,6 +144,35 @@ describe("updates inside a hydrated wrapper", () => {
     });
   }
 
+  const names = (main: HTMLElement): string[] =>
+    [...main.children].map(
+      (el) => `${el.tagName}:${(el as HTMLElement).style.getPropertyValue("view-transition-name")}`,
+    );
+
+  it("names the elements of a hydrated <ViewTransition>, including ones a child swaps in", async () => {
+    let swap: () => void = () => {};
+    const Swaps = (): unknown => {
+      const [swapped, setSwapped] = useState(false);
+      swap = () => setSwapped(true);
+      return createElement(swapped ? "em" : "u", null, "c");
+    };
+    const { main, set } = await hydrateState(false, (more) =>
+      createElement(
+        ViewTransition,
+        { name: "hero" },
+        i("y"),
+        createElement(Swaps, null),
+        createElement(ViewTransition, { name: "inner" }, b),
+        more ? i("z") : null,
+      ),
+    );
+    expect(names(main)).toEqual(["I:hero", "U:hero_1", "B:inner"]);
+    set(true);
+    swap();
+    flushSync();
+    expect(names(main)).toEqual(["I:hero", "EM:hero_1", "B:inner", "I:hero_2"]);
+  });
+
   type Mode = "hidden" | "visible";
   let grow: (more: boolean) => void = () => {};
   const Grow = (): unknown => {

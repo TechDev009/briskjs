@@ -116,8 +116,10 @@ interface MountedFragment<THostNode, TTextNode> {
   ch: MountedNode<THostNode, TTextNode>[];
   /** A list of children rather than a `<Fragment>` element. */
   im?: boolean;
-  /** A wrapper the server wrote no element for: its children sit in the host parent. */
+  /** A wrapper with no element of its own: its children sit in the host parent. */
   vw?: boolean;
+  /** `view-transition-name` for such a wrapper's nearest host elements. */
+  vt?: string | undefined;
 }
 
 interface MountedPortal<THostNode, TTextNode> {
@@ -577,6 +579,7 @@ export function createReconciler<THostNode, TTextNode>(
     const claimedMarkers = new WeakSet<object>();
     const hiddenWrappers = new Set<MountedSuspense<THostNode, TTextNode>>();
     let sawDehydrated = false;
+    const namedWrappers = new Set<MountedFragment<THostNode, TTextNode>>();
     type HostValues = Map<THostNode | TTextNode, unknown>;
     let ihNode: MountedSuspense<THostNode, TTextNode> | null = null;
     let ihFailed: MountedSuspense<THostNode, TTextNode> | null = null;
@@ -819,6 +822,8 @@ export function createReconciler<THostNode, TTextNode>(
       for (const node of hiddenWrappers) {
         hideSuspendedElements(node.c as MountedNode<THostNode, TTextNode>, node.h as HostValues);
       }
+      // Each commit, since a child can swap its elements on its own. Before layout effects.
+      namedWrappers.forEach(nameHostNodes);
       flushEffectList(buckets[1], bubbleErrorToBoundary);
       flushMismatch();
       hostHooks.cm?.();
@@ -1144,6 +1149,26 @@ export function createReconciler<THostNode, TTextNode>(
       ) {
         markSubtreeStale(mounted.c);
       }
+    }
+
+    /** Names the nearest host nodes, suffixed to stay unique. A nested named wrapper keeps its own. */
+    function nameHostNodes(wrapper: MountedFragment<THostNode, TTextNode>): void {
+      let count = 0;
+      const visit = (node: MountedNode<THostNode, TTextNode> | null | undefined): void => {
+        if (!node || node.k === K_TEXT || node.k === K_PORTAL) return;
+        if (node.k === K_FRAGMENT) {
+          if (!node.vt) node.ch.forEach(visit);
+        } else if (node.k === K_ELEMENT || node.k === K_COMPILED) {
+          const el = node.k === K_ELEMENT ? node.el : node.bk.firstHostNode();
+          host.setProp(el as THostNode, "style" as SafePropKey, undefined, {
+            viewTransitionName: count ? `${wrapper.vt}_${count}` : wrapper.vt,
+          });
+          count += 1;
+        } else {
+          visit((node.k === K_SUSPENSE && node.fb) || node.c);
+        }
+      };
+      wrapper.ch.forEach(visit);
     }
 
     function hideSuspendedElements(
@@ -2101,11 +2126,16 @@ export function createReconciler<THostNode, TTextNode>(
         const childNs = resolveChildNs(tag, elementNs);
 
         const wrapperMode = getHydrationWrapperMode(vnode.props);
-        if (wrapperMode === 1 && (inClientFallback || hydrationCursors !== null)) {
-          return {
+        const vt = vnode.props["vt"] as string | undefined;
+        if (
+          wrapperMode === 1 &&
+          (vt !== undefined || inClientFallback || hydrationCursors !== null)
+        ) {
+          const wrapper: MountedFragment<THostNode, TTextNode> = {
             k: K_FRAGMENT,
             key: vnode.key,
             vw: true,
+            vt,
             ch: mountChildren(
               parentHost,
               normalizeChildren(vnode.props["children"]),
@@ -2115,6 +2145,8 @@ export function createReconciler<THostNode, TTextNode>(
               tp,
             ),
           };
+          if (vt) namedWrappers.add(wrapper);
+          return wrapper;
         }
 
         /** For content the server did not write: mount it as a client render at `at`. */
@@ -2480,7 +2512,7 @@ export function createReconciler<THostNode, TTextNode>(
         return prev.k === K_SUSPENSE;
       }
       if ((flags & VNodeFlag.Fragment) !== 0) {
-        return prev.k === K_FRAGMENT;
+        return prev.k === K_FRAGMENT && !prev.vt;
       }
       if ((flags & VNodeFlag.Portal) !== 0) {
         return prev.k === K_PORTAL && prev.cn === (vnode as PortalVNode).container;
@@ -2593,6 +2625,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
 
         if (prev.k === K_FRAGMENT) {
+          prev.vt = vnode.props["vt"] as string | undefined;
           const at = positionAfter(prev, anchor);
           prev.ch = patchChildrenList(
             parentHost,
@@ -3061,6 +3094,7 @@ export function createReconciler<THostNode, TTextNode>(
         if (remove) node.bk.unmount();
       } else if (node.k === K_ELEMENT || node.k === K_FRAGMENT || node.k === K_PORTAL) {
         if (node.k === K_PORTAL) node.bd.release?.();
+        namedWrappers.delete(node as MountedFragment<THostNode, TTextNode>);
         if (node.k === K_ELEMENT) {
           detachRef(node.ref, node.rc);
           if (!remove) {
