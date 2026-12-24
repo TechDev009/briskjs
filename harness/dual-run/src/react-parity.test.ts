@@ -18,6 +18,7 @@ import {
 } from "@graftdom/compat";
 import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
 import { renderToString } from "@graftdom/dom/server";
+import { STRICT_SECURITY_POLICY } from "@graftdom/security";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const roots: { unmount(): void }[] = [];
@@ -514,15 +515,65 @@ describe("data: URLs", () => {
     expect(renderToString(h("img", { src: png }))).toContain(png);
   });
 
-  it("stay blocked everywhere else", () => {
+  it("stay blocked everywhere else under the strict policy", () => {
     for (const vnode of [
       h("img", { src: "data:text/html,x" }),
       h("iframe", { src: png }),
       h("a", { href: png }),
       h("script", { src: png }),
     ]) {
-      expect(() => renderToString(vnode)).toThrow("Blocked disallowed URL scheme");
+      expect(() => renderToString(vnode, { securityPolicy: STRICT_SECURITY_POLICY })).toThrow(
+        "Blocked disallowed URL scheme",
+      );
     }
+  });
+});
+
+describe("hydration mismatches without a handler", () => {
+  const hydrate = async (server: string, element: unknown) => {
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    const container = document.createElement("div");
+    container.innerHTML = server;
+    hydrateRoot(container, element);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    vi.unstubAllGlobals();
+    return { reported, html: container.innerHTML.replace(/<!--.*?-->/g, "") };
+  };
+
+  it("are reported once, as React does", async () => {
+    const { reported, html } = await hydrate("<p>b</p>", h("p", null, "a"));
+    expect(reported).toHaveBeenCalledTimes(1);
+    expect(html).toBe("<p>a</p>");
+  });
+
+  it("leave nodes after the root's content alone and say nothing", async () => {
+    const { reported, html } = await hydrate("<p>a</p><i>added</i>", h("p", null, "a"));
+    expect(reported).not.toHaveBeenCalled();
+    expect(html).toBe("<p>a</p><i>added</i>");
+  });
+});
+
+describe("URL schemes by default", () => {
+  const blocked =
+    "javascript:throw new Error('React has blocked a javascript: URL as a security precaution.')";
+
+  it("are left alone, and javascript: is replaced without failing the render", () => {
+    const view = () =>
+      h(
+        "p",
+        null,
+        h("a", { id: "app", href: "cursor://open" }),
+        h("a", { id: "file", href: "blob:https://x/1" }),
+        h("a", { id: "js", href: "javascript:alert(1)" }),
+      );
+    const { container } = mount(h(view, null));
+    expect(container.querySelector("#app")?.getAttribute("href")).toBe("cursor://open");
+    expect(container.querySelector("#file")?.getAttribute("href")).toBe("blob:https://x/1");
+    expect(container.querySelector("#js")?.getAttribute("href")).toBe(blocked);
+    const server = document.createElement("div");
+    server.innerHTML = renderToString(h(view, null));
+    expect(server.innerHTML).toBe(container.innerHTML);
   });
 });
 

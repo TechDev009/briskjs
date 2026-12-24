@@ -14,9 +14,9 @@ Apple M3 Max (16 cores), Node 26.15.1, React 19.3.1, Preact 11.3.0, on 2026-12-2
 
 | React 19 | Graftdom | Preact |
 | ---: | ---: | ---: |
-| 67.32 KB | 28.12 KB | 4.56 KB |
+| 67.32 KB | 28.24 KB | 4.56 KB |
 
-The full DOM barrel is 31.41 KB. Preact is far smaller than both.
+The full DOM barrel is 31.54 KB. Preact is far smaller than both.
 
 ### Compatibility
 
@@ -161,6 +161,7 @@ await build({
 Every remaining upstream test failure is triaged in [`CONFORMANCE.md`](CONFORMANCE.md).
 
 - Development warnings are not emitted.
+- A `<Suspense>` boundary the server failed to render is client-rendered without reporting an error.
 - Hydration pauses between `<Suspense>` boundaries, not inside one: [split very large lists](COMPATIBILITY.md) into several.
 - After a failed render only the component that threw is retried; React redoes the whole tree.
 - Under `ReactDOM.render`, `setState` in a timeout or promise is batched; React 18 applies it at once.
@@ -181,7 +182,7 @@ Every remaining upstream test failure is triaged in [`CONFORMANCE.md`](CONFORMAN
 
 - `dangerouslySetInnerHTML` is raw by default, as in React, so never pass it untrusted input. Set `allowRawHtml: false` or `trustedHtmlSanitizer` to [lock it down](SECURITY.md#locking-down-raw-html).
 - `<style>` content is written as text, never parsed as HTML.
-- `javascript:` URLs are neutralised on client render and on hydration.
+- Only `javascript:` URLs are blocked, as in React: the URL is replaced and rendering goes on. To allow just `http`, `https`, `mailto` and `tel`, [opt in to the strict policy](SECURITY.md#restricting-url-schemes).
 
 Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 

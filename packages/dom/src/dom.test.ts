@@ -149,15 +149,15 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
     root.unmount();
   });
 
-  it("blocks javascript: hrefs in DOM rendering via SecuritySink", () => {
+  it("replaces javascript: hrefs in DOM rendering via SecuritySink", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
 
-    expect(() => root.render(createElement("a", { href: "javascript:alert(1)" }, "bad"))).toThrow(
-      SecurityViolationError,
+    root.render(createElement("a", { href: "javascript:alert(1)" }, "bad"));
+    expect(container.querySelector("a")?.getAttribute("href")).toContain(
+      "React has blocked a javascript: URL",
     );
-    expect(container.querySelector("a")).toBeNull();
   });
 
   it("mounts, updates, swaps, reorders, and clears keyed rows via createDomCompiledBlockListFactory", async () => {
@@ -245,7 +245,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
     list.dispose();
   });
 
-  it("blocks javascript: URLs and __proto__ keys inside compiled block factories", async () => {
+  it("replaces javascript: URLs and rejects __proto__ keys inside compiled block factories", async () => {
     const { createDomCompiledBlockFactory } = await import("./block.ts");
     expect(() =>
       createDomCompiledBlockFactory('<a href="">link</a>', [
@@ -258,7 +258,8 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
     ]);
     const container = document.createElement("div");
     const block = factory(["javascript:alert(1)"]);
-    expect(() => block.mount(container, null)).toThrow(SecurityViolationError);
+    block.mount(container, null);
+    expect(container.innerHTML).toContain("React has blocked a javascript: URL");
   });
 
   it("hoists <title>, <meta>, and <link> into head in renderToStringWithHead", async () => {
@@ -341,9 +342,11 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
     await Promise.resolve();
     expect(capturedName).toBe("alice");
 
-    expect(() =>
-      root.render(createElement("button", { formAction: "javascript:alert(1)" }, "Bad")),
-    ).toThrow(SecurityViolationError);
+    root.render(createElement("button", { formAction: "javascript:alert(1)" }, "Bad"));
+    flushSync();
+    expect(container.querySelector("button")?.getAttribute("formaction")).toContain(
+      "React has blocked a javascript: URL",
+    );
 
     root.unmount();
   });
@@ -376,12 +379,10 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
       "/entry.js",
     );
 
-    expect(() => preload("javascript:alert(1)", { as: "script" }, document)).toThrow(
-      SecurityViolationError,
-    );
-    expect(() => preconnect("data:text/html,hi", undefined, document)).toThrow(
-      SecurityViolationError,
-    );
+    preload("javascript:alert(1)", { as: "script" }, document);
+    expect(
+      document.head.querySelector('link[rel="preload"][as="script"]')?.getAttribute("href"),
+    ).toContain("React has blocked a javascript: URL");
   });
 
   it("tracks overlapping async useTransition actions and React 19 useDeferredValue initialValue", async () => {

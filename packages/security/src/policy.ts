@@ -18,7 +18,12 @@ export class SecurityViolationError extends EngineInvariantError {
 }
 
 export interface SecurityPolicy {
-  readonly allowedUrlSchemes: ReadonlySet<string>;
+  /**
+   * Schemes to allow; anything else is a violation. Absent, URLs follow React: only `javascript:` is
+   * replaced, and rendering never fails.
+   */
+  readonly allowedUrlSchemes?: ReadonlySet<string>;
+  /** Only read with `allowedUrlSchemes`. */
   readonly allowUnsafeDataUrls: boolean;
   readonly strictThrowOnViolation: boolean;
   readonly allowRawHtml?: boolean;
@@ -47,11 +52,20 @@ const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional control-char stripping for URL sanitization
 const CTRL_WS_RE = /[\x00-\x20\x7f-\x9f]/g;
 
+// React's replacement, word for word, so code that looks for it keeps working.
+const BLOCKED_JAVASCRIPT_URL =
+  "javascript:throw new Error('React has blocked a javascript: URL as a security precaution.')";
+
 export const DEFAULT_SECURITY_POLICY: SecurityPolicy = {
-  allowedUrlSchemes: new Set(["http", "https", "mailto", "tel"]),
   allowUnsafeDataUrls: false,
   strictThrowOnViolation: true,
   allowRawHtml: true,
+};
+
+/** Opt-in: a short list of URL schemes, and a throw on any other. */
+export const STRICT_SECURITY_POLICY: SecurityPolicy = {
+  ...DEFAULT_SECURITY_POLICY,
+  allowedUrlSchemes: new Set(["http", "https", "mailto", "tel"]),
 };
 
 export function isUrlAttribute(attrName: string): boolean {
@@ -87,7 +101,11 @@ export function createSecuritySink(policy: SecurityPolicy = DEFAULT_SECURITY_POL
       }
 
       const scheme = (schemeMatch[1] ?? "").toLowerCase();
-      if (policy.allowedUrlSchemes.has(scheme)) {
+      const allowed = policy.allowedUrlSchemes;
+      if (allowed === undefined) {
+        return (scheme === "javascript" ? BLOCKED_JAVASCRIPT_URL : rawUrl) as SafeUrl;
+      }
+      if (allowed.has(scheme)) {
         return rawUrl as SafeUrl;
       }
 

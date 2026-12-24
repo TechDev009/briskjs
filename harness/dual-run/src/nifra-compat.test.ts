@@ -15,6 +15,7 @@ import {
 } from "@graftdom/core";
 import { flushSync, hydrateRoot } from "@graftdom/dom";
 import { renderToReadableStream } from "@graftdom/dom/server";
+import { STRICT_SECURITY_POLICY } from "@graftdom/security";
 import { afterEach, describe, expect, it } from "vitest";
 
 async function readStreamText(stream: ReadableStream<Uint8Array>): Promise<string> {
@@ -195,12 +196,14 @@ describe("@nifrajs/web-react adapter compatibility patterns", () => {
     );
     expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
 
-    // 2. Dangerous URLs are strictly rejected under default policy
+    // 2. Dangerous URLs are rejected under the strict policy
     const xssUrlPayload =
       '0:{"$":"el","t":"a","p":{"href":"javascript:alert(1)","title":"Bad"},"k":null}\n';
-    await expect(createFromReadableStream(makeStream(xssUrlPayload))).rejects.toThrow(
-      'Blocked disallowed URL scheme "javascript:" in attribute "href".',
-    );
+    await expect(
+      createFromReadableStream(makeStream(xssUrlPayload), {
+        securityPolicy: STRICT_SECURITY_POLICY,
+      }),
+    ).rejects.toThrow('Blocked disallowed URL scheme "javascript:" in attribute "href".');
 
     // 3. Inline event handlers are stripped while safe attributes pass through
     const eventHandlerPayload =

@@ -25,7 +25,7 @@ Verified via `scripts/bench.mjs` (1,000 rows, `happy-dom`, production minified, 
 
 | Benchmark | React 19 | Preact | @graftdom VDOM | @graftdom Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `28.12 KB` | `28.12 KB` | **2.39x smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `28.24 KB` | `28.24 KB` | **2.38x smaller** |
 | Create 1,000 rows | `31.75 ms` | `26.72 ms` | `27.60 ms` | `20.98 ms` | **1.15x (VDOM) / 1.51x (Block)** |
 | Update every 10th row | `0.91 ms` | `2.06 ms` | `0.93 ms` | `0.22 ms` | **0.98x (VDOM) / 4.14x (Block)** |
 | Swap 2 rows (1 <-> 998) | `8.12 ms` | `1.89 ms` | `0.97 ms` | `0.38 ms` | **8.37x (VDOM) / 21.37x (Block)** |
@@ -164,6 +164,7 @@ Tracked intentionally to avoid hot-path allocations or extra bundle weight in pr
   | 20 boundaries, CPU slowed 4x | 33 ms | 26 ms |
 
   The whole list takes somewhat longer to finish when split: 85 to 98 ms, or 283 to 347 ms slowed 4x.
+- **Recoverable errors (`packages/dom/src/client.ts`):** hydration mismatches and retried renders go to `reportError` by default, as in React. A boundary the server failed to render is reported only when the server sent a message, which production servers do not; React reports it either way.
 - **`captureOwnerStack` (`packages/compat/src/index.ts`):** Dev-only stack helper; returns `null` (matching production React).
 - **`ReactDOM.render` batching (`packages/dom/src/legacy.ts`):** React 18 applies `setState` at once outside its own events and lifecycles; here it is batched as under `createRoot`. Wrap in `flushSync` to read the DOM straight after.
 - **Hidden `<Activity>` (`packages/core/src/reconciler.ts`):** hidden node by node with no added element, and rendered in a later task; refs, effects and class lifecycles run on hide and show as in React. Differences: a large hidden tree renders in one task, where React can split it; `act` does not wait for it.

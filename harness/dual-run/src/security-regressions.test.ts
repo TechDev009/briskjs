@@ -83,13 +83,18 @@ describe("URL sanitizing", () => {
     { "xlink:href": JS_URL },
   ];
 
-  it("blocks disguised javascript: URLs on every sink", () => {
+  it("replaces disguised javascript: URLs on every sink", () => {
     for (const props of disguised) {
       const element = createElement("a", props);
-      expect(() => renderToString(element)).toThrow(SecurityViolationError);
-      expect(() => mount(element)).toThrow(SecurityViolationError);
-      expect(() => mountBlockSpread(props)).toThrow(SecurityViolationError);
-      expect(() => encodeReply(element)).toThrow(SecurityViolationError);
+      for (const out of [
+        renderToString(element),
+        mount(element).innerHTML,
+        mountBlockSpread(props).innerHTML,
+        String(encodeReply(element)),
+      ]) {
+        expect(out).toContain("React has blocked a javascript: URL");
+        expect(out).not.toContain("alert(1)");
+      }
     }
   });
 
@@ -205,13 +210,13 @@ describe("streaming SSR teardown", () => {
 
   it("treats <object data> as a URL, and data elsewhere as plain text", () => {
     const url = "javascript:alert(1)";
-    expect(() => renderToString(createElement("object", { data: url }))).toThrow(
-      /dangerous_url|Blocked/,
+    expect(renderToString(createElement("object", { data: url }))).toContain(
+      "React has blocked a javascript: URL",
     );
-    const root = createRoot(document.createElement("div"));
-    expect(() => flushSync(() => root.render(createElement("object", { data: url })))).toThrow(
-      /Blocked/,
-    );
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    flushSync(() => root.render(createElement("object", { data: url })));
+    expect(host.innerHTML).toContain("React has blocked a javascript: URL");
     expect(renderToString(createElement("div", { data: url }))).toContain(url);
   });
 });

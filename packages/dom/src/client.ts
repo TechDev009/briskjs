@@ -56,6 +56,12 @@ function isContinuousNativeEvent(win?: Window | null): boolean {
   return typeof evt?.type === "string" && CONTINUOUS_EVENTS.test(evt.type);
 }
 
+// React's default: the error reaches `window.onerror` and error trackers, and rendering goes on.
+function reportRecoverable(error: unknown): void {
+  if (typeof reportError === "function") reportError(error);
+  else console.error(error);
+}
+
 function createInternalRoot(
   container: Element | Document,
   options: CreateRootOptions,
@@ -76,7 +82,7 @@ function createInternalRoot(
   const reconciler = createReconciler(host, scheduler, {
     oc: options.onCaughtError,
     ou: options.onUncaughtError,
-    ore: options.onRecoverableError,
+    ore: options.onRecoverableError ?? reportRecoverable,
     nr: options.legacyRoot,
     oh: options.onHydrated,
     od: options.onDeleted,
@@ -212,7 +218,8 @@ function reportServerSuspenseAborts(
       else if (n.nodeType === 1) walk(n);
     }
   };
-  walk(container);
+  // An abort message rides on a `<template>`, so most pages skip the walk.
+  if (container.querySelector("template") !== null) walk(container);
   return reported;
 }
 
@@ -226,12 +233,12 @@ export function hydrateRoot(
   initialChildren: unknown,
   options: CreateRootOptions = {},
 ): DomRoot {
-  const err = options.onRecoverableError;
+  const err = options.onRecoverableError ?? reportRecoverable;
   return createInternalRoot(
     container,
     options,
     initialChildren,
-    err && reportServerSuspenseAborts(container, err) ? undefined : err,
+    reportServerSuspenseAborts(container, err) ? undefined : err,
     true,
   );
 }

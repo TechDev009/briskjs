@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SECURITY_POLICY, SecurityViolationError, createSecuritySink } from "./policy.ts";
+import {
+  DEFAULT_SECURITY_POLICY,
+  STRICT_SECURITY_POLICY,
+  SecurityViolationError,
+  createSecuritySink,
+} from "./policy.ts";
 
 describe("SecuritySink XSS & prototype-pollution fuzz suite", () => {
-  const strictSink = createSecuritySink(DEFAULT_SECURITY_POLICY);
+  const strictSink = createSecuritySink(STRICT_SECURITY_POLICY);
 
   it("blocks 100+ obfuscated dangerous URI payloads", () => {
     const schemes = ["javascript", "vbscript", "data", "JAVASCRIPT", "JaVaScRiPt", "VbScRiPt"];

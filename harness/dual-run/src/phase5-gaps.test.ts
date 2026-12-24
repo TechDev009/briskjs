@@ -12,7 +12,7 @@ import {
 import { useFormStatus } from "@graftdom/dom";
 import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
 import { renderToReadableStream, renderToStaticMarkup, renderToString } from "@graftdom/dom/server";
-import { DEFAULT_SECURITY_POLICY } from "@graftdom/security";
+import { STRICT_SECURITY_POLICY } from "@graftdom/security";
 import { Window } from "happy-dom";
 import { describe, expect, it } from "vitest";
 
@@ -91,12 +91,13 @@ describe("Phase 5: React 19 hooks, true in-place hydration, form actions & conte
   it("hydrateRoot recovers from DOM mismatch via onRecoverableError and enforces URL security", () => {
     const { container, cleanup } = setupDom();
     try {
-      // Strict default policy throws on dangerous javascript: URL during hydration
+      // The strict policy throws on a javascript: URL during hydration
       container.innerHTML = '<a id="strict" href="javascript:alert(1)">Bad</a>';
       expect(() => {
         hydrateRoot(
           container,
           createElement("a", { id: "strict", href: "javascript:alert(1)" }, "Bad"),
+          { securityPolicy: STRICT_SECURITY_POLICY },
         );
         flushSync();
       }).toThrow(/Blocked disallowed URL scheme/);
@@ -117,7 +118,7 @@ describe("Phase 5: React 19 hooks, true in-place hydration, form actions & conte
           createElement("a", { id: "lnk", href: "javascript:alert(1)" }, "Link"),
         ),
         {
-          securityPolicy: { ...DEFAULT_SECURITY_POLICY, strictThrowOnViolation: false },
+          securityPolicy: { ...STRICT_SECURITY_POLICY, strictThrowOnViolation: false },
           onRecoverableError: (err) => errors.push(err),
         },
       );
@@ -262,10 +263,12 @@ describe("Phase 5: React 19 hooks, true in-place hydration, form actions & conte
       flushSync();
       expect(container.querySelector("#status")?.textContent).toBe("saved:ada|ready");
 
-      // String javascript: form action is blocked by default strict security policy
-      expect(() =>
-        root.render(createElement("form", { id: "bad", action: "javascript:alert(1)" })),
-      ).toThrow(/Blocked disallowed URL scheme/);
+      // A string javascript: form action is replaced, as React does
+      root.render(createElement("form", { id: "bad", action: "javascript:alert(1)" }));
+      flushSync();
+      expect(container.querySelector("#bad")?.getAttribute("action")).toContain(
+        "React has blocked a javascript: URL",
+      );
 
       root.unmount();
     } finally {
@@ -311,9 +314,11 @@ describe("Phase 5: React 19 hooks, true in-place hydration, form actions & conte
       { className: "post" },
       createElement("a", { href: "javascript:evil()" }, "<script>alert(1)</script>"),
     );
-    expect(() => renderToStaticMarkup(vnode)).toThrow(/Blocked disallowed URL scheme/);
+    expect(() => renderToStaticMarkup(vnode, { securityPolicy: STRICT_SECURITY_POLICY })).toThrow(
+      /Blocked disallowed URL scheme/,
+    );
     const html = renderToStaticMarkup(vnode, {
-      securityPolicy: { ...DEFAULT_SECURITY_POLICY, strictThrowOnViolation: false },
+      securityPolicy: { ...STRICT_SECURITY_POLICY, strictThrowOnViolation: false },
     });
     expect(html).toBe(
       '<article class="post"><a href="about:blank">&lt;script&gt;alert(1)&lt;/script&gt;</a></article>',

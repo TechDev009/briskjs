@@ -40,12 +40,7 @@ function Counter({ start }: { start: number }) {
 }
 
 function blocksScriptUrl(): boolean {
-  try {
-    createSecuritySink().sanitizeUrl("javascript:alert(1)", "href");
-    return false;
-  } catch {
-    return true;
-  }
+  return !createSecuritySink().sanitizeUrl("javascript:alert(1)", "href").includes("alert");
 }
 
 export function run(host: Element) {

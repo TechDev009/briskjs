@@ -6,7 +6,7 @@ Security is a first-class invariant in `@graftdom/*`, not an opt-in plugin.
 
 - **`dangerouslySetInnerHTML` is NOT blocked by default:** As in React, raw HTML strings are injected unescaped. Passing untrusted input to it is an XSS vulnerability unless you lock it down as shown below.
 - **Safe `<style>` text sink:** `<style>` elements write through safe text-node sinks rather than raw HTML parsing.
-- **URL sanitization on render and hydration:** `href`, `src`, `action`, `formAction`, and similar URL attributes are sanitized against dangerous schemes (such as `javascript:`) during both client rendering and SSR hydration.
+- **`javascript:` URLs are blocked:** in `href`, `src`, `action`, `formAction` and similar attributes, on client render, server render and hydration. As in React, the URL is replaced and rendering goes on. Other schemes, including `data:`, pass through unless you [restrict them](#restricting-url-schemes).
 - **Strict TypeScript & audited unsafe boundary:** Production packages enforce zero `any`, zero non-null assertions, and confine any low-level casts to `packages/core/src/unsafe.ts`.
 
 ## Locking Down Raw HTML
@@ -25,6 +25,20 @@ renderToString(element, { securityPolicy });
 - `allowRawHtml: false` makes every raw HTML string throw `SecurityViolationError`.
 - `trustedHtmlSanitizer` runs all raw HTML through your sanitizer instead.
 - The policy is per root and per render call. `createDomCompiledBlockFactory` does not inherit it; pass it a sink from `createSecuritySink(securityPolicy)`.
+
+## Restricting URL Schemes
+
+`STRICT_SECURITY_POLICY` allows `http`, `https`, `mailto`, `tel`, relative URLs and `data:image/` on `<img>`, and throws `SecurityViolationError` on anything else:
+
+```ts
+import { STRICT_SECURITY_POLICY } from "@graftdom/security";
+
+createRoot(container, { securityPolicy: STRICT_SECURITY_POLICY });
+renderToString(element, { securityPolicy: STRICT_SECURITY_POLICY });
+```
+
+- Add schemes with `allowedUrlSchemes`. With `strictThrowOnViolation: false` a refused URL becomes `about:blank`.
+- The `preload`, `preinit` and `preconnect` family does not take a policy: it blocks `javascript:` only.
 
 ## Supported Versions
 

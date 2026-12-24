@@ -1,7 +1,6 @@
 import {
   type SafePropKey,
   type SafeUrl,
-  SecurityViolationError,
   type TrustedHtml,
   createSecuritySink,
 } from "@graftdom/security";
@@ -318,14 +317,13 @@ describe("Reconciler (headless DIP verification)", () => {
     expect(listeners.size).toBe(0);
   });
 
-  it("hard-blocks javascript: URLs during element prop patching", () => {
-    const { host, rootContainer } = createHeadlessHost();
+  it("replaces javascript: URLs during element prop patching", () => {
+    const { host, rootContainer, serialize } = createHeadlessHost();
     const reconciler = createReconciler(host, createMicrotaskScheduler());
     const root = reconciler.createRoot(rootContainer);
 
-    expect(() => root.render(createElement("a", { href: "javascript:alert(1)" }, "evil"))).toThrow(
-      SecurityViolationError,
-    );
+    root.render(createElement("a", { href: "javascript:alert(1)" }, "evil"));
+    expect(serialize(rootContainer)).toContain("React has blocked a javascript: URL");
   });
 
   it("time-slices default before transition lanes and yields after frameBudgetMs", async () => {

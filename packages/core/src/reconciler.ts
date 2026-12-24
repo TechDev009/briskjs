@@ -3789,8 +3789,12 @@ export function createReconciler<THostNode, TTextNode>(
                 host.removeNode(cur);
                 cur = next;
               }
-            } else {
+            } else if (hydrationReported) {
+              // After a mismatch patched in place, what is left over is the server's stale markup.
               trimHydrationSiblings(container);
+            } else {
+              // As in React, nodes after matching content stay: extensions and analytics add them.
+              hydrationCursors?.delete(container);
             }
           } catch (err) {
             resetPendingCommit();

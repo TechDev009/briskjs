@@ -14,4 +14,5 @@ export {
   type SecuritySink,
   SecurityViolationError,
   type SecurityViolationKind,
+  STRICT_SECURITY_POLICY,
 } from "./policy.ts";

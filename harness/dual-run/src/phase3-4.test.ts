@@ -2,7 +2,6 @@
 import { createCompiledBlockVNode, createElement, useState } from "@graftdom/core";
 import { createDomCompiledBlockFactory, createRoot, flushSync, hydrateRoot } from "@graftdom/dom";
 import { renderToReadableStream, renderToString } from "@graftdom/dom/server";
-import { SecurityViolationError } from "@graftdom/security";
 import { afterEach, describe, expect, it } from "vitest";
 
 describe("Phase 3 compiled fast-path & Phase 4 SSR/hydration", () => {
@@ -50,9 +49,10 @@ describe("Phase 3 compiled fast-path & Phase 4 SSR/hydration", () => {
     expect(article?.querySelector("h2")?.textContent).toBe("Updated");
 
     // Verify compiled block attr slots also enforce SecuritySink
-    expect(() =>
+    flushSync(() =>
       root.render(createCompiledBlockVNode(cardBlock, ["Bad", "javascript:alert(1)"])),
-    ).toThrow(SecurityViolationError);
+    );
+    expect(container.innerHTML).toContain("React has blocked a javascript: URL");
 
     root.unmount();
     expect(container.innerHTML).toBe("");
@@ -91,10 +91,10 @@ describe("Phase 3 compiled fast-path & Phase 4 SSR/hydration", () => {
     }
     expect(streamed).toContain("<h1>Streamed</h1>");
 
-    // SSR also hard-blocks javascript: URIs
-    expect(() =>
-      renderToString(createElement("a", { href: "javascript:alert(1)" }, "evil")),
-    ).toThrow(SecurityViolationError);
+    // SSR replaces javascript: URIs too
+    expect(renderToString(createElement("a", { href: "javascript:alert(1)" }, "evil"))).toContain(
+      "React has blocked a javascript: URL",
+    );
 
     // Hydrate into live interactive root
     const host = document.createElement("div");

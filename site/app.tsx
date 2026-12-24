@@ -370,7 +370,8 @@ export function App() {
           <h2>URL and HTML sinks are guarded in the runtime</h2>
           <ul className="facts">
             <li>
-              <code>javascript:</code> URLs are neutralised on client render and on hydration.
+              Only <code>javascript:</code> URLs are blocked, as in React. Opt in to
+              <code> STRICT_SECURITY_POLICY</code> to restrict schemes further.
             </li>
             <li>
               <code>&lt;style&gt;</code> content is written as text, never parsed as HTML.

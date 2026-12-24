@@ -95,14 +95,17 @@ window.__xss = () => ran.push(current);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const URL_ATTRS = new Set(["href", "src", "action", "formaction", "xlink:href", "data"]);
 
+// The one script URL allowed to reach the DOM: React's replacement, which only throws.
+const BLOCKED = "javascript:throw new Error('React has blocked a javascript: URL as a security precaution.')";
+
 /** Script URLs and handler attributes are failures even before anyone clicks them. */
 function inspect(root, label, problems) {
   for (const el of root.querySelectorAll("*")) {
     for (const { name, value } of el.attributes) {
       const compact = value.replace(/[\\u0000-\\u0020]/g, "").toLowerCase();
       if (name.startsWith("on")) problems.push(label + ": handler attribute " + name);
-      const scripted = compact.startsWith("javascript:") || compact.startsWith("vbscript:") ||
-        compact.startsWith("data:text/html");
+      // data: and vbscript: pass through, as in React; whether one runs is what ran records.
+      const scripted = compact.startsWith("javascript:") && value !== BLOCKED;
       // <object data> and <img src> cannot run a javascript: URL, but must not carry one either.
       if (URL_ATTRS.has(name) && scripted) problems.push(label + ": " + name + "=" + value);
     }

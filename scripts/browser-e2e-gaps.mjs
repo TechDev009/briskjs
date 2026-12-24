@@ -65,7 +65,11 @@ import * as React from "react";
 import * as ReactDOM from "react-dom";
 import * as ReactDOMClient from "react-dom/client";
 import * as ReactDOMServer from "react-dom/server";
-import { DEFAULT_SECURITY_POLICY, SecurityViolationError } from "@graftdom/security";
+import {
+  DEFAULT_SECURITY_POLICY,
+  STRICT_SECURITY_POLICY,
+  SecurityViolationError,
+} from "@graftdom/security";
 
 const h = React.createElement;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -87,7 +91,7 @@ function mount(node, options) {
 
 const CASES = [
   {
-    name: "Security default blocks data: outside <img> and blob: URLs (differs from React 19)",
+    name: "Security strict policy blocks data: outside <img> and blob: URLs",
     async run() {
       const dataUrl = "data:text/html,hi";
       const blobUrl = "blob:https://example.test/12345";
@@ -96,7 +100,7 @@ const CASES = [
 
       const h1 = document.createElement("div");
       document.body.appendChild(h1);
-      const r1 = ReactDOMClient.createRoot(h1);
+      const r1 = ReactDOMClient.createRoot(h1, { securityPolicy: STRICT_SECURITY_POLICY });
       try {
         ReactDOM.flushSync(() => r1.render(h("a", { href: dataUrl })));
       } catch (err) {
@@ -108,7 +112,7 @@ const CASES = [
 
       const h2 = document.createElement("div");
       document.body.appendChild(h2);
-      const r2 = ReactDOMClient.createRoot(h2);
+      const r2 = ReactDOMClient.createRoot(h2, { securityPolicy: STRICT_SECURITY_POLICY });
       try {
         ReactDOM.flushSync(() => r2.render(h("img", { src: blobUrl })));
       } catch (err) {

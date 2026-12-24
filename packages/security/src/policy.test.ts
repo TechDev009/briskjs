@@ -1,13 +1,37 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SECURITY_POLICY,
+  STRICT_SECURITY_POLICY,
   SecurityViolationError,
   createSecuritySink,
   isSafePropKey,
 } from "./policy.ts";
 
 describe("createSecuritySink", () => {
-  const strictSink = createSecuritySink(DEFAULT_SECURITY_POLICY);
+  const strictSink = createSecuritySink(STRICT_SECURITY_POLICY);
+  const blocked =
+    "javascript:throw new Error('React has blocked a javascript: URL as a security precaution.')";
+
+  it("by default replaces only javascript: URLs, as React does, and never throws", () => {
+    const sink = createSecuritySink();
+    for (const url of [
+      "javascript:alert(1)",
+      "  Ja\tVa\nScRiPt:alert(1)",
+      "\u0000javascript:void(0)",
+    ]) {
+      expect(sink.sanitizeUrl(url, "href")).toBe(blocked);
+    }
+    for (const url of [
+      "cursor://open",
+      "blob:https://x/1",
+      "data:text/html,x",
+      "sms:+1",
+      "vbscript:x",
+    ]) {
+      expect(sink.sanitizeUrl(url, "href")).toBe(url);
+    }
+    expect(() => sink.validatePropKey("__proto__")).toThrow(SecurityViolationError);
+  });
 
   it("allows safe absolute and relative URLs", () => {
     expect(strictSink.sanitizeUrl("https://example.com/app", "href")).toBe(
@@ -36,7 +60,7 @@ describe("createSecuritySink", () => {
 
   it("neutralizes dangerous URLs to about:blank when strictThrowOnViolation is false", () => {
     const softSink = createSecuritySink({
-      ...DEFAULT_SECURITY_POLICY,
+      ...STRICT_SECURITY_POLICY,
       strictThrowOnViolation: false,
     });
     expect(softSink.sanitizeUrl("javascript:alert(1)", "href")).toBe("about:blank");

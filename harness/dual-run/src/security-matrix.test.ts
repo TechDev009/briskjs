@@ -6,6 +6,7 @@ import { createRoot } from "@graftdom/dom/client";
 import { renderToString } from "@graftdom/dom/server";
 import {
   DEFAULT_SECURITY_POLICY,
+  STRICT_SECURITY_POLICY,
   SecurityViolationError,
   createSecuritySink,
 } from "@graftdom/security";
@@ -28,20 +29,25 @@ describe("Adversarial security fuzzing across SSR, DOM, Block, and RSC sinks", (
     document.body.innerHTML = "";
   });
 
-  it("blocks every obfuscated dangerous URL across SSR, DOM, compiled block spread, and RSC reply codecs", () => {
+  it("blocks every obfuscated dangerous URL across SSR, DOM, compiled block spread, and RSC reply codecs under the strict policy", () => {
+    const strict = { securityPolicy: STRICT_SECURITY_POLICY };
     const urlAttrs = ["href", "src", "action", "formAction"] as const;
-    const blockFactory = createDomCompiledBlockFactory("<a></a>", [{ kind: "spread", path: [] }]);
+    const blockFactory = createDomCompiledBlockFactory(
+      "<a></a>",
+      [{ kind: "spread", path: [] }],
+      createSecuritySink(STRICT_SECURITY_POLICY),
+    );
 
     for (const url of DANGEROUS_URLS) {
       for (const attr of urlAttrs) {
         // SSR
-        expect(() => renderToString(createElement("a", { [attr]: url }, "x"))).toThrow(
+        expect(() => renderToString(createElement("a", { [attr]: url }, "x"), strict)).toThrow(
           SecurityViolationError,
         );
 
         // DOM client
         const host = document.createElement("div");
-        const root = createRoot(host);
+        const root = createRoot(host, strict);
         expect(() => root.render(createElement("a", { [attr]: url }, "x"))).toThrow(
           SecurityViolationError,
         );
@@ -56,7 +62,7 @@ describe("Adversarial security fuzzing across SSR, DOM, Block, and RSC sinks", (
 
       // RSC Flight decodeReply
       const forgedPayload = JSON.stringify({ $: "el", t: "a", p: { href: url }, k: null });
-      expect(() => decodeReply(forgedPayload)).toThrow(SecurityViolationError);
+      expect(() => decodeReply(forgedPayload, strict)).toThrow(SecurityViolationError);
     }
   });
 

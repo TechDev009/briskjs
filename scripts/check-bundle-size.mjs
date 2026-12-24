@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 28.15 * 1024, // 28,794 B actual; adds React 18 legacy support, render retry, hydration pauses and Activity parity
+    maxGzipBytes: 28.25 * 1024, // 28,921 B actual; adds React 18 legacy support, render retry, hydration pauses, Activity parity, React URL blocking and default error reporting
   },
   {
     label: "Full DOM barrel (@graftdom/core + @graftdom/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 31.45 * 1024, // 32,161 B actual; adds React 18 legacy APIs, render retry, hydration pauses and Activity parity
+    maxGzipBytes: 31.55 * 1024, // 32,295 B actual; adds React 18 legacy APIs, render retry, hydration pauses, Activity parity, React URL blocking and default error reporting
   },
   {
     label: "Server SSR (@graftdom/dom/server)",
