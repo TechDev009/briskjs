@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 25 * 1024, // 25,458 B actual; adds updates inside hydrated Activity/ViewTransition wrappers
+    maxGzipBytes: 25.125 * 1024, // 25,602 B actual; adds child naming for <ViewTransition>
   },
   {
     label: "Full DOM barrel (@reactant/core + @reactant/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 28 * 1024, // 28,561 B actual; adds updates inside hydrated Activity/ViewTransition wrappers
+    maxGzipBytes: 28.125 * 1024, // 28,721 B actual; adds child naming for <ViewTransition>
   },
   {
     label: "Server SSR (@reactant/dom/server)",
