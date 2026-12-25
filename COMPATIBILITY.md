@@ -15,8 +15,8 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Prod Clone Check (`check:clones:prod`) | `36` files, `13,552` lines, `0` clones (`0%`) |
 | Unit & Integration Tests (`vitest`) | **46/46** files, **444/444** tests passed (`server-stress.test.ts` binds loopback `127.0.0.1`) |
 | Upstream React Conformance (`test:conformance`) | **771** pass, **27** fail across 28 upstream files (`0` load errors, `100%` pass on 16 files) |
-| Bundle: Browser client (`@briskjs/core` + `@briskjs/dom/client`) | `75,317 B` raw / `29,338 B` gzipped (budget: `29,440 B`) |
-| Bundle: Full DOM barrel (`@briskjs/core` + `@briskjs/dom`) | `86,340 B` raw / `33,490 B` gzipped (budget: `33,587 B`) |
+| Bundle: Browser client (`@briskjs/core` + `@briskjs/dom/client`) | `75,317 B` raw / `29,338 B` gzipped (budget: `29,696 B`) |
+| Bundle: Full DOM barrel (`@briskjs/core` + `@briskjs/dom`) | `86,340 B` raw / `33,490 B` gzipped (budget: `33,792 B`) |
 | Bundle: Server SSR (`@briskjs/dom/server`) | `29,346 B` raw / `11,430 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark

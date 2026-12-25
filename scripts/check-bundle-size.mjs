@@ -12,7 +12,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 28.75 * 1024, // 29,338 B actual; includes compiled block hydration, context and hand-over to the VDOM
+    maxGzipBytes: 29 * 1024, // 29,431 B actual on CI's Node 22, 29,338 B on Node 26; includes compiled block hydration, context and hand-over to the VDOM
   },
   {
     label: "Full DOM barrel (@briskjs/core + @briskjs/dom)",
@@ -20,7 +20,7 @@ const BUDGETS = [
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 32.8 * 1024, // 33,491 B actual; includes compiled block events, hydration matching, hand-over to the VDOM and root SecuritySink propagation
+    maxGzipBytes: 33 * 1024, // 33,639 B actual on CI's Node 22, 33,490 B on Node 26; includes compiled block events, hydration matching, hand-over to the VDOM and root SecuritySink propagation
   },
   {
     label: "Server SSR (@briskjs/dom/server)",
