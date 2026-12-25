@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /** Expected values are what React 18.3.1 produces; React 19 removed these APIs. */
-import { Component, PureComponent, createElement, createFactory } from "@graftdom/compat";
-import { findDOMNode, flushSync, hydrate, render, unmountComponentAtNode } from "@graftdom/dom";
-import { renderToStaticMarkup, renderToString } from "@graftdom/dom/server";
+import { Component, PureComponent, createElement, createFactory } from "@briskjs/compat";
+import { findDOMNode, flushSync, hydrate, render, unmountComponentAtNode } from "@briskjs/dom";
+import { renderToStaticMarkup, renderToString } from "@briskjs/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 const containers: Element[] = [];

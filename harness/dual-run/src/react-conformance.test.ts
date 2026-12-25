@@ -21,13 +21,13 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-} from "@graftdom/compat";
-import { Activity, Suspense, ViewTransition } from "@graftdom/core";
-import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
-import { renderToString } from "@graftdom/dom/server";
+} from "@briskjs/compat";
+import { Activity, Suspense, ViewTransition } from "@briskjs/core";
+import { createRoot, flushSync, hydrateRoot } from "@briskjs/dom/client";
+import { renderToString } from "@briskjs/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
-describe("React 19 public-API conformance suite (@graftdom/*)", () => {
+describe("React 19 public-API conformance suite (@briskjs/*)", () => {
   afterEach(() => {
     document.body.innerHTML = "";
   });

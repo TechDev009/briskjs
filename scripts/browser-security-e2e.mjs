@@ -250,14 +250,14 @@ const harness = await build({
   define: { "process.env.NODE_ENV": '"production"' },
   alias: Object.fromEntries(
     ["shared", "security", "core", "dom", "compat"].map((name) => [
-      `@graftdom/${name}`,
+      `@briskjs/${name}`,
       join(ROOT, `packages/${name}/src/index.ts`),
     ]),
   ),
 });
 
 const FUZZ_COUNT = Number(process.env["COMPILER_FUZZ_COUNT"] ?? 3000);
-const dir = mkdtempSync(join(tmpdir(), "graftdom-browser-"));
+const dir = mkdtempSync(join(tmpdir(), "briskjs-browser-"));
 const failures = [];
 try {
   const apps = [];

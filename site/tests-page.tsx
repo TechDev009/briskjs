@@ -119,7 +119,7 @@ function Tests() {
           </dl>
           <p className="fine">
             Run {report.date}. React's tests run unmodified against {""}
-            <code>@graftdom</code> in happy-dom through our own harness. Reproduce with{" "}
+            <code>@briskjs</code> in happy-dom through our own harness. Reproduce with{" "}
             <code>node scripts/collect-tests.mjs</code>.
           </p>
           <Reasons failures={all.filter((c) => c.status === "fail")} />

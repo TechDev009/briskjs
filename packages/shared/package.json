@@ -1,6 +1,15 @@
 {
-  "name": "@graftdom/shared",
+  "name": "@briskjs/shared",
   "version": "0.0.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TechDev009/briskjs.git",
+    "directory": "packages/shared"
+  },
+  "homepage": "https://github.com/TechDev009/briskjs#readme",
+  "bugs": "https://github.com/TechDev009/briskjs/issues",
+  "description": "Shared symbols, prop classifiers and event metadata for BriskJS.",
+  "keywords": ["briskjs", "react"],
   "private": false,
   "type": "module",
   "exports": {

@@ -1,6 +1,6 @@
-# `@graftdom/core`
+# `@briskjs/core`
 
-DOM-free reconciler, JSX runtime, hooks, Suspense, `<Activity>`, `<ViewTransition>`, `useActionState`, `useOptimistic`, `useFormStatus`, and `addTransitionType` for **Graftdom**.
+DOM-free reconciler, JSX runtime, hooks, Suspense, `<Activity>`, `<ViewTransition>`, `useActionState`, `useOptimistic`, `useFormStatus`, and `addTransitionType` for **BriskJS**.
 
 ## Bundler Alias
 
@@ -8,8 +8,8 @@ DOM-free reconciler, JSX runtime, hooks, Suspense, `<Activity>`, `<ViewTransitio
 // vite.config.ts
 resolve: {
   alias: {
-    "react/jsx-runtime": "@graftdom/core/jsx-runtime",
-    "react/jsx-dev-runtime": "@graftdom/core/jsx-dev-runtime",
+    "react/jsx-runtime": "@briskjs/core/jsx-runtime",
+    "react/jsx-dev-runtime": "@briskjs/core/jsx-dev-runtime",
   },
 }
 ```

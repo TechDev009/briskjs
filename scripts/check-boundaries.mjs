@@ -11,11 +11,11 @@ const PACKAGES_DIR = join(ROOT, "packages");
  */
 const ALLOWED_PACKAGE_DEPS = {
   shared: [],
-  security: ["@graftdom/shared"],
-  core: ["@graftdom/shared", "@graftdom/security"],
-  dom: ["@graftdom/shared", "@graftdom/security", "@graftdom/core"],
-  compat: ["@graftdom/shared", "@graftdom/security", "@graftdom/core"],
-  compiler: ["@graftdom/shared", "@graftdom/core"],
+  security: ["@briskjs/shared"],
+  core: ["@briskjs/shared", "@briskjs/security"],
+  dom: ["@briskjs/shared", "@briskjs/security", "@briskjs/core"],
+  compat: ["@briskjs/shared", "@briskjs/security", "@briskjs/core"],
+  compiler: ["@briskjs/shared", "@briskjs/core"],
 };
 
 const FORBIDDEN_ESCAPE_PATTERNS = [
@@ -94,11 +94,11 @@ for (const pkgName of Object.keys(ALLOWED_PACKAGE_DEPS)) {
 
     const edges = [];
     for (const spec of extractImports(source)) {
-      if (spec.startsWith("@graftdom/")) {
+      if (spec.startsWith("@briskjs/")) {
         const targetPkg = spec.split("/").slice(0, 2).join("/");
         if (!allowedDeps.has(targetPkg)) {
           errors.push(
-            `[dag-violation] ${relPath} imports "${targetPkg}", which is disallowed for @graftdom/${pkgName}`,
+            `[dag-violation] ${relPath} imports "${targetPkg}", which is disallowed for @briskjs/${pkgName}`,
           );
         }
       } else if (spec.startsWith(".")) {

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
-import { createElement } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
-import { DEFAULT_SECURITY_POLICY, type TrustedHtml } from "@graftdom/security";
+import { createElement } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
+import { DEFAULT_SECURITY_POLICY, type TrustedHtml } from "@briskjs/security";
 import * as AspectRatio from "@radix-ui/react-aspect-ratio";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import * as ScrollArea from "@radix-ui/react-scroll-area";

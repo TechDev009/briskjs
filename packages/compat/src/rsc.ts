@@ -9,14 +9,14 @@ import {
   isMemoType,
   isThenable,
   isVerifiedVNode,
-} from "@graftdom/core";
+} from "@briskjs/core";
 import {
   type SecurityPolicy,
   SecurityViolationError,
   createSecuritySink,
   needsUrlSanitizing,
-} from "@graftdom/security";
-import { VNodeFlag, isInlineEventAttr } from "@graftdom/shared";
+} from "@briskjs/security";
+import { VNodeFlag, isInlineEventAttr } from "@briskjs/shared";
 
 export interface FlightRenderOptions {
   readonly securityPolicy?: SecurityPolicy;
@@ -271,7 +271,7 @@ function deserializeValue(
 
 /**
  * Serializes a React/engine server tree into a newline-delimited RSC Flight stream.
- * Strips functions/symbols and enforces `@graftdom/security` prop-key and URL guards.
+ * Strips functions/symbols and enforces `@briskjs/security` prop-key and URL guards.
  */
 export function renderToReadableStream(
   tree: unknown,
@@ -317,8 +317,8 @@ export function renderToReadableStream(
 }
 
 /**
- * Reconstructs verified `@graftdom/core` VNodes from an RSC Flight `ReadableStream`.
- * Validates every prop key and URL attribute through `@graftdom/security` before creating VNodes.
+ * Reconstructs verified `@briskjs/core` VNodes from an RSC Flight `ReadableStream`.
+ * Validates every prop key and URL attribute through `@briskjs/security` before creating VNodes.
  */
 export async function createFromReadableStream<T = unknown>(
   stream: ReadableStream<Uint8Array>,
@@ -420,7 +420,7 @@ export function encodeReply(
 }
 
 /**
- * Decodes a React Server Action reply payload while enforcing `@graftdom/security`
+ * Decodes a React Server Action reply payload while enforcing `@briskjs/security`
  * prop-key and URL sanitization guards.
  */
 export function decodeReply<T = unknown>(

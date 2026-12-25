@@ -4,8 +4,8 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
-const NEXT_DIR = process.env["GRAFTDOM_NEXT_DIR"] ?? "/tmp/graftdom-next-e2e";
-const PW_DIR = process.env["GRAFTDOM_PW_DIR"] ?? "/tmp/graftdom-playwright";
+const NEXT_DIR = process.env["BRISKJS_NEXT_DIR"] ?? "/tmp/briskjs-next-e2e";
+const PW_DIR = process.env["BRISKJS_PW_DIR"] ?? "/tmp/briskjs-playwright";
 const PORT_ENV = process.env["PORT"];
 
 function loadPlaywright() {
@@ -99,7 +99,7 @@ try {
   const heading = await page.locator("h1").textContent();
   checks.push({
     Check: "SSR + hydration (h1 on /)",
-    Pass: heading?.includes("Graftdom + Next.js App Router") ?? false,
+    Pass: heading?.includes("BriskJS + Next.js App Router") ?? false,
     Detail: heading ?? "",
   });
 
@@ -182,7 +182,7 @@ try {
   const backHeading = (await page.locator("h1").textContent()) ?? "";
   checks.push({
     Check: "App Router client nav back to /",
-    Pass: backHeading.includes("Graftdom + Next.js App Router"),
+    Pass: backHeading.includes("BriskJS + Next.js App Router"),
     Detail: backHeading,
   });
 } catch (err) {
@@ -196,7 +196,7 @@ try {
   server.kill("SIGTERM");
 }
 
-console.log("\n=== Tier 2.5 Live Next.js 16.5.3 + @graftdom Chromium Smoke Test ===");
+console.log("\n=== Tier 2.5 Live Next.js 16.5.3 + @briskjs Chromium Smoke Test ===");
 console.table(checks);
 
 const failedChecks = checks.filter((c) => !c.Pass).length;

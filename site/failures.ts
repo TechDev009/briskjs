@@ -38,12 +38,12 @@ const REASONS: readonly Reason[] = [
   ],
   [
     "timing",
-    "The same events fire. Graftdom replays a waiting hover one step sooner than the test expects.",
+    "The same events fire. BriskJS replays a waiting hover one step sooner than the test expects.",
     ["Outer hydrates first then Inner"],
   ],
   [
     "blocking",
-    "The result is the same. React can pause part way through hydrating a boundary; Graftdom pauses only between boundaries, so a very large one blocks input for longer. Splitting a large list into several boundaries avoids most of that.",
+    "The result is the same. React can pause part way through hydrating a boundary; BriskJS pauses only between boundaries, so a very large one blocks input for longer. Splitting a large list into several boundaries avoids most of that.",
     [
       "hydrates before an update even if hydration moves away from it",
       "regression test: can unwind context on selective hydration interruption",
@@ -51,7 +51,7 @@ const REASONS: readonly Reason[] = [
   ],
   [
     "warning",
-    "Everything else in the test passes. React also logs a warning in development, which Graftdom does not.",
+    "Everything else in the test passes. React also logs a warning in development, which BriskJS does not.",
     [
       `renders with a warning for useState inside useMemo ${badMarkup}`,
       `renders with a warning for useRef inside useState ${badMarkup}`,

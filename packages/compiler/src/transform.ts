@@ -1,5 +1,5 @@
 import { parse } from "@babel/parser";
-import { isInlineEventAttr, isStringBooleanAttr, normalizeHtmlAttrName } from "@graftdom/shared";
+import { isInlineEventAttr, isStringBooleanAttr, normalizeHtmlAttrName } from "@briskjs/shared";
 
 export interface CompileOptions {
   readonly filename: string;
@@ -69,7 +69,9 @@ const UNSUPPORTED_TAGS: ReadonlySet<string> = new Set(
 
 /** The only dynamic attributes lowered without `trustPrimitiveSlots`. */
 const PLAIN_ATTRS: ReadonlySet<string> = new Set(
-  "alt className htmlFor id name placeholder role title".split(" "),
+  "action alt className colSpan crossOrigin cx cy d decoding dir disabled draggable fill formAction height href htmlFor id lang loading max maxLength min minLength multiple name opacity pattern placeholder points r readOnly rel required role rowSpan rx ry scope sizes src srcSet step stroke strokeLinecap strokeLinejoin strokeWidth tabIndex target title transform type viewBox width wrap x x1 x2 xlinkHref y y1 y2".split(
+    " ",
+  ),
 );
 
 /** Start tags that implicitly close an open `<p>`. */
@@ -98,15 +100,6 @@ const TABLE_PARENTS: ReadonlyMap<string, readonly string[]> = new Map([
 const TABLE_CONTAINERS: ReadonlySet<string> = new Set(
   "table thead tbody tfoot tr colgroup".split(" "),
 );
-
-const NUMERIC_OPERATORS: ReadonlySet<string> = new Set(["-", "*", "/", "%", "**"]);
-const TEXT_METHODS: ReadonlySet<string> = new Set([
-  "join",
-  "toFixed",
-  "toLocaleString",
-  "toPrecision",
-  "toString",
-]);
 
 function isNode(value: unknown): value is Node {
   return typeof value === "object" && value !== null && typeof (value as Node).type === "string";
@@ -194,55 +187,6 @@ function escapeAttr(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 }
 
-/** Whether an expression can only produce a string, number or nothing. */
-function isPrimitive(node: Node): boolean {
-  switch (node.type) {
-    case "StringLiteral":
-    case "NumericLiteral":
-    case "TemplateLiteral":
-    case "NullLiteral":
-    case "BooleanLiteral":
-      return true;
-    case "Identifier":
-      return node["name"] === "undefined";
-    case "UnaryExpression":
-      return node["operator"] === "typeof" || node["operator"] === "-" || node["operator"] === "+";
-    case "BinaryExpression": {
-      const operator = String(node["operator"]);
-      if (NUMERIC_OPERATORS.has(operator)) return true;
-      const left = child(node, "left");
-      const right = child(node, "right");
-      return (
-        operator === "+" &&
-        ((left !== undefined && isPrimitive(left)) || (right !== undefined && isPrimitive(right)))
-      );
-    }
-    case "ConditionalExpression":
-    case "LogicalExpression": {
-      const branches =
-        node.type === "ConditionalExpression" ? ["consequent", "alternate"] : ["left", "right"];
-      return branches.every((field) => {
-        const branch = child(node, field);
-        return branch !== undefined && isPrimitive(branch);
-      });
-    }
-    case "CallExpression": {
-      const callee = child(node, "callee");
-      if (callee?.type === "Identifier") {
-        return callee["name"] === "String" || callee["name"] === "Number";
-      }
-      const property = callee?.type === "MemberExpression" ? child(callee, "property") : undefined;
-      return property !== undefined && TEXT_METHODS.has(String(property["name"]));
-    }
-    case "TSAsExpression": {
-      const annotation = child(node, "typeAnnotation")?.type;
-      return annotation === "TSStringKeyword" || annotation === "TSNumberKeyword";
-    }
-    default:
-      return false;
-  }
-}
-
 function containsJsx(node: Node): boolean {
   let found = false;
   walk(node, (current) => {
@@ -256,6 +200,8 @@ interface Lowering {
   readonly source: string;
   readonly trusted: boolean;
   readonly slots: CompiledSlotMeta[];
+  /** Source spans the fallback render replaces with slot reads, or drops. */
+  readonly holes: Edit[];
   keyExpression: string | undefined;
   isSvg: boolean;
 }
@@ -263,6 +209,15 @@ interface Lowering {
 function tagName(element: Node): string | null {
   const name = child(child(element, "openingElement") ?? element, "name");
   return name?.type === "JSXIdentifier" ? String(name["name"]) : null;
+}
+
+function addSlot(ctx: Lowering, expression: Node, slot: CompiledSlotMeta): void {
+  ctx.holes.push({
+    start: expression.start,
+    end: expression.end,
+    text: `__s[${ctx.slots.length}]`,
+  });
+  ctx.slots.push(slot);
 }
 
 /** Emits the attribute's static HTML or records a slot; `null` when it cannot be lowered. */
@@ -282,9 +237,11 @@ function lowerAttribute(attribute: Node, path: readonly number[], ctx: Lowering)
   if (name === "key") {
     // Only the root's key matters: everything below it is one static tree.
     if (path.length === 0 && value !== undefined) ctx.keyExpression = slice(ctx.source, value);
+    ctx.holes.push({ start: attribute.start, end: attribute.end, text: "" });
     return "";
   }
-  if (name === "ref" || name === "style") return null;
+  // suppressHydrationWarning needs the VDOM: a block reports any server text difference.
+  if (name === "ref" || name === "style" || name === "suppressHydrationWarning") return null;
 
   const attr = normalizeHtmlAttrName(name);
   if (value === undefined || value.type === "StringLiteral") {
@@ -292,9 +249,10 @@ function lowerAttribute(attribute: Node, path: readonly number[], ctx: Lowering)
     if (isInlineEventAttr(name)) return null;
     if (!ctx.trusted) {
       if (/^(value|checked|defaultValue|defaultChecked|muted|autoFocus)$/.test(name)) return null;
-      // A template is not URL-sanitized, so anything that could carry a scheme stays VDOM.
+      // Templates bypass URL sanitization, so static URLs with a scheme go through an attr slot.
       if (/^(href|src|action|formaction|xlinkhref)$/i.test(name) && text?.includes(":")) {
-        return null;
+        ctx.slots.push({ kind: "attr", attrName: name, expression: JSON.stringify(text), path });
+        return "";
       }
     }
     const fallback = isStringBooleanAttr(attr) ? "true" : "";
@@ -303,13 +261,13 @@ function lowerAttribute(attribute: Node, path: readonly number[], ctx: Lowering)
 
   if (name === "dangerouslySetInnerHTML") {
     if (!ctx.trusted) return null;
-    ctx.slots.push({ kind: "html", expression: slice(ctx.source, value), path });
+    addSlot(ctx, value, { kind: "html", expression: slice(ctx.source, value), path });
     return "";
   }
   if (containsJsx(value)) return null;
   if (/^on[A-Z]/.test(name)) {
     if (name.endsWith("Capture")) return null;
-    ctx.slots.push({
+    addSlot(ctx, value, {
       kind: "event",
       eventName: name.slice(2).toLowerCase(),
       expression: slice(ctx.source, value),
@@ -318,7 +276,12 @@ function lowerAttribute(attribute: Node, path: readonly number[], ctx: Lowering)
     return "";
   }
   if (!ctx.trusted && !PLAIN_ATTRS.has(name) && !/^(data|aria)-/.test(name)) return null;
-  ctx.slots.push({ kind: "attr", attrName: name, expression: slice(ctx.source, value), path });
+  addSlot(ctx, value, {
+    kind: "attr",
+    attrName: name,
+    expression: slice(ctx.source, value),
+    path,
+  });
   return "";
 }
 
@@ -409,10 +372,9 @@ function lowerElement(
         appendText(escapeText(String(expression["value"])));
         continue;
       }
-      if (containsJsx(expression) || (!ctx.trusted && !isPrimitive(expression))) return null;
-      if (TABLE_CONTAINERS.has(tag)) return null;
+      if (containsJsx(expression) || TABLE_CONTAINERS.has(tag)) return null;
       const at = appendText(" ");
-      ctx.slots.push({
+      addSlot(ctx, expression, {
         kind: "text",
         expression: slice(ctx.source, expression),
         path: [...path, at],
@@ -438,6 +400,7 @@ function lower(
     source,
     trusted,
     slots: [],
+    holes: [],
     keyExpression: undefined,
     isSvg: false,
   };
@@ -453,22 +416,63 @@ function isPascalCase(node: Node | undefined): boolean {
  * Whether this JSX is what a component renders. Elements used any other way may be passed to
  * another component that inspects or clones them, which a compiled block cannot survive.
  */
+function isListCallback(ancestors: readonly Node[], fnIndex: number): boolean {
+  const fn = ancestors[fnIndex] as Node;
+  const call = ancestors[fnIndex - 1];
+  if (call?.type !== "CallExpression" || children(call, "arguments")[0] !== fn) return false;
+  const callee = child(call, "callee");
+  if (callee?.type !== "MemberExpression") return false;
+  const prop = child(callee, "property");
+  return prop?.type === "Identifier" && (prop["name"] === "map" || prop["name"] === "flatMap");
+}
+
+function hasForeignAncestor(ancestors: readonly Node[]): boolean {
+  for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+    const a = ancestors[i] as Node;
+    if (a.type !== "JSXElement") continue;
+    const name = tagName(a);
+    if (name === "svg" || name === "math" || name === "foreignObject") return true;
+  }
+  return false;
+}
+
 function isRenderResult(ancestors: readonly Node[], node: Node): boolean {
   let current = node;
   for (let i = ancestors.length - 1; i >= 0; i -= 1) {
     const parent = ancestors[i] as Node;
     if (parent.type === "ReturnStatement") {
+      let climbed = false;
       for (let j = i - 1; j >= 0; j -= 1) {
         const owner = ancestors[j] as Node;
-        if (/Function/.test(owner.type)) return isComponent(owner, ancestors[j - 1]);
+        if (/Function/.test(owner.type)) {
+          if (isComponent(ancestors, j)) return true;
+          if (isListCallback(ancestors, j)) {
+            current = ancestors[j - 1] as Node;
+            i = j - 1;
+            climbed = true;
+            break;
+          }
+          return false;
+        }
       }
+      if (climbed) continue;
       return false;
     }
     if (parent.type === "ArrowFunctionExpression" && child(parent, "body") === current) {
-      return isComponent(parent, ancestors[i - 1]);
+      if (isComponent(ancestors, i)) return true;
+      if (isListCallback(ancestors, i)) {
+        current = ancestors[i - 1] as Node;
+        i -= 1;
+        continue;
+      }
+      return false;
     }
     const passesThrough =
       parent.type === "ParenthesizedExpression" ||
+      parent.type === "JSXExpressionContainer" ||
+      // A user component may inspect or clone its children, so only host elements qualify.
+      (parent.type === "JSXElement" && /^[a-z]/.test(tagName(parent) ?? "")) ||
+      parent.type === "JSXFragment" ||
       (parent.type === "ConditionalExpression" && child(parent, "test") !== current) ||
       (parent.type === "LogicalExpression" && child(parent, "right") === current);
     if (!passesThrough) return false;
@@ -477,8 +481,20 @@ function isRenderResult(ancestors: readonly Node[], node: Node): boolean {
   return false;
 }
 
-function isComponent(fn: Node, parent: Node | undefined): boolean {
+/** Whether `call` is `memo(fn)` or `forwardRef(fn)`, however it was imported. */
+function wrapsComponent(call: Node, fn: Node): boolean {
+  if (call.type !== "CallExpression" || children(call, "arguments")[0] !== fn) return false;
+  const callee = child(call, "callee");
+  const name = callee?.type === "MemberExpression" ? child(callee, "property") : callee;
+  return name?.type === "Identifier" && /^(memo|forwardRef)$/.test(String(name["name"]));
+}
+
+function isComponent(ancestors: readonly Node[], index: number): boolean {
+  let at = index;
+  while (at > 0 && wrapsComponent(ancestors[at - 1] as Node, ancestors[at] as Node)) at -= 1;
+  const fn = ancestors[index] as Node;
   if (isPascalCase(child(fn, "id"))) return true;
+  const parent = ancestors[at - 1];
   return parent?.type === "VariableDeclarator" && isPascalCase(child(parent, "id"));
 }
 
@@ -500,25 +516,101 @@ function bindingLiteral(slot: CompiledSlotMeta): string {
   return `{ kind: "${slot.kind}", path: [${slot.path.join(", ")}]${extra} }`;
 }
 
+/** Collects module-level bound names so added imports never shadow or collide with existing ones. */
+function collectModuleBindings(program: Node): {
+  readonly byImport: Map<string, string>;
+  readonly bound: Set<string>;
+} {
+  const byImport = new Map<string, string>();
+  const bound = new Set<string>();
+  const recordPattern = (pat: Node | undefined): void => {
+    if (pat === undefined) return;
+    if (pat.type === "Identifier") {
+      bound.add(String(pat["name"]));
+    } else if (pat.type === "ObjectPattern") {
+      for (const prop of children(pat, "properties")) {
+        recordPattern(child(prop, prop.type === "RestElement" ? "argument" : "value"));
+      }
+    } else if (pat.type === "ArrayPattern") {
+      for (const el of children(pat, "elements")) {
+        recordPattern(el.type === "RestElement" ? child(el, "argument") : el);
+      }
+    } else if (pat.type === "AssignmentPattern") {
+      recordPattern(child(pat, "left"));
+    }
+  };
+  for (const raw of children(program, "body")) {
+    const stmt =
+      raw.type === "ExportNamedDeclaration" || raw.type === "ExportDefaultDeclaration"
+        ? child(raw, "declaration")
+        : raw;
+    if (raw.type === "ImportDeclaration") {
+      const from = String(child(raw, "source")?.["value"] ?? "");
+      for (const spec of children(raw, "specifiers")) {
+        const local = String(child(spec, "local")?.["name"] ?? "");
+        if (local !== "") bound.add(local);
+        if (spec.type === "ImportSpecifier") {
+          const importedNode = child(spec, "imported");
+          const imported = String(importedNode?.["name"] ?? importedNode?.["value"] ?? "");
+          if (from !== "" && imported !== "") byImport.set(`${from}\0${imported}`, local);
+        }
+      }
+      continue;
+    }
+    if (stmt === undefined) continue;
+    if (stmt.type === "VariableDeclaration") {
+      for (const decl of children(stmt, "declarations")) recordPattern(child(decl, "id"));
+    } else if (stmt.type === "FunctionDeclaration" || stmt.type === "ClassDeclaration") {
+      const id = child(stmt, "id");
+      if (id?.type === "Identifier") bound.add(String(id["name"]));
+    }
+  }
+  return { byImport, bound };
+}
+
+function resolveImports(
+  program: Node,
+  imports: ReadonlyArray<readonly [name: string, from: string]>,
+): { readonly names: Map<string, string>; readonly lines: string[] } {
+  const { byImport, bound } = collectModuleBindings(program);
+  const names = new Map<string, string>();
+  const lines: string[] = [];
+  for (const [name, from] of imports) {
+    const existing = byImport.get(`${from}\0${name}`);
+    if (existing !== undefined) {
+      names.set(name, existing);
+      continue;
+    }
+    let local = name;
+    if (bound.has(local)) {
+      local = `__gd_${name}`;
+      let n = 1;
+      while (bound.has(local)) {
+        local = `__gd_${name}_${n}`;
+        n += 1;
+      }
+    }
+    bound.add(local);
+    names.set(name, local);
+    lines.push(
+      local === name
+        ? `import { ${name} } from "${from}";`
+        : `import { ${name} as ${local} } from "${from}";`,
+    );
+  }
+  return { names, lines };
+}
+
 /** Adds the imports and module-level factories the lowered calls refer to. */
 function withPrelude(
   code: string,
   program: Node,
-  imports: ReadonlyArray<readonly [name: string, from: string]>,
+  importLines: readonly string[],
   declarations: readonly string[],
 ): string {
-  const imported = new Set<string>();
-  for (const statement of children(program, "body")) {
-    for (const specifier of children(statement, "specifiers")) {
-      imported.add(String(child(specifier, "local")?.["name"]));
-    }
-  }
-  const lines = imports
-    .filter(([name]) => !imported.has(name))
-    .map(([name, from]) => `import { ${name} } from "${from}";`);
   // Directives such as "use client" only count when they stay first.
   const at = children(program, "directives").at(-1)?.end ?? 0;
-  const prelude = [...lines, ...declarations].join("\n");
+  const prelude = [...importLines, ...declarations].join("\n");
   if (prelude === "") return code;
   return `${code.slice(0, at)}${at === 0 ? "" : "\n"}${prelude}\n${code.slice(at)}`;
 }
@@ -537,6 +629,13 @@ function compileBlocks(
   const blocks: CompiledBlockDescriptor[] = [];
   const edits: Edit[] = [];
   const declarations: string[] = [];
+  const resolved = resolveImports(program, [
+    ["createCompiledBlockVNode", "@briskjs/core"],
+    ["createDomCompiledBlockFactory", "@briskjs/dom"],
+  ]);
+  const vnodeFn = resolved.names.get("createCompiledBlockVNode") ?? "createCompiledBlockVNode";
+  const factoryFn =
+    resolved.names.get("createDomCompiledBlockFactory") ?? "createDomCompiledBlockFactory";
 
   const emit = (element: Node, lowered: NonNullable<ReturnType<typeof lower>>): string => {
     const id = `${prefix}_${blocks.length}`;
@@ -547,12 +646,19 @@ function compileBlocks(
       slots: lowered.slots,
       ...(lowered.isSvg ? { isSvg: true } : {}),
     });
+    // Default mode cannot know a slot holds text, so the block carries the element it stands for.
+    const holes = lowered.holes.map((hole) => ({
+      start: hole.start - element.start,
+      end: hole.end - element.start,
+      text: hole.text,
+    }));
+    const render = trusted ? "" : `, void 0, (__s) => ${applyEdits(slice(source, element), holes)}`;
     declarations.push(
-      `const ${id} = createDomCompiledBlockFactory(${JSON.stringify(lowered.html)}, [${lowered.slots.map(bindingLiteral).join(", ")}]);`,
+      `const ${id} = ${factoryFn}(${JSON.stringify(lowered.html)}, [${lowered.slots.map(bindingLiteral).join(", ")}]${render});`,
     );
     const args = lowered.slots.map((slot) => slot.expression).join(", ");
     const key = lowered.keyExpression === undefined ? "" : `, ${lowered.keyExpression}`;
-    const call = `createCompiledBlockVNode(${id}, [${args}]${key})`;
+    const call = `${vnodeFn}(${id}, [${args}]${key})`;
     edits.push({ start: element.start, end: element.end, text: call });
     return call;
   };
@@ -572,6 +678,7 @@ function compileBlocks(
       return false;
     }
     if (node.type !== "JSXElement") return true;
+    if (hasForeignAncestor(ancestors)) return false;
     if (!trusted && !isRenderResult(ancestors, node)) return true;
     const lowered = lower(node, source, trusted);
     if (lowered === null) return true;
@@ -583,15 +690,7 @@ function compileBlocks(
   });
 
   if (blocks.length === 0) return unchanged;
-  const code = withPrelude(
-    applyEdits(source, edits),
-    program,
-    [
-      ["createCompiledBlockVNode", "@graftdom/core"],
-      ["createDomCompiledBlockFactory", "@graftdom/dom"],
-    ],
-    declarations,
-  );
+  const code = withPrelude(applyEdits(source, edits), program, resolved.lines, declarations);
   return { code, blocks, fellBackToVdom: false };
 }
 
@@ -715,10 +814,12 @@ export function compileAllFastPaths(
   const jsxRes = compileJsxFastPath(condRes.code, options);
   const compRes = compileComponentFastPath(jsxRes.code, options);
   const program = compRes.count > 0 ? parseModule(compRes.code) : null;
+  const compImport =
+    program === null ? null : resolveImports(program, [["createElement", "@briskjs/core"]]);
   const code =
-    program === null
+    program === null || compImport === null
       ? compRes.code
-      : withPrelude(compRes.code, program, [["createElement", "@graftdom/core"]], []);
+      : withPrelude(compRes.code, program, compImport.lines, []);
 
   const blocks = [...condRes.blocks, ...jsxRes.blocks];
   const fellBackToVdom = blocks.length === 0 && compRes.count === 0;

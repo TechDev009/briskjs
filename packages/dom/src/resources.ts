@@ -1,4 +1,4 @@
-import { createSecuritySink } from "@graftdom/security";
+import { createSecuritySink } from "@briskjs/security";
 
 export type ResourceAs =
   | "audio"

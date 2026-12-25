@@ -1,4 +1,4 @@
-import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@graftdom/security";
+import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@briskjs/security";
 
 export type PriorityLane = "sync" | "default" | "transition";
 
@@ -16,9 +16,30 @@ export interface Patchable<TNext> {
  * LSP contract shared identically by compiled fast-path blocks and VDOM fallback nodes.
  * Portals, Context, Suspense, and Error Boundaries depend only on this interface.
  */
+/** A block's elements in JSX order, with its text stripped. */
+export interface HostTree<THostNode> {
+  readonly el: THostNode;
+  readonly ch: readonly HostTree<THostNode>[];
+}
+
 export interface RenderNode<THostNode, TNext = unknown>
   extends Mountable<THostNode>,
-    Patchable<TNext> {}
+    Patchable<TNext> {
+  /** Adopt an existing host subtree during hydration; return `false` to bail out and remount. */
+  hydrate?(existing: THostNode): boolean;
+  /** Give the subtree up to the VDOM: drops listeners and text, leaving the elements in place. */
+  release?(): HostTree<THostNode> | null;
+}
+
+export interface CompiledBlockContext<THostNode = unknown> {
+  readonly security: SecuritySink;
+  readonly setProp?: (
+    node: THostNode,
+    key: SafePropKey,
+    prevValue: unknown,
+    nextValue: unknown,
+  ) => void;
+}
 
 export interface RefObject<T> {
   current: T | null;

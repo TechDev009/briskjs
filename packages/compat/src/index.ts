@@ -1,4 +1,4 @@
-import * as Core from "@graftdom/core";
+import * as Core from "@briskjs/core";
 import {
   Component,
   Fragment,
@@ -13,10 +13,10 @@ import {
   isThenable,
   isVerifiedVNode,
   memo,
-} from "@graftdom/core";
-import { EngineInvariantError } from "@graftdom/shared";
+} from "@briskjs/core";
+import { EngineInvariantError } from "@briskjs/shared";
 
-export * from "@graftdom/core";
+export * from "@briskjs/core";
 
 export const version: string = "19.0.0";
 

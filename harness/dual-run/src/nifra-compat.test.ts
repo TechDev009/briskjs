@@ -2,7 +2,7 @@
 import {
   createFromReadableStream,
   renderToReadableStream as renderFlightStream,
-} from "@graftdom/compat/rsc";
+} from "@briskjs/compat/rsc";
 import {
   ErrorBoundary,
   createContext,
@@ -12,10 +12,10 @@ import {
   useId,
   useLayoutEffect,
   useSyncExternalStore,
-} from "@graftdom/core";
-import { flushSync, hydrateRoot } from "@graftdom/dom";
-import { renderToReadableStream } from "@graftdom/dom/server";
-import { STRICT_SECURITY_POLICY } from "@graftdom/security";
+} from "@briskjs/core";
+import { flushSync, hydrateRoot } from "@briskjs/dom";
+import { renderToReadableStream } from "@briskjs/dom/server";
+import { STRICT_SECURITY_POLICY } from "@briskjs/security";
 import { afterEach, describe, expect, it } from "vitest";
 
 async function readStreamText(stream: ReadableStream<Uint8Array>): Promise<string> {

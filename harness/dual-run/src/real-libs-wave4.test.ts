@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
+
+import { createElement } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import { ThemeProvider as EmotionThemeProvider, useTheme as useEmotionTheme } from "@emotion/react";
-import { createElement } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
 import { useCombobox } from "downshift";
 import i18next from "i18next";
 import { I18nextProvider, useTranslation } from "react-i18next";

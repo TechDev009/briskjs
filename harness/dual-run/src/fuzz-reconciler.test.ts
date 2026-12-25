@@ -6,10 +6,10 @@ import {
   useMemo,
   useReducer,
   useState,
-} from "@graftdom/core";
-import { createDomCompiledBlockListFactory } from "@graftdom/dom";
-import { createRoot, flushSync } from "@graftdom/dom/client";
-import { renderToString } from "@graftdom/dom/server";
+} from "@briskjs/core";
+import { createDomCompiledBlockListFactory } from "@briskjs/dom";
+import { createRoot, flushSync } from "@briskjs/dom/client";
+import { renderToString } from "@briskjs/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 interface Row {

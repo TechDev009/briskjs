@@ -8,11 +8,11 @@ import {
   useEffectEvent,
   useOptimistic,
   useState,
-} from "@graftdom/core";
-import { useFormStatus } from "@graftdom/dom";
-import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
-import { renderToReadableStream, renderToStaticMarkup, renderToString } from "@graftdom/dom/server";
-import { STRICT_SECURITY_POLICY } from "@graftdom/security";
+} from "@briskjs/core";
+import { useFormStatus } from "@briskjs/dom";
+import { createRoot, flushSync, hydrateRoot } from "@briskjs/dom/client";
+import { renderToReadableStream, renderToStaticMarkup, renderToString } from "@briskjs/dom/server";
+import { STRICT_SECURITY_POLICY } from "@briskjs/security";
 import { Window } from "happy-dom";
 import { describe, expect, it } from "vitest";
 

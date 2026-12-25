@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { createElement } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
+import { createElement } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import { signal } from "@preact/signals-react";
 import { useSignals } from "@preact/signals-react/runtime";
 import { parseAsInteger, useQueryState } from "nuqs";

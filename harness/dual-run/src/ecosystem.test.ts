@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Children, cloneElement, isValidElement } from "@graftdom/compat";
+import { Children, cloneElement, isValidElement } from "@briskjs/compat";
 import {
   Component,
   PureComponent,
@@ -14,8 +14,8 @@ import {
   useRef,
   useState,
   useTransition,
-} from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
+} from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import { afterEach, describe, expect, it } from "vitest";
 
 describe("Phase 2 ecosystem & UI library gauntlet", () => {

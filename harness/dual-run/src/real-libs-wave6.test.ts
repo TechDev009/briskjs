@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
+import { createElement, useState } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import { flip, offset, useFloating } from "@floating-ui/react";
-import { createElement, useState } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
 import { HexColorPicker } from "react-colorful";
 import { useDropzone } from "react-dropzone";
 import { useHotkeys } from "react-hotkeys-hook";

@@ -17,8 +17,8 @@ const ENGINES = [
 
 function score(engine: (typeof ENGINES)[number]["id"]) {
   return BROWSERS.browsers[engine].ops
-    .map(({ name, react, preact, graftdom }) => {
-      const ours = graftdom.total;
+    .map(({ name, react, preact, briskjs }) => {
+      const ours = briskjs.total;
       const theirs = react.total;
       // Doublings, so that twice as fast and twice as slow mirror each other.
       const doublings = Math.log2(theirs.median / ours.median);
@@ -142,7 +142,7 @@ function Scoreboard() {
 const COLUMNS = [
   ["react", "React 19"],
   ["preact", "Preact"],
-  ["graftdom", NAME],
+  ["briskjs", NAME],
   ["block", `${NAME} Block`],
 ] as const;
 

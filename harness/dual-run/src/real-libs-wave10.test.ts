@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { createElement } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
+import { createElement } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import * as AccessibleIcon from "@radix-ui/react-accessible-icon";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { DirectionProvider, useDirection } from "@radix-ui/react-direction";

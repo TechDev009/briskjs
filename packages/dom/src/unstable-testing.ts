@@ -1,4 +1,4 @@
-import type { ReconcilerRoot } from "@graftdom/core";
+import type { ReconcilerRoot } from "@briskjs/core";
 import { commitListeners, domRoots } from "./root-registry.ts";
 
 export {

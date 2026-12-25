@@ -1,6 +1,6 @@
-// One library rendered alone: frame.html?impl=react|graftdom&c=<category>&d=<library>
+// One library rendered alone: frame.html?impl=react|briskjs&c=<category>&d=<library>
 const query = new URLSearchParams(location.search);
-const impl = query.get("impl") === "react" ? "react" : "graftdom";
+const impl = query.get("impl") === "react" ? "react" : "briskjs";
 
 // Both frames share an origin, so storage is kept per frame: neither sees the other's writes.
 const memory = new Map();

@@ -1,9 +1,9 @@
 /**
  * One React component workload, run in headless Chromium and Firefox against React, Preact
- * (preact/compat) and Graftdom. Every lane gets a fresh page per round, in random order, and
+ * (preact/compat) and BriskJS. Every lane gets a fresh page per round, in random order, and
  * must produce the same DOM. Writes site/browsers.json.
  *
- * Needs React and Preact at REACT_BASELINE_DIR, and Playwright at GRAFTDOM_PW_DIR.
+ * Needs React and Preact at REACT_BASELINE_DIR, and Playwright at BRISKJS_PW_DIR.
  * Usage: node scripts/browser-bench.mjs [rounds]
  */
 import { writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ import { build } from "esbuild";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE = process.env["REACT_BASELINE_DIR"] ?? "/tmp/react-bench-baseline";
-const PW_DIR = process.env["GRAFTDOM_PW_DIR"] ?? "/tmp/graftdom-playwright";
+const PW_DIR = process.env["BRISKJS_PW_DIR"] ?? "/tmp/briskjs-playwright";
 const ROUNDS = Number(process.argv[2] ?? 5);
 const playwright = createRequire(join(PW_DIR, "package.json"))("playwright");
 
@@ -103,7 +103,7 @@ window.OPS = [
 window.host = host;
 `;
 
-// Graftdom's opt-in list API: not something an aliased React app runs.
+// BriskJS's opt-in list API: not something an aliased React app runs.
 const DIRECT = `
 const host = document.getElementById("app");
 let nextId = 1;
@@ -191,7 +191,7 @@ const imports = (react, client, dom) => `
 `;
 const engineAlias = Object.fromEntries(
   ["shared", "security", "core", "dom", "compat"].map((name) => [
-    `@graftdom/${name}`,
+    `@briskjs/${name}`,
     src(`${name}/src/index.ts`),
   ]),
 );
@@ -205,7 +205,7 @@ const LANES = {
     imports("preact/compat", "preact/compat/client", "preact/compat") + WORKLOAD + RUNNER,
     BASELINE,
   ),
-  graftdom: await bundle(
+  briskjs: await bundle(
     imports(src("compat/src/index.ts"), src("dom/src/client.ts"), src("dom/src/client.ts")) +
       WORKLOAD +
       RUNNER,

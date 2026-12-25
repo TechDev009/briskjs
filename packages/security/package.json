@@ -1,6 +1,15 @@
 {
-  "name": "@graftdom/security",
+  "name": "@briskjs/security",
   "version": "0.0.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TechDev009/briskjs.git",
+    "directory": "packages/security"
+  },
+  "homepage": "https://github.com/TechDev009/briskjs#readme",
+  "bugs": "https://github.com/TechDev009/briskjs/issues",
+  "description": "HTML sink policy, URL sanitization and safe text sinks for BriskJS.",
+  "keywords": ["briskjs", "react", "xss", "security"],
   "private": false,
   "type": "module",
   "exports": {
@@ -10,7 +19,7 @@
     }
   },
   "dependencies": {
-    "@graftdom/shared": "0.0.1"
+    "@briskjs/shared": "0.0.1"
   },
   "files": ["dist", "!dist/**/*.test.*"],
   "license": "MIT"

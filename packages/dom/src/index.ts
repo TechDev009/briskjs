@@ -3,7 +3,7 @@ import {
   createPortal,
   scheduleTransitionReset,
   useFormStatus,
-} from "@graftdom/core";
+} from "@briskjs/core";
 import { createRoot, flushSync } from "./client.ts";
 import { hydrateRoot } from "./hydrate.ts";
 import { findDOMNode, hydrate, render, unmountComponentAtNode } from "./legacy.ts";
@@ -75,7 +75,7 @@ export function requestFormReset(form: HTMLFormElement): void {
   }
 }
 
-/** Compat helper: `@graftdom` already batches updates automatically. */
+/** Compat helper: `@briskjs` already batches updates automatically. */
 export function unstable_batchedUpdates<A extends readonly unknown[], R>(
   fn: (...args: A) => R,
   ...args: A

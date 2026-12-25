@@ -10,9 +10,9 @@ import {
   useContext,
   useId,
   useState,
-} from "@graftdom/core";
-import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
-import { renderToReadableStream, renderToString } from "@graftdom/dom/server";
+} from "@briskjs/core";
+import { createRoot, flushSync, hydrateRoot } from "@briskjs/dom/client";
+import { renderToReadableStream, renderToString } from "@briskjs/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 afterEach(() => {

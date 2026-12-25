@@ -11,7 +11,7 @@
   "browser": [
     {
       "name": "create 1,000",
-      "graftdom": {
+      "briskjs": {
         "median": 12.1,
         "min": 11.5,
         "max": 16.8
@@ -24,7 +24,7 @@
     },
     {
       "name": "replace 1,000",
-      "graftdom": {
+      "briskjs": {
         "median": 14.7,
         "min": 13.7,
         "max": 20.2
@@ -37,7 +37,7 @@
     },
     {
       "name": "update every 10th",
-      "graftdom": {
+      "briskjs": {
         "median": 2.9,
         "min": 2.7,
         "max": 4
@@ -50,7 +50,7 @@
     },
     {
       "name": "select row",
-      "graftdom": {
+      "briskjs": {
         "median": 0.3,
         "min": 0.3,
         "max": 0.4
@@ -63,7 +63,7 @@
     },
     {
       "name": "swap rows",
-      "graftdom": {
+      "briskjs": {
         "median": 1.1,
         "min": 1,
         "max": 1.7
@@ -76,7 +76,7 @@
     },
     {
       "name": "remove row",
-      "graftdom": {
+      "briskjs": {
         "median": 0.9,
         "min": 0.8,
         "max": 1.4
@@ -89,7 +89,7 @@
     },
     {
       "name": "create 10,000",
-      "graftdom": {
+      "briskjs": {
         "median": 122.9,
         "min": 117.4,
         "max": 146.2
@@ -102,7 +102,7 @@
     },
     {
       "name": "append 1,000",
-      "graftdom": {
+      "briskjs": {
         "median": 12.8,
         "min": 11.7,
         "max": 18.6
@@ -115,7 +115,7 @@
     },
     {
       "name": "clear 1,000",
-      "graftdom": {
+      "briskjs": {
         "median": 1.8,
         "min": 1.5,
         "max": 2.5
@@ -140,7 +140,7 @@
         "min": 23.99,
         "max": 27.74
       },
-      "graftdom": {
+      "briskjs": {
         "median": 27.6,
         "min": 24.91,
         "max": 29.06
@@ -168,7 +168,7 @@
         "min": 1.93,
         "max": 2.47
       },
-      "graftdom": {
+      "briskjs": {
         "median": 0.93,
         "min": 0.84,
         "max": 1.1
@@ -196,7 +196,7 @@
         "min": 1.79,
         "max": 2.2
       },
-      "graftdom": {
+      "briskjs": {
         "median": 0.97,
         "min": 0.91,
         "max": 1.1
@@ -224,7 +224,7 @@
         "min": 2.27,
         "max": 3.4
       },
-      "graftdom": {
+      "briskjs": {
         "median": 2.8,
         "min": 2.45,
         "max": 3.28
@@ -252,7 +252,7 @@
         "min": 0.55,
         "max": 0.63
       },
-      "graftdom": {
+      "briskjs": {
         "median": 0.76,
         "min": 0.66,
         "max": 1.16

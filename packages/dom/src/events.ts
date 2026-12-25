@@ -1,4 +1,4 @@
-import type { EventBoundary } from "@graftdom/core";
+import type { EventBoundary } from "@briskjs/core";
 
 export type DomEventHandler = (event: Event) => void;
 
@@ -82,8 +82,8 @@ export function normalizeEventName(el: Element, name: string): string {
  * - Stores element handlers in a WeakMap (zero DOM expando leaks).
  * - Walks up the DOM tree and hops across Portal boundaries to the React parent host.
  */
-const ROOT_REGISTRY_KEY = Symbol.for("graftdom.roots");
-const SELECTION_DOCS_KEY = Symbol.for("graftdom.selectionDocs");
+const ROOT_REGISTRY_KEY = Symbol.for("briskjs.roots");
+const SELECTION_DOCS_KEY = Symbol.for("briskjs.selectionDocs");
 interface SelectionDocEntry {
   c: number;
   l: EventListener;

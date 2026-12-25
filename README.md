@@ -1,8 +1,8 @@
-# Graftdom
+# BriskJS
 
 **A drop-in runtime for React 18 and 19 apps. Keep your code, swap the engine.**
 
-Point your bundler's `react` and `react-dom` aliases at Graftdom. The gzipped browser client is **2.6x smaller** than React 19's.
+Point your bundler's `react` and `react-dom` aliases at BriskJS. The gzipped browser client is **2.3x smaller** than React 19's.
 
 > **Pre-release (0.0.1).** The packages are not on npm yet. Run your own test suite before you ship it.
 
@@ -12,17 +12,17 @@ Apple M3 Max (16 cores), Node 26.15.1, React 19.3.1, Preact 11.3.0, on 2026-12-2
 
 ### Size (gzipped browser client)
 
-| React 19 | Graftdom | Preact |
+| React 19 | BriskJS | Preact |
 | ---: | ---: | ---: |
-| 67.32 KB | 28.24 KB | 4.56 KB |
+| 67.32 KB | 28.65 KB | 4.56 KB |
 
-The full DOM barrel is 31.54 KB. Preact is far smaller than both.
+The full DOM barrel is 32.71 KB. Preact is far smaller than both.
 
 ### Compatibility
 
 The website has two pages for this, both generated from recorded runs:
 
-- **Libraries:** one demo per library, running live on React 19 and on Graftdom side by side. `node scripts/gallery-check.mjs` compares DOM, title, page errors and screenshots in Chromium and Firefox.
+- **Libraries:** one demo per library, running live on React 19 and on BriskJS side by side. `node scripts/gallery-check.mjs` compares DOM, title, page errors and screenshots in Chromium and Firefox.
 - **Tests:** every test by name, with the message for each failure. `node scripts/collect-tests.mjs` records them.
 
 ### Real browsers: Chromium 161 and Firefox 162
@@ -32,7 +32,7 @@ Ordinary React components, the same source for all three libraries, and the same
 - Chromium: 6 clearly faster than React, 0 clearly slower, 10 within noise.
 - Firefox: 13 clearly faster than React, 0 clearly slower, 3 within noise.
 
-| Operation | Chromium: Graftdom | React | Preact | vs React | Firefox: Graftdom | React | Preact | vs React |
+| Operation | Chromium: BriskJS | React | Preact | vs React | Firefox: BriskJS | React | Preact | vs React |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Create 1,000 rows | 10.5 | 11.1 | 11.8 | 1.05x faster (noise) | 14.7 | 20.4 | 21.1 | **1.39x faster** |
 | Replace 1,000 rows | 14.3 | 14.1 | 16.2 | 1.01x slower (noise) | 19.8 | 24.4 | 24.5 | **1.23x faster** |
@@ -54,16 +54,16 @@ Ordinary React components, the same source for all three libraries, and the same
 Heap grew 66 KB over 2,000 mount and unmount cycles in Chromium, with no leaked DOM nodes or listeners.
 
 ```bash
-GRAFTDOM_PW_DIR=/tmp/graftdom-playwright node scripts/browser-bench.mjs 7
+BRISKJS_PW_DIR=/tmp/briskjs-playwright node scripts/browser-bench.mjs 7
 ```
 
-It needs React and Preact from [Development](#development), plus Playwright with `chromium` and `firefox` in `GRAFTDOM_PW_DIR`.
+It needs React and Preact from [Development](#development), plus Playwright with `chromium` and `firefox` in `BRISKJS_PW_DIR`.
 
 ### Simulated DOM (happy-dom), 1,000 rows, median of 9 runs
 
-This isolates script cost and says nothing about layout or paint. "Block" needs the compiled block API; aliasing alone gives you the "Graftdom" column.
+This isolates script cost and says nothing about layout or paint. "Block" needs the compiled block API; aliasing alone gives you the "BriskJS" column.
 
-| Operation (ms) | React 19 | Preact | Graftdom | Graftdom Block |
+| Operation (ms) | React 19 | Preact | BriskJS | BriskJS Block |
 | --- | ---: | ---: | ---: | ---: |
 | Create | 31.8 | 26.7 | 27.6 | 21.0 |
 | Update every 10th row | 0.91 | 2.06 | 0.93 | 0.22 |
@@ -98,14 +98,14 @@ import { defineConfig } from "vite";
 export default defineConfig({
   resolve: {
     alias: {
-      "react/jsx-runtime": "@graftdom/core/jsx-runtime",
-      "react/jsx-dev-runtime": "@graftdom/core/jsx-dev-runtime",
-      react: "@graftdom/compat",
-      "react-dom/client": "@graftdom/dom/client",
-      "react-dom/server.edge": "@graftdom/dom/server.edge",
-      "react-dom/server.browser": "@graftdom/dom/server.browser",
-      "react-dom/server": "@graftdom/dom/server",
-      "react-dom": "@graftdom/dom",
+      "react/jsx-runtime": "@briskjs/core/jsx-runtime",
+      "react/jsx-dev-runtime": "@briskjs/core/jsx-dev-runtime",
+      react: "@briskjs/compat",
+      "react-dom/client": "@briskjs/dom/client",
+      "react-dom/server.edge": "@briskjs/dom/server.edge",
+      "react-dom/server.browser": "@briskjs/dom/server.browser",
+      "react-dom/server": "@briskjs/dom/server",
+      "react-dom": "@briskjs/dom",
     },
   },
 });
@@ -120,14 +120,14 @@ await build({
   entryPoints: ["src/main.tsx"],
   bundle: true,
   jsx: "automatic",
-  jsxImportSource: "@graftdom/core",
+  jsxImportSource: "@briskjs/core",
   alias: {
-    "react/jsx-runtime": "@graftdom/core/jsx-runtime",
-    "react/jsx-dev-runtime": "@graftdom/core/jsx-dev-runtime",
-    react: "@graftdom/compat",
-    "react-dom": "@graftdom/dom",
-    "react-dom/client": "@graftdom/dom/client",
-    "react-dom/server": "@graftdom/dom/server",
+    "react/jsx-runtime": "@briskjs/core/jsx-runtime",
+    "react/jsx-dev-runtime": "@briskjs/core/jsx-dev-runtime",
+    react: "@briskjs/compat",
+    "react-dom": "@briskjs/dom",
+    "react-dom/client": "@briskjs/dom/client",
+    "react-dom/server": "@briskjs/dom/server",
   },
 });
 ```
@@ -138,12 +138,12 @@ await build({
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "@graftdom/core",
+    "jsxImportSource": "@briskjs/core",
     "paths": {
-      "react": ["./node_modules/@graftdom/compat"],
-      "react-dom": ["./node_modules/@graftdom/dom"],
-      "react-dom/client": ["./node_modules/@graftdom/dom/client"],
-      "react-dom/server": ["./node_modules/@graftdom/dom/server"]
+      "react": ["./node_modules/@briskjs/compat"],
+      "react-dom": ["./node_modules/@briskjs/dom"],
+      "react-dom/client": ["./node_modules/@briskjs/dom/client"],
+      "react-dom/server": ["./node_modules/@briskjs/dom/server"]
     }
   }
 }
@@ -171,12 +171,12 @@ Every remaining upstream test failure is triaged in [`CONFORMANCE.md`](CONFORMAN
 
 | Package | Exports | Role |
 | --- | --- | --- |
-| `@graftdom/shared` | `.` | Shared symbols, prop classifiers, event metadata |
-| `@graftdom/security` | `.` | HTML sink policy, URL sanitization, safe text sinks |
-| `@graftdom/core` | `.`, `./jsx-runtime`, `./jsx-dev-runtime` | DOM-free reconciler, hooks, Suspense |
-| `@graftdom/dom` | `.`, `./client`, `./server`, `./server.edge`, `./server.browser` | DOM renderer, events, hydration, SSR |
-| `@graftdom/compat` | `.`, `./rsc` | React public API surface and RSC helpers |
-| `@graftdom/compiler` | `.` | Compiler utilities |
+| `@briskjs/shared` | `.` | Shared symbols, prop classifiers, event metadata |
+| `@briskjs/security` | `.` | HTML sink policy, URL sanitization, safe text sinks |
+| `@briskjs/core` | `.`, `./jsx-runtime`, `./jsx-dev-runtime` | DOM-free reconciler, hooks, Suspense |
+| `@briskjs/dom` | `.`, `./client`, `./server`, `./server.edge`, `./server.browser` | DOM renderer, events, hydration, SSR |
+| `@briskjs/compat` | `.`, `./rsc` | React public API surface and RSC helpers |
+| `@briskjs/compiler` | `.` | Compiler utilities |
 
 ## Security
 

@@ -29,11 +29,11 @@ const ENGINE_ALIAS = new Map([
   ["react-dom/server.edge", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom/server.browser", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@graftdom/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@graftdom/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@graftdom/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@graftdom/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@graftdom/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@briskjs/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@briskjs/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@briskjs/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@briskjs/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@briskjs/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const REACT_ALIAS = new Map([
@@ -238,9 +238,9 @@ for (const r of ROUTES) {
     rows.push({
       Route: r.name,
       "React bytes": rr?.bytes ?? "ERR",
-      "@graftdom bytes": er?.bytes ?? "ERR",
+      "@briskjs bytes": er?.bytes ?? "ERR",
       "React ms": rr?.ms?.toFixed(3) ?? "ERR",
-      "@graftdom ms": er?.ms?.toFixed(3) ?? "ERR",
+      "@briskjs ms": er?.ms?.toFixed(3) ?? "ERR",
       Parity: "ERROR",
     });
     if (!rr?.ok) console.error(`\n[REACT ERROR] ${r.name}:`, rr?.error);
@@ -252,19 +252,19 @@ for (const r of ROUTES) {
     diffs += 1;
     console.error(`\n[HTML DIFF] ${r.name} at char ${diff.index}:`);
     console.error("  react19:", JSON.stringify(diff.react));
-    console.error("  @graftdom:", JSON.stringify(diff.engine));
+    console.error("  @briskjs:", JSON.stringify(diff.engine));
   }
   rows.push({
     Route: r.name,
     "React bytes": rr.bytes,
-    "@graftdom bytes": er.bytes,
+    "@briskjs bytes": er.bytes,
     "React ms": rr.ms.toFixed(3),
-    "@graftdom ms": er.ms.toFixed(3),
+    "@briskjs ms": er.ms.toFixed(3),
     Parity: diff === null ? "EXACT" : `DIFF@${diff.index}`,
   });
 }
 
-console.log("\n=== Nifra Website SSR Parity & Speed: Stock React 19 vs @graftdom ===");
+console.log("\n=== Nifra Website SSR Parity & Speed: Stock React 19 vs @briskjs ===");
 console.table(rows);
 console.log(
   `${ROUTES.length - diffs - errors}/${ROUTES.length} routes rendered byte-for-byte identical (${diffs} diffs, ${errors} errors).`,

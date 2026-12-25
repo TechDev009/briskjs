@@ -39,14 +39,14 @@ for (let i = 0; i < RUNS; i += 1) {
   loads.push(loadavg()[0]);
   for (const [index, name, react, preact, vdom, block, , list] of rows(run("scripts/bench.mjs"))) {
     if (!/^[1-5]$/.test(index)) continue;
-    const cells = { react, preact, graftdom: vdom, block, list };
+    const cells = { react, preact, briskjs: vdom, block, list };
     for (const [column, text] of Object.entries(cells)) add(samples.node, name, column, text);
   }
   loads.push(loadavg()[0]);
   const browser = run("scripts/browser-leak-speed.mjs");
   leaks.push(JSON.parse(browser.match(/cycles: (\{.*\})/)[1]));
-  for (const [name, graftdom, react] of rows(browser)) {
-    add(samples.browser, name, "graftdom", graftdom);
+  for (const [name, briskjs, react] of rows(browser)) {
+    add(samples.browser, name, "briskjs", briskjs);
     add(samples.browser, name, "react", react);
   }
   console.log(`run ${i + 1}/${RUNS}, load ${loadavg()[0].toFixed(1)}`);

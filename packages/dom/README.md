@@ -1,6 +1,6 @@
-# `@graftdom/dom`
+# `@briskjs/dom`
 
-DOM renderer, hydration, delegated event bridge, portal bubbling, `requestFormReset`, resource preloading APIs, compiled block runtime, and streaming/string SSR (`@graftdom/dom/server`) for **Graftdom**.
+DOM renderer, hydration, delegated event bridge, portal bubbling, `requestFormReset`, resource preloading APIs, compiled block runtime, and streaming/string SSR (`@briskjs/dom/server`) for **BriskJS**.
 
 ## Bundler Aliases
 
@@ -8,11 +8,11 @@ DOM renderer, hydration, delegated event bridge, portal bubbling, `requestFormRe
 // vite.config.ts
 resolve: {
   alias: {
-    "react-dom": "@graftdom/dom",
-    "react-dom/client": "@graftdom/dom/client",
-    "react-dom/server": "@graftdom/dom/server",
-    "react-dom/server.edge": "@graftdom/dom/server.edge",
-    "react-dom/server.browser": "@graftdom/dom/server.browser",
+    "react-dom": "@briskjs/dom",
+    "react-dom/client": "@briskjs/dom/client",
+    "react-dom/server": "@briskjs/dom/server",
+    "react-dom/server.edge": "@briskjs/dom/server.edge",
+    "react-dom/server.browser": "@briskjs/dom/server.browser",
   },
 }
 ```

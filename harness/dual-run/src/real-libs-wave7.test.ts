@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { createElement } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
+import { createElement } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Label from "@radix-ui/react-label";
 import * as Separator from "@radix-ui/react-separator";

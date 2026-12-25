@@ -1,4 +1,4 @@
-import { useMemo } from "@graftdom/core";
+import { useMemo } from "@briskjs/core";
 
 const EMPTY = Symbol.for("react.memo_cache_sentinel");
 

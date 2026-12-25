@@ -1,4 +1,4 @@
-// Builds docs/ from site/. The page is server-rendered and hydrated by Graftdom itself.
+// Builds docs/ from site/. The page is server-rendered and hydrated by BriskJS itself.
 // The live race needs a React 19 install outside the workspace, as scripts/bench.mjs does.
 import { copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -22,17 +22,17 @@ const common = {
   minify: true,
   target: "es2022",
   jsx: "automatic",
-  jsxImportSource: "@graftdom/core",
+  jsxImportSource: "@briskjs/core",
   alias: {
     react: src("compat/src/index.ts"),
     "react-dom": src("dom/src/client.ts"),
     "react-dom/client": src("dom/src/client.ts"),
     "react-dom/server": src("dom/src/server.ts"),
-    "@graftdom/core/jsx-runtime": src("core/src/jsx-runtime.ts"),
-    "@graftdom/shared": src("shared/src/index.ts"),
-    "@graftdom/security": src("security/src/index.ts"),
-    "@graftdom/core": src("core/src/index.ts"),
-    "@graftdom/dom": src("dom/src/index.ts"),
+    "@briskjs/core/jsx-runtime": src("core/src/jsx-runtime.ts"),
+    "@briskjs/shared": src("shared/src/index.ts"),
+    "@briskjs/security": src("security/src/index.ts"),
+    "@briskjs/core": src("core/src/index.ts"),
+    "@briskjs/dom": src("dom/src/index.ts"),
   },
 };
 
@@ -113,7 +113,7 @@ const document = (file, title, body, script) =>
 `,
   );
 
-document("index.html", "Graftdom: a drop-in runtime for React 18 and 19 apps", html, "app.js");
-document("gallery.html", "Graftdom: libraries, side by side with React 19", "", "gallery.js");
-document("tests.html", "Graftdom: every test, passing and failing", "", "tests.js");
+document("index.html", "BriskJS: a drop-in runtime for React 18 and 19 apps", html, "app.js");
+document("gallery.html", "BriskJS: libraries, side by side with React 19", "", "gallery.js");
+document("tests.html", "BriskJS: every test, passing and failing", "", "tests.js");
 console.log("docs/ built");

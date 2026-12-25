@@ -7,33 +7,33 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const BUDGETS = [
   {
-    label: "Browser client (@graftdom/core + @graftdom/dom/client)",
+    label: "Browser client (@briskjs/core + @briskjs/dom/client)",
     code: `
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/client.ts";
     `,
-    maxGzipBytes: 28.25 * 1024, // 28,921 B actual; adds React 18 legacy support, render retry, hydration pauses, Activity parity, React URL blocking and default error reporting
+    maxGzipBytes: 28.75 * 1024, // 29,338 B actual; includes compiled block hydration, context and hand-over to the VDOM
   },
   {
-    label: "Full DOM barrel (@graftdom/core + @graftdom/dom)",
+    label: "Full DOM barrel (@briskjs/core + @briskjs/dom)",
     code: `
       export * from "./packages/core/src/index.ts";
       export * from "./packages/dom/src/index.ts";
     `,
-    maxGzipBytes: 31.55 * 1024, // 32,295 B actual; adds React 18 legacy APIs, render retry, hydration pauses, Activity parity, React URL blocking and default error reporting
+    maxGzipBytes: 32.8 * 1024, // 33,491 B actual; includes compiled block events, hydration matching, hand-over to the VDOM and root SecuritySink propagation
   },
   {
-    label: "Server SSR (@graftdom/dom/server)",
+    label: "Server SSR (@briskjs/dom/server)",
     code: `export * from "./packages/dom/src/server.ts";`,
     maxGzipBytes: 12 * 1024, // 12 KB hard budget
   },
 ];
 
 const alias = {
-  "@graftdom/shared": join(ROOT, "packages/shared/src/index.ts"),
-  "@graftdom/security": join(ROOT, "packages/security/src/index.ts"),
-  "@graftdom/core": join(ROOT, "packages/core/src/index.ts"),
-  "@graftdom/dom": join(ROOT, "packages/dom/src/index.ts"),
+  "@briskjs/shared": join(ROOT, "packages/shared/src/index.ts"),
+  "@briskjs/security": join(ROOT, "packages/security/src/index.ts"),
+  "@briskjs/core": join(ROOT, "packages/core/src/index.ts"),
+  "@briskjs/dom": join(ROOT, "packages/dom/src/index.ts"),
 };
 
 let failed = false;

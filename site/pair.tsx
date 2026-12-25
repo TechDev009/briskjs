@@ -38,10 +38,10 @@ export function Badges({ row }: { row: Library }) {
 
 const SIDES = [
   ["react", "React 19"],
-  ["graftdom", NAME],
+  ["briskjs", NAME],
 ] as const;
 
-/** The same demo source running twice, live: on React 19 and on Graftdom. */
+/** The same demo source running twice, live: on React 19 and on BriskJS. */
 export function Pair({ row }: { row: Library }) {
   return (
     <div className="pair">

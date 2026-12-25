@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import * as Ariakit from "@ariakit/react";
+import { createElement } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
-import { createElement } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
 import { useCounter, useToggle } from "@mantine/hooks";
 import * as Portal from "@radix-ui/react-portal";
 import { Store, useStore } from "@tanstack/react-store";

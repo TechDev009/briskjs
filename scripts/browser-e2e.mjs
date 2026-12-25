@@ -63,11 +63,11 @@ const engineBundle = await build({
   define: { "process.env.NODE_ENV": '"production"' },
   write: false,
   alias: {
-    "@graftdom/shared": join(ROOT, "packages/shared/src/index.ts"),
-    "@graftdom/security": join(ROOT, "packages/security/src/index.ts"),
-    "@graftdom/core": join(ROOT, "packages/core/src/index.ts"),
-    "@graftdom/dom": join(ROOT, "packages/dom/src/index.ts"),
-    "@graftdom/compat": join(ROOT, "packages/compat/src/index.ts"),
+    "@briskjs/shared": join(ROOT, "packages/shared/src/index.ts"),
+    "@briskjs/security": join(ROOT, "packages/security/src/index.ts"),
+    "@briskjs/core": join(ROOT, "packages/core/src/index.ts"),
+    "@briskjs/dom": join(ROOT, "packages/dom/src/index.ts"),
+    "@briskjs/compat": join(ROOT, "packages/compat/src/index.ts"),
   },
 });
 
@@ -805,7 +805,7 @@ if (pageErrors.length > 0) {
   console.error("\n[PAGE ERRORS]", pageErrors);
 }
 
-console.log("\n=== Real-Chromium E2E Parity Report: Stock React 19 vs @graftdom ===");
+console.log("\n=== Real-Chromium E2E Parity Report: Stock React 19 vs @briskjs ===");
 console.table(tableRows);
 const total = results.length + 1;
 console.log(

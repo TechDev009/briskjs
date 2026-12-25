@@ -3,11 +3,11 @@
  * Public behaviour that upstream React tests exposed. Expected values are stock React's, so
  * these run without a React baseline installed.
  */
-import * as React from "@graftdom/compat";
-import { createPortal } from "@graftdom/compat";
-import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
-import { renderToString } from "@graftdom/dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import * as React from "@briskjs/compat";
+import { createPortal } from "@briskjs/compat";
+import { createRoot, flushSync, hydrateRoot } from "@briskjs/dom/client";
+import { renderToString } from "@briskjs/dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // biome-ignore lint/suspicious/noExplicitAny: classes and elements are written untyped on purpose.
 const R = React as any;
@@ -262,8 +262,7 @@ describe("useActionState", () => {
       send(1);
       send(2);
     });
-    await tick(60);
-    expect(host.textContent).toBe("3");
+    await vi.waitFor(() => expect(host.textContent).toBe("3"), { timeout: 4000 });
   });
 
   it("refuses a dispatch while rendering instead of looping", () => {

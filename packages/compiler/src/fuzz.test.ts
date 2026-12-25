@@ -27,7 +27,7 @@ const OPTS = {
   trustPrimitiveSlots: true,
 } as const;
 
-describe("@graftdom/compiler fuzzing & invariants", () => {
+describe("@briskjs/compiler fuzzing & invariants", () => {
   it("never throws across 500 seeded valid and adversarial JSX inputs", () => {
     const rng = createRng(0x1337c0de);
     const htmlTags = ["div", "span", "p", "li", "button", "a", "svg", "path"];

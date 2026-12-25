@@ -1,4 +1,4 @@
-import { EngineInvariantError } from "@graftdom/shared";
+import { EngineInvariantError } from "@briskjs/shared";
 import { type Context, createContext } from "./context.ts";
 import type { HookOwner, RefObject, RefTarget } from "./contracts.ts";
 

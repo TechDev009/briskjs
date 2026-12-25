@@ -26,13 +26,13 @@ import {
   runWithHookContext,
   use,
   withChildContext,
-} from "@graftdom/core";
+} from "@briskjs/core";
 import {
   type SecurityPolicy,
   type SecuritySink,
   createSecuritySink,
   needsUrlSanitizing,
-} from "@graftdom/security";
+} from "@briskjs/security";
 import {
   REACT_FRAGMENT_SYMBOL,
   VNodeFlag,
@@ -45,7 +45,7 @@ import {
   isSafeTagName,
   isStringBooleanAttr,
   normalizeHtmlAttrName,
-} from "@graftdom/shared";
+} from "@briskjs/shared";
 
 export const version: string = "19.0.0";
 

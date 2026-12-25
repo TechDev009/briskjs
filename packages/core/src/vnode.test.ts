@@ -2,7 +2,7 @@ import {
   REACT_FRAGMENT_SYMBOL,
   REACT_TRANSITIONAL_ELEMENT_SYMBOL,
   VNodeFlag,
-} from "@graftdom/shared";
+} from "@briskjs/shared";
 import { describe, expect, it } from "vitest";
 import { createVNode, isVerifiedVNode } from "./vnode.ts";
 

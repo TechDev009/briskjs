@@ -1,6 +1,6 @@
 # Ecosystem Compatibility Report
 
-Public compatibility matrix for `@graftdom/*` verified against unmodified open-source React 18/19 repositories, unpatched npm packages, and the upstream React DOM test suite.
+Public compatibility matrix for `@briskjs/*` verified against unmodified open-source React 18/19 repositories, unpatched npm packages, and the upstream React DOM test suite.
 
 ## Quality & Bundle Metrics
 
@@ -10,22 +10,22 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | --- | --- |
 | TypeScript (`tsc -b tsconfig.json`) | Pass (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `isolatedDeclarations`) |
 | Lint & Format (`biome check .`) | Pass (`0` errors) |
-| Architecture DAG (`check:boundaries`) | Pass (`43` source files, `0` DAG violations, `0` cycles) |
+| Architecture DAG (`check:boundaries`) | Pass (`46` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
-| Prod Clone Check (`check:clones:prod`) | `33` files, `12,337` lines, `0` clones (`0%`) |
-| Unit & Integration Tests (`vitest`) | **42/42** files, **374/374** non-socket tests passed (`server-stress.test.ts` binds loopback `127.0.0.1`) |
-| Upstream React Conformance (`test:conformance`) | **765** pass, **33** fail across 28 upstream files (`0` load errors, `100%` pass on 16 files) |
-| Bundle: Browser client (`@graftdom/core` + `@graftdom/dom/client`) | `65,242 B` raw / `25,713 B` gzipped (budget: `25,728 B`) |
-| Bundle: Full DOM barrel (`@graftdom/core` + `@graftdom/dom`) | `73,150 B` raw / `28,784 B` gzipped (budget: `28,800 B`) |
-| Bundle: Server SSR (`@graftdom/dom/server`) | `28,205 B` raw / `10,993 B` gzipped (budget: `12,288 B`) |
+| Prod Clone Check (`check:clones:prod`) | `36` files, `13,552` lines, `0` clones (`0%`) |
+| Unit & Integration Tests (`vitest`) | **46/46** files, **444/444** tests passed (`server-stress.test.ts` binds loopback `127.0.0.1`) |
+| Upstream React Conformance (`test:conformance`) | **771** pass, **27** fail across 28 upstream files (`0` load errors, `100%` pass on 16 files) |
+| Bundle: Browser client (`@briskjs/core` + `@briskjs/dom/client`) | `75,317 B` raw / `29,338 B` gzipped (budget: `29,440 B`) |
+| Bundle: Full DOM barrel (`@briskjs/core` + `@briskjs/dom`) | `86,340 B` raw / `33,490 B` gzipped (budget: `33,587 B`) |
+| Bundle: Server SSR (`@briskjs/dom/server`) | `29,346 B` raw / `11,430 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
 
 Verified via `scripts/bench.mjs` (1,000 rows, `happy-dom`, production minified, median of 9 runs):
 
-| Benchmark | React 19 | Preact | @graftdom VDOM | @graftdom Block | vs React 19 |
+| Benchmark | React 19 | Preact | @briskjs VDOM | @briskjs Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `28.24 KB` | `28.24 KB` | **2.38x smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `28.65 KB` | `28.65 KB` | **2.35x smaller** |
 | Create 1,000 rows | `31.75 ms` | `26.72 ms` | `27.60 ms` | `20.98 ms` | **1.15x (VDOM) / 1.51x (Block)** |
 | Update every 10th row | `0.91 ms` | `2.06 ms` | `0.93 ms` | `0.22 ms` | **0.98x (VDOM) / 4.14x (Block)** |
 | Swap 2 rows (1 <-> 998) | `8.12 ms` | `1.89 ms` | `0.97 ms` | `0.38 ms` | **8.37x (VDOM) / 21.37x (Block)** |
@@ -75,35 +75,8 @@ Script: `scripts/browser-e2e-libs.mjs`
 ### 4. Upstream React DOM Conformance Suite
 Script: `scripts/conformance-upstream.mjs`
 
-- **765 pass / 33 fail / 0 skip / 0 loadErr** across 28 upstream `facebook/react` DOM test files (enforced in CI with regression floors).
-- **100% pass** on 16 files:
-  - `ReactDOMEventPropagation-test.js` (`92/0`)
-  - `ReactDOMSelect-test.js` (`61/0`)
-  - `ReactDOMHydrationDiff-test.js` (`39/0`)
-  - `ReactDOMTestSelectors-test.js` (`37/0`)
-  - `ReactDOMFizzForm-test.js` (`15/0`)
-  - `ReactDOMFizzSuspenseList-test.js` (`13/0`)
-  - `ReactDOMFizzShellHydration-test.js` (`12/0`)
-  - `ReactDOMFizzSuppressHydrationWarning-test.js` (`12/0`)
-  - `ReactDOMFizzSuspenseThrottle-test.js` (`12/0`)
-  - `ReactBrowserEventEmitter-test.js` (`10/0`)
-  - `ReactDOMServerSuspense-test.internal.js` (`10/0`)
-  - `ReactDOMNativeEventHeuristic-test.js` (`8/0`)
-  - `ReactEventIndependence-test.js` (`3/0`)
-  - `ReactDOMHooks-test.js` (`2/0`)
-  - `ReactDOMNestedEvents-test.js` (`1/0`)
-  - `ReactErrorBoundariesHooks-test.internal.js` (`1/0`)
-- High-coverage suites:
-  - `ReactDOMServerIntegrationHooks-test.js` (`138/3`)
-  - `ReactDOMServerPartialHydration-test.internal.js` (`70/2`)
-  - `ReactDOMServerIntegrationSelect-test.js` (`67/4`)
-  - `ReactDOMServerPartialHydrationActivity-test.internal.js` (`41/1`)
-  - `ReactDOMForm-test.js` (`38/8`)
-  - `ReactServerRenderingHydration-test.js` (`23/1`)
-  - `ReactDOMEventListener-test.js` (`20/4`)
-  - `ReactDOMServerSelectiveHydration-test.internal.js` (`19/4`)
-  - `ReactDOMServerSelectiveHydrationActivity-test.internal.js` (`18/2`)
-- Every remaining failure (33 total) has a proven reason documented in [`CONFORMANCE.md`](CONFORMANCE.md).
+- **771 pass / 27 fail** of React's own `react-dom` tests (enforced in CI with regression floors).
+- Every remaining failure is triaged in [`CONFORMANCE.md`](CONFORMANCE.md).
 
 ## Real-World Compatibility Fixes Found by Public OSS & Conformance Testing
 
@@ -156,7 +129,7 @@ Tracked intentionally to avoid hot-path allocations or extra bundle weight in pr
 
   Longest time input was blocked while hydrating 20,000 rows (Chromium, median of 5):
 
-  | 20,000 rows | Graftdom | React 19 |
+  | 20,000 rows | BriskJS | React 19 |
   | --- | ---: | ---: |
   | One boundary | 74 ms | 14 ms |
   | 20 boundaries of 1,000 | 17 ms | 12 ms |

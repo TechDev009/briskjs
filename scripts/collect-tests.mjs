@@ -7,7 +7,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const scratch = mkdtempSync(join(tmpdir(), "graftdom-tests-"));
+const scratch = mkdtempSync(join(tmpdir(), "briskjs-tests-"));
 
 /** Runs a suite that writes a JSON report. A failing test is a result here, not a crash. */
 function report(command, args, file, env = {}) {
@@ -39,7 +39,7 @@ rmSync(scratch, { recursive: true, force: true });
 
 const suites = [
   { id: "upstream", label: "React's react-dom tests", cases: upstream },
-  { id: "unit", label: "Graftdom's own tests", cases: unit },
+  { id: "unit", label: "BriskJS's own tests", cases: unit },
 ];
 const count = (cases, status) => cases.filter((c) => c.status === status).length;
 // Top level, so the front page can import the totals without bundling every case.

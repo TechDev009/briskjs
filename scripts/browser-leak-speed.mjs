@@ -27,7 +27,7 @@ const bundle = async (contents, resolveDir) => {
       resolveDir === ROOT
         ? Object.fromEntries(
             ["shared", "security", "core", "dom", "compat"].map((name) => [
-              `@graftdom/${name}`,
+              `@briskjs/${name}`,
               join(ROOT, `packages/${name}/src/index.ts`),
             ]),
           )

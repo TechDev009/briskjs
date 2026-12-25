@@ -42,11 +42,11 @@ const ALIAS_MAP = new Map([
   ["react-dom/client", join(ROOT, "packages/dom/src/client.ts")],
   ["react-dom/server", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@graftdom/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@graftdom/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@graftdom/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@graftdom/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@graftdom/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@briskjs/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@briskjs/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@briskjs/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@briskjs/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@briskjs/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const engineAliasPlugin = {
@@ -69,7 +69,7 @@ import {
   DEFAULT_SECURITY_POLICY,
   STRICT_SECURITY_POLICY,
   SecurityViolationError,
-} from "@graftdom/security";
+} from "@briskjs/security";
 
 const h = React.createElement;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

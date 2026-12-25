@@ -8,3 +8,7 @@ coverage/
 test-results/
 playwright-report/
 .cache/
+.claude/
+.env
+.env.*
+*.log

@@ -1,4 +1,4 @@
-import type { VerifiedVNodeBrand } from "@graftdom/security";
+import type { VerifiedVNodeBrand } from "@briskjs/security";
 import {
   REACT_FRAGMENT_SYMBOL,
   REACT_PORTAL_SYMBOL,
@@ -6,13 +6,13 @@ import {
   REACT_TRANSITIONAL_ELEMENT_SYMBOL,
   VNodeFlag,
   type VNodeFlagMask,
-} from "@graftdom/shared";
+} from "@briskjs/shared";
 import {
   type ClassComponentCtor,
   isClassComponent,
   shallowEqualRecords,
 } from "./class-component.ts";
-import type { RefTarget, RenderNode } from "./contracts.ts";
+import type { CompiledBlockContext, RefTarget, RenderNode } from "./contracts.ts";
 
 export type ComponentFn<TProps extends Record<string, unknown> = Record<string, unknown>> = (
   props: TProps,
@@ -52,9 +52,17 @@ export interface MemoComponent<TType extends VNodeType = VNodeType> {
   ) => boolean;
 }
 
-export type CompiledBlockFactory<THostNode = unknown> = (
-  slots: readonly unknown[],
-) => RenderNode<THostNode, readonly unknown[]>;
+export interface CompiledBlockFactory<THostNode = unknown> {
+  (
+    slots: readonly unknown[],
+    ctx?: CompiledBlockContext<THostNode>,
+  ): RenderNode<THostNode, readonly unknown[]>;
+  /** The element the block stands for, rendered by the VDOM when a slot is not plain text. */
+  readonly fallback?: {
+    fits(slots: readonly unknown[]): boolean;
+    render(slots: readonly unknown[]): VNode;
+  };
+}
 
 export type VNodeType =
   | string

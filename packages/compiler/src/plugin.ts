@@ -27,19 +27,19 @@ export type BundlerAliasMap = {
 export function createEngineBundlerAliases(): BundlerAliasMap {
   // Vite takes the first alias that matches, so subpaths come before their package.
   return {
-    "react/jsx-runtime": "@graftdom/core/jsx-runtime",
-    "react/jsx-dev-runtime": "@graftdom/core/jsx-dev-runtime",
-    react: "@graftdom/compat",
-    "react-dom/client": "@graftdom/dom/client",
-    "react-dom/server": "@graftdom/dom/server",
-    "react-dom/server.edge": "@graftdom/dom/server.edge",
-    "react-dom/server.browser": "@graftdom/dom/server.browser",
-    "react-dom": "@graftdom/dom",
-    "@vitejs/plugin-rsc/rsc/server": "@graftdom/compat/rsc",
-    "@vitejs/plugin-rsc/ssr": "@graftdom/compat/rsc",
-    "@vitejs/plugin-rsc/browser": "@graftdom/compat/rsc",
-    "react-server-dom-webpack/server.edge": "@graftdom/compat/rsc",
-    "react-server-dom-webpack/client.edge": "@graftdom/compat/rsc",
+    "react/jsx-runtime": "@briskjs/core/jsx-runtime",
+    "react/jsx-dev-runtime": "@briskjs/core/jsx-dev-runtime",
+    react: "@briskjs/compat",
+    "react-dom/client": "@briskjs/dom/client",
+    "react-dom/server": "@briskjs/dom/server",
+    "react-dom/server.edge": "@briskjs/dom/server.edge",
+    "react-dom/server.browser": "@briskjs/dom/server.browser",
+    "react-dom": "@briskjs/dom",
+    "@vitejs/plugin-rsc/rsc/server": "@briskjs/compat/rsc",
+    "@vitejs/plugin-rsc/ssr": "@briskjs/compat/rsc",
+    "@vitejs/plugin-rsc/browser": "@briskjs/compat/rsc",
+    "react-server-dom-webpack/server.edge": "@briskjs/compat/rsc",
+    "react-server-dom-webpack/client.edge": "@briskjs/compat/rsc",
   };
 }
 
@@ -56,7 +56,7 @@ export interface ViteCompatiblePlugin {
 }
 
 /**
- * Drop-in Vite/Rollup/Rspack plugin that aliases React packages to `@graftdom/*`
+ * Drop-in Vite/Rollup/Rspack plugin that aliases React packages to `@briskjs/*`
  * and lowers eligible JSX subtrees to compiled fast-path blocks.
  */
 export function createVitePlugin(options: EnginePluginOptions = {}): ViteCompatiblePlugin {

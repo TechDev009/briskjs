@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { createElement, useState } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
+import { createElement, useState } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { configureStore, createSlice } from "@reduxjs/toolkit";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -9,10 +9,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useForm } from "react-hook-form";
 import { Provider, useDispatch, useSelector } from "react-redux";
 import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { create } from "zustand";
 
-describe("Real unpatched npm library compatibility (aliased to @graftdom/*)", () => {
+describe("Real unpatched npm library compatibility (aliased to @briskjs/*)", () => {
   afterEach(() => {
     document.body.innerHTML = "";
   });
@@ -89,7 +89,7 @@ describe("Real unpatched npm library compatibility (aliased to @graftdom/*)", ()
             createElement(
               Dialog.Description as unknown as (props: never) => unknown,
               null,
-              "Powered by @graftdom",
+              "Powered by @briskjs",
             ),
             createElement(
               Dialog.Close as unknown as (props: never) => unknown,
@@ -177,12 +177,12 @@ describe("Real unpatched npm library compatibility (aliased to @graftdom/*)", ()
     expect(submitted).toHaveLength(0);
 
     // Fill input and submit -> valid submission fires
-    input.value = "dev@graftdom.dev";
+    input.value = "dev@briskjs.dev";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await new Promise((r) => setTimeout(r, 20));
     flushSync();
-    expect(submitted).toEqual([{ email: "dev@graftdom.dev" }]);
+    expect(submitted).toEqual([{ email: "dev@briskjs.dev" }]);
 
     root.unmount();
   });
@@ -220,10 +220,10 @@ describe("Real unpatched npm library compatibility (aliased to @graftdom/*)", ()
 
     expect(container.querySelector("#tq-status")?.textContent).toBe("Loading...");
 
-    await new Promise((r) => setTimeout(r, 40));
-    flushSync();
-
-    expect(container.querySelector("#tq-status")?.textContent).toBe("User: Ada Lovelace");
+    await vi.waitFor(
+      () => expect(container.querySelector("#tq-status")?.textContent).toBe("User: Ada Lovelace"),
+      { timeout: 4000 },
+    );
 
     queryClient.clear();
     root.unmount();

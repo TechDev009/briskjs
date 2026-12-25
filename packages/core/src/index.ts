@@ -19,9 +19,11 @@ export {
   isContextProvider,
 } from "./context.ts";
 export type {
+  CompiledBlockContext,
   EventBoundary,
   HookOwner,
   HostConfig,
+  HostTree,
   Mountable,
   Patchable,
   PriorityLane,

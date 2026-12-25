@@ -1,5 +1,5 @@
-import { HIDDEN_STYLE, type HostConfig, deferReset, isThenable } from "@graftdom/core";
-import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@graftdom/security";
+import { HIDDEN_STYLE, type HostConfig, deferReset, isThenable } from "@briskjs/core";
+import type { SafePropKey, SafeUrl, SecuritySink, TrustedHtml } from "@briskjs/security";
 import {
   DOM_PROPERTY_ATTRIBUTES,
   acceptsBoolean,
@@ -11,7 +11,7 @@ import {
   isInlineEventAttr,
   isStringBooleanAttr,
   normalizeHtmlAttrName,
-} from "@graftdom/shared";
+} from "@briskjs/shared";
 import type { DomEventBridge, DomEventHandler } from "./events.ts";
 
 export type DomHostConfig = HostConfig<Element, Text>;

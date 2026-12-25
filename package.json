@@ -1,7 +1,14 @@
 {
-  "name": "graftdom-monorepo",
+  "name": "briskjs-monorepo",
   "version": "0.0.1",
+  "repository": { "type": "git", "url": "git+https://github.com/TechDev009/briskjs.git" },
+  "homepage": "https://github.com/TechDev009/briskjs#readme",
+  "bugs": "https://github.com/TechDev009/briskjs/issues",
   "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
   "type": "module",
   "workspaces": ["packages/*", "harness/*"],
   "scripts": {
@@ -153,7 +160,7 @@
     "usehooks-ts": "^3.1.1",
     "valtio": "^2.3.2",
     "vaul": "^1.1.2",
-    "vitest": "^3.0.9",
+    "vitest": "^4.1.12",
     "wouter": "^3.13.0",
     "xstate": "^5.33.5",
     "zustand": "^5.1.0"

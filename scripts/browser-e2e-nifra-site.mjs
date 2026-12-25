@@ -56,11 +56,11 @@ const ENGINE_ALIAS = new Map([
   ["react-dom/server.edge", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom/server.browser", join(ROOT, "packages/dom/src/server.ts")],
   ["react-dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@graftdom/shared", join(ROOT, "packages/shared/src/index.ts")],
-  ["@graftdom/security", join(ROOT, "packages/security/src/index.ts")],
-  ["@graftdom/core", join(ROOT, "packages/core/src/index.ts")],
-  ["@graftdom/dom", join(ROOT, "packages/dom/src/index.ts")],
-  ["@graftdom/compat", join(ROOT, "packages/compat/src/index.ts")],
+  ["@briskjs/shared", join(ROOT, "packages/shared/src/index.ts")],
+  ["@briskjs/security", join(ROOT, "packages/security/src/index.ts")],
+  ["@briskjs/core", join(ROOT, "packages/core/src/index.ts")],
+  ["@briskjs/dom", join(ROOT, "packages/dom/src/index.ts")],
+  ["@briskjs/compat", join(ROOT, "packages/compat/src/index.ts")],
 ]);
 
 const engineAliasPlugin = {
@@ -327,7 +327,7 @@ const decoded = match[1]
 
 const { results, pageErrors } = JSON.parse(decoded);
 
-console.log("\n=== Live Chromium hydrateRoot E2E: Unmodified nifra/site on @graftdom ===");
+console.log("\n=== Live Chromium hydrateRoot E2E: Unmodified nifra/site on @briskjs ===");
 console.table(results);
 const passed = results.filter((r) => r.Status === "PASS").length;
 console.log(

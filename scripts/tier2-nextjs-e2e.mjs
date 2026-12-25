@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const NEXT_DIR = process.env["GRAFTDOM_NEXT_DIR"] ?? "/tmp/graftdom-next-e2e";
+const NEXT_DIR = process.env["BRISKJS_NEXT_DIR"] ?? "/tmp/briskjs-next-e2e";
 
 if (!existsSync(join(NEXT_DIR, "node_modules/next"))) {
   console.error(
@@ -26,7 +26,7 @@ const ROOT = ${JSON.stringify(ROOT)};
 const nextConfig = {
   reactStrictMode: true,
   webpack(config, { isServer }) {
-    // Alias both user imports AND Next.js's internal compiled react/react-dom runtime to @graftdom/*.
+    // Alias both user imports AND Next.js's internal compiled react/react-dom runtime to @briskjs/*.
     if (!isServer) {
       const reactJsx = join(ROOT, "packages/core/dist/jsx-runtime.js");
       const reactCompat = join(ROOT, "packages/compat/dist/index.js");
@@ -42,11 +42,11 @@ const nextConfig = {
         "react-dom/client$": reactDomClient,
         "react-dom/server$": reactDomServer,
         "react-dom$": reactDom,
-        "@graftdom/shared": join(ROOT, "packages/shared/dist/index.js"),
-        "@graftdom/security": join(ROOT, "packages/security/dist/index.js"),
-        "@graftdom/core": join(ROOT, "packages/core/dist/index.js"),
-        "@graftdom/dom": join(ROOT, "packages/dom/dist/index.js"),
-        "@graftdom/compat": join(ROOT, "packages/compat/dist/index.js"),
+        "@briskjs/shared": join(ROOT, "packages/shared/dist/index.js"),
+        "@briskjs/security": join(ROOT, "packages/security/dist/index.js"),
+        "@briskjs/core": join(ROOT, "packages/core/dist/index.js"),
+        "@briskjs/dom": join(ROOT, "packages/dom/dist/index.js"),
+        "@briskjs/compat": join(ROOT, "packages/compat/dist/index.js"),
       };
 
       const replacements = [
@@ -82,7 +82,7 @@ export default nextConfig;
 `;
 
 const layoutJsx = `export const metadata = {
-  title: "Graftdom Next.js 16 App Router E2E",
+  title: "BriskJS Next.js 16 App Router E2E",
   description: "Tier 2 compatibility harness",
 };
 
@@ -175,7 +175,7 @@ import InteractiveDemo from "./interactive";
 export default function HomePage() {
   return (
     <div>
-      <h1>Graftdom + Next.js App Router</h1>
+      <h1>BriskJS + Next.js App Router</h1>
       <Link href="/dashboard">Go to Dashboard</Link>
       <InteractiveDemo />
     </div>
@@ -237,8 +237,8 @@ if ((buildRes.status ?? 1) !== 0) {
 }
 
 const chunksDir = join(NEXT_DIR, ".next/static/chunks");
-let mainAppHasGraftdom = false;
-let mainHasGraftdom = false;
+let mainAppHasBriskJS = false;
+let mainHasBriskJS = false;
 let foundStockReactDom = false;
 const summary = [];
 for (const file of readdirSync(chunksDir)) {
@@ -246,32 +246,32 @@ for (const file of readdirSync(chunksDir)) {
   if (!statSync(fullPath).isFile() || !file.endsWith(".js")) continue;
   const text = readFileSync(fullPath, "utf8");
   const stockReactDom = text.includes("react-dom.production");
-  const graftdom =
+  const briskjs =
     text.includes("Invalid hook call:") ||
-    text.includes("@graftdom/dom") ||
+    text.includes("@briskjs/dom") ||
     text.includes("setStrictModeDoubleInvoke");
   if (stockReactDom) foundStockReactDom = true;
-  if (file.startsWith("main-app-") && graftdom) mainAppHasGraftdom = true;
-  if (file.startsWith("main-") && !file.startsWith("main-app-") && graftdom) mainHasGraftdom = true;
+  if (file.startsWith("main-app-") && briskjs) mainAppHasBriskJS = true;
+  if (file.startsWith("main-") && !file.startsWith("main-app-") && briskjs) mainHasBriskJS = true;
   summary.push({
     Chunk: file,
     Size: `${Math.round(text.length / 1024)}K`,
     StockReactDOM: stockReactDom,
-    Graftdom: graftdom,
+    BriskJS: briskjs,
   });
 }
 
 console.log("\n=== Tier 2.5 Next.js 16.5.3 Client Chunk Audit ===");
 console.table(summary);
 
-if (foundStockReactDom || !mainAppHasGraftdom || !mainHasGraftdom) {
+if (foundStockReactDom || !mainAppHasBriskJS || !mainHasBriskJS) {
   console.error(
-    `Chunk audit failed: foundStockReactDom=${foundStockReactDom} mainAppHasGraftdom=${mainAppHasGraftdom} mainHasGraftdom=${mainHasGraftdom}`,
+    `Chunk audit failed: foundStockReactDom=${foundStockReactDom} mainAppHasBriskJS=${mainAppHasBriskJS} mainHasBriskJS=${mainHasBriskJS}`,
   );
   process.exit(1);
 }
 
 console.log(
-  "PASS: Zero stock react-dom runtime chunks; both main-app-*.js and main-*.js run on @graftdom.",
+  "PASS: Zero stock react-dom runtime chunks; both main-app-*.js and main-*.js run on @briskjs.",
 );
 process.exit(0);

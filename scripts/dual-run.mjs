@@ -16,7 +16,7 @@ if (!existsSync(join(REACT_BASELINE_DIR, "node_modules/react"))) {
   process.exit(1);
 }
 
-// 1. Bundle @graftdom runtime (compat + dom/client + dom/server)
+// 1. Bundle @briskjs runtime (compat + dom/client + dom/server)
 const engineBuild = await build({
   stdin: {
     contents: `
@@ -34,11 +34,11 @@ const engineBuild = await build({
   target: "es2023",
   write: false,
   alias: {
-    "@graftdom/shared": join(ROOT, "packages/shared/src/index.ts"),
-    "@graftdom/security": join(ROOT, "packages/security/src/index.ts"),
-    "@graftdom/core": join(ROOT, "packages/core/src/index.ts"),
-    "@graftdom/dom": join(ROOT, "packages/dom/src/index.ts"),
-    "@graftdom/compat": join(ROOT, "packages/compat/src/index.ts"),
+    "@briskjs/shared": join(ROOT, "packages/shared/src/index.ts"),
+    "@briskjs/security": join(ROOT, "packages/security/src/index.ts"),
+    "@briskjs/core": join(ROOT, "packages/core/src/index.ts"),
+    "@briskjs/dom": join(ROOT, "packages/dom/src/index.ts"),
+    "@briskjs/compat": join(ROOT, "packages/compat/src/index.ts"),
   },
 });
 const engineFile = join(tmpdir(), `react-new-dual-engine-${process.pid}.mjs`);
@@ -978,7 +978,7 @@ for (const c of CASES) {
   });
 }
 
-console.log("\n=== Dual-Run Parity Report: Stock React 19 vs @graftdom ===");
+console.log("\n=== Dual-Run Parity Report: Stock React 19 vs @briskjs ===");
 console.table(rows);
 console.log(`${CASES.length - failed}/${CASES.length} cases matched stock React 19 identically.`);
 if (failed > 0) process.exit(1);

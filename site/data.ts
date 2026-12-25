@@ -2,8 +2,8 @@ import browsers from "./browsers.json";
 import results from "./results.json";
 
 // Not published to npm yet.
-export const NAME = "Graftdom";
-export const SCOPE = "@graftdom";
+export const NAME = "BriskJS";
+export const SCOPE = "@briskjs";
 
 // Gzipped client, KB. React and Preact from `npm run bench`, ours from `npm run check:size`.
 export const SIZE = { react: 67.32, ours: 28.24, preact: 4.56 };

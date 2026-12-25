@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "@graftdom/core";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "@briskjs/core";
 
 export function useSyncExternalStoreWithSelector<Snapshot, Selection>(
   subscribe: (onStoreChange: () => void) => () => void,

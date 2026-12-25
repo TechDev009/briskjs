@@ -1,4 +1,4 @@
-import { REACT_SUSPENSE_SYMBOL, VNodeFlag } from "@graftdom/shared";
+import { REACT_SUSPENSE_SYMBOL, VNodeFlag } from "@briskjs/shared";
 import { type Context, createContext } from "./context.ts";
 import {
   getActiveTransitionTypes,

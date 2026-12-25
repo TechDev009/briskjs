@@ -1,4 +1,4 @@
-import { VNodeFlag } from "@graftdom/shared";
+import { VNodeFlag } from "@briskjs/shared";
 import { type ComponentFn, type VNode, createVNode } from "./vnode.ts";
 
 export const CONTEXT_SYMBOL: symbol = Symbol.for("engine.context");

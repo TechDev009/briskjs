@@ -1,4 +1,4 @@
-import { EngineInvariantError } from "@graftdom/shared";
+import { EngineInvariantError } from "@briskjs/shared";
 import type { SafePropKey, SafeUrl, TrustedHtml } from "./brands.ts";
 
 export type SecurityViolationKind =

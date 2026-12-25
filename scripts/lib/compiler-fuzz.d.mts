@@ -1,4 +1,4 @@
-import type { createVitePlugin } from "@graftdom/compiler";
+import type { createVitePlugin } from "@briskjs/compiler";
 
 export function buildCompilerFuzzApp(options: {
   createPlugin: typeof createVitePlugin;

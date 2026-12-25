@@ -1,6 +1,12 @@
-import type { CompiledBlockFactory, RenderNode } from "@graftdom/core";
-import { type SecuritySink, createSecuritySink, needsUrlSanitizing } from "@graftdom/security";
-import { isInlineEventAttr, isStringBooleanAttr, normalizeHtmlAttrName } from "@graftdom/shared";
+import type {
+  CompiledBlockContext,
+  CompiledBlockFactory,
+  HostTree,
+  RenderNode,
+  VNode,
+} from "@briskjs/core";
+import { type SecuritySink, createSecuritySink, needsUrlSanitizing } from "@briskjs/security";
+import { isInlineEventAttr, isStringBooleanAttr, normalizeHtmlAttrName } from "@briskjs/shared";
 import { normalizeEventName } from "./events.ts";
 
 export type BlockSlotTarget =
@@ -11,11 +17,14 @@ export type BlockSlotTarget =
   | { readonly kind: "html"; readonly path: readonly number[] };
 
 type SlotResolver = (root: Element) => Node | null;
-type SlotSetter = (target: Node, value: unknown) => void;
+type SlotSetter = (target: Node, value: unknown, prevValue?: unknown) => void;
+type SlotCleaner = (target: Node, prevValue: unknown) => void;
 
 interface CompiledSlot {
+  readonly kind: BlockSlotTarget["kind"];
   readonly resolve: SlotResolver;
   readonly set: SlotSetter;
+  readonly clear?: SlotCleaner;
 }
 
 function walkStep(node: Node | null, index: number): Node | null {
@@ -83,91 +92,171 @@ function createTemplateCache(templateHtml: string): (doc: Document) => Element |
   };
 }
 
-/** One listener per element, swapped when the handler changes. */
-function compileEventSetter(eventName: string): SlotSetter {
-  const bound = new WeakMap<Node, readonly [string, EventListener]>();
-  return (node, val) => {
-    const previous = bound.get(node);
-    if (previous !== undefined) node.removeEventListener(previous[0], previous[1]);
-    if (typeof val !== "function") {
-      bound.delete(node);
-      return;
+/** Booleans render nothing, as they do in the VDOM. */
+function slotText(val: unknown): string {
+  return val == null || typeof val === "boolean" ? "" : String(val);
+}
+
+type Insert = readonly [parent: Node, node: Node, before: Node | null];
+
+/**
+ * Compares server markup with the template without touching it. The server omits empty text and
+ * its separator, so those come back as inserts that restore the slot paths.
+ */
+function matchServerTree(
+  proto: Node,
+  server: Node,
+  texts: ReadonlyMap<Node, string>,
+  opaque: ReadonlySet<Node>,
+  inserts: Insert[],
+): boolean {
+  if (opaque.has(proto)) return true;
+  let actual = server.firstChild;
+  for (let expected = proto.firstChild; expected !== null; expected = expected.nextSibling) {
+    const text = texts.get(expected);
+    if (text === "" || (expected.nodeType === 8 && actual?.nodeType !== 8)) {
+      inserts.push([server, expected.cloneNode(), actual]);
+      continue;
     }
+    if (actual === null || actual.nodeType !== expected.nodeType) return false;
+    if (expected.nodeType === 3) {
+      if (actual.nodeValue !== (text ?? expected.nodeValue)) return false;
+    } else if (expected.nodeType === 1) {
+      if ((actual as Element).tagName !== (expected as Element).tagName) return false;
+      if (!matchServerTree(expected, actual, texts, opaque, inserts)) return false;
+    }
+    actual = actual.nextSibling;
+  }
+  return actual === null;
+}
+
+/** One listener per element, swapped when the handler changes. */
+function compileEventBinding(eventName: string): {
+  readonly set: SlotSetter;
+  readonly clear: SlotCleaner;
+} {
+  const bound = new WeakMap<Node, readonly [string, EventListener]>();
+  const clear: SlotCleaner = (node) => {
+    const previous = bound.get(node);
+    if (previous !== undefined) {
+      node.removeEventListener(previous[0], previous[1]);
+      bound.delete(node);
+    }
+  };
+  const set: SlotSetter = (node, val) => {
+    clear(node, undefined);
+    if (typeof val !== "function") return;
     const name = normalizeEventName(node as Element, eventName.toLowerCase());
     node.addEventListener(name, val as EventListener);
     bound.set(node, [name, val as EventListener]);
   };
+  return { set, clear };
+}
+
+function toEventPropName(eventName: string): string {
+  const lower = eventName.toLowerCase();
+  return lower.length === 0 ? "on" : `on${lower[0]?.toUpperCase()}${lower.slice(1)}`;
 }
 
 function compileSetter(
   target: BlockSlotTarget,
   security: SecuritySink,
   listen: boolean,
-): SlotSetter {
+  hostSetProp?: CompiledBlockContext<Element>["setProp"],
+): { readonly set: SlotSetter; readonly clear?: SlotCleaner } {
   // Block lists delegate events from their container instead of binding per element.
   if (target.kind === "event") {
-    return listen ? compileEventSetter(target.eventName) : () => {};
+    if (!listen) return { set: () => {} };
+    if (hostSetProp !== undefined) {
+      const safeKey = security.validatePropKey(toEventPropName(target.eventName));
+      if (safeKey === null) return { set: () => {} };
+      return {
+        set(node, val, prev) {
+          if (node.nodeType !== 1) return;
+          hostSetProp(node as Element, safeKey, prev, val);
+        },
+        clear(node, prev) {
+          if (node.nodeType !== 1) return;
+          hostSetProp(node as Element, safeKey, prev, undefined);
+        },
+      };
+    }
+    return compileEventBinding(target.eventName);
   }
   if (target.kind === "text") {
-    return (node, val) => {
-      // Booleans render nothing, as they do in the VDOM.
-      node.nodeValue = val == null || typeof val === "boolean" ? "" : String(val);
+    return {
+      set(node, val) {
+        node.nodeValue = slotText(val);
+      },
     };
   }
   if (target.kind === "html") {
-    return (node, val) => {
-      if (node.nodeType !== 1) return;
-      const el = node as Element;
-      if (val == null) {
-        el.innerHTML = "";
-        return;
-      }
-      if (typeof val === "object" && "__html" in val) {
-        const raw = (val as { readonly __html?: unknown }).__html;
-        el.innerHTML = security.sanitizeHtml(typeof raw === "string" ? raw : "");
-      }
+    return {
+      set(node, val) {
+        if (node.nodeType !== 1) return;
+        const el = node as Element;
+        if (val == null) {
+          el.innerHTML = "";
+          return;
+        }
+        if (typeof val === "object" && "__html" in val) {
+          const raw = (val as { readonly __html?: unknown }).__html;
+          el.innerHTML = security.sanitizeHtml(typeof raw === "string" ? raw : "");
+        }
+      },
     };
   }
   if (target.kind === "spread") {
     const prevKeysByEl = new WeakMap<Element, string[]>();
-    return (node, val) => {
-      if (node.nodeType !== 1) return;
-      const el = node as Element;
-      const prevKeys = prevKeysByEl.get(el);
-      const nextProps =
-        val !== null && typeof val === "object" ? (val as Readonly<Record<string, unknown>>) : null;
-      if (prevKeys !== undefined) {
-        for (let i = 0; i < prevKeys.length; i += 1) {
-          const oldKey = prevKeys[i];
-          if (oldKey !== undefined && (nextProps === null || !(oldKey in nextProps))) {
-            el.removeAttribute(normalizeHtmlAttrName(oldKey));
+    return {
+      set(node, val) {
+        if (node.nodeType !== 1) return;
+        const el = node as Element;
+        const prevKeys = prevKeysByEl.get(el);
+        const nextProps =
+          val !== null && typeof val === "object"
+            ? (val as Readonly<Record<string, unknown>>)
+            : null;
+        if (prevKeys !== undefined) {
+          for (let i = 0; i < prevKeys.length; i += 1) {
+            const oldKey = prevKeys[i];
+            if (oldKey !== undefined && (nextProps === null || !(oldKey in nextProps))) {
+              el.removeAttribute(normalizeHtmlAttrName(oldKey));
+            }
           }
         }
-      }
-      if (nextProps === null) {
-        prevKeysByEl.delete(el);
-        return;
-      }
-      const applied: string[] = [];
-      for (const rawKey of Object.keys(nextProps)) {
-        if (rawKey === "children" || rawKey === "key" || rawKey === "ref") continue;
-        const safeKey = security.validatePropKey(rawKey);
-        if (safeKey === null) continue;
-        if (
-          applyAttrValue(el, safeKey, normalizeHtmlAttrName(safeKey), nextProps[rawKey], security)
-        ) {
-          applied.push(safeKey);
+        if (nextProps === null) {
+          prevKeysByEl.delete(el);
+          return;
         }
-      }
-      prevKeysByEl.set(el, applied);
+        const applied: string[] = [];
+        for (const rawKey of Object.keys(nextProps)) {
+          if (rawKey === "children" || rawKey === "key" || rawKey === "ref") continue;
+          const safeKey = security.validatePropKey(rawKey);
+          if (safeKey === null) continue;
+          if (
+            applyAttrValue(el, safeKey, normalizeHtmlAttrName(safeKey), nextProps[rawKey], security)
+          ) {
+            applied.push(safeKey);
+          }
+        }
+        prevKeysByEl.set(el, applied);
+      },
     };
   }
   const safeKey = security.validatePropKey(target.attrName);
-  if (safeKey === null) return () => {};
+  if (safeKey === null) return { set: () => {} };
   const htmlAttr = normalizeHtmlAttrName(safeKey);
-  return (node, val) => {
-    if (node.nodeType !== 1) return;
-    applyAttrValue(node as Element, safeKey, htmlAttr, val, security);
+  return {
+    set(node, val, prev) {
+      if (node.nodeType !== 1) return;
+      const el = node as Element;
+      if (hostSetProp !== undefined && !needsUrlSanitizing(safeKey, val, el.localName)) {
+        hostSetProp(el, safeKey, prev, val);
+        return;
+      }
+      applyAttrValue(el, safeKey, htmlAttr, val, security);
+    },
   };
 }
 
@@ -180,11 +269,17 @@ function compileSlots(
   bindings: readonly BlockSlotTarget[],
   security: SecuritySink,
   listen: boolean,
+  hostSetProp?: CompiledBlockContext<Element>["setProp"],
 ): CompiledSlot[] {
-  return bindings.map((b) => ({
-    resolve: compileResolver(b.path),
-    set: compileSetter(b, security, listen),
-  }));
+  return bindings.map((b) => {
+    const compiled = compileSetter(b, security, listen, hostSetProp);
+    return {
+      kind: b.kind,
+      resolve: compileResolver(b.path),
+      set: compiled.set,
+      ...(compiled.clear !== undefined ? { clear: compiled.clear } : {}),
+    };
+  });
 }
 
 function mountClone(
@@ -211,29 +306,76 @@ function patchSlots(
   nextVals: readonly unknown[],
 ): void {
   for (let i = 0; i < slots.length; i += 1) {
+    const prevVal = prevVals[i];
     const nextVal = nextVals[i];
-    if (!Object.is(prevVals[i], nextVal)) {
+    if (!Object.is(prevVal, nextVal)) {
       const node = nodes[i];
       const slot = slots[i];
       if (node !== null && node !== undefined && slot !== undefined) {
-        slot.set(node, nextVal);
+        slot.set(node, nextVal, prevVal);
       }
     }
   }
+}
+
+/** Objects are elements, arrays or handlers, which only the VDOM knows how to render. */
+function isScalar(val: unknown): boolean {
+  const type = typeof val;
+  return val === null || (type !== "object" && type !== "function" && type !== "symbol");
+}
+
+/** Drops text and comments so the VDOM can write its own between the elements. */
+function stripText(el: Element): HostTree<Element> {
+  const ch: HostTree<Element>[] = [];
+  for (const node of Array.from(el.childNodes)) {
+    if (node.nodeType === 1) ch.push(stripText(node as Element));
+    else el.removeChild(node);
+  }
+  return { el, ch };
 }
 
 export function createDomCompiledBlockFactory(
   templateHtml: string,
   bindings: readonly BlockSlotTarget[],
   security: SecuritySink = createSecuritySink(),
+  render?: (slots: readonly unknown[]) => VNode,
 ): CompiledBlockFactory<Element> {
-  const slots = compileSlots(bindings, security, true);
+  const defaultSlots = compileSlots(bindings, security, true);
+  const slotsByCtx = new WeakMap<CompiledBlockContext<Element>, CompiledSlot[]>();
   const getTemplatePrototype = createTemplateCache(templateHtml);
 
-  return (initialSlots: readonly unknown[]): RenderNode<Element, readonly unknown[]> => {
+  const getSlotsForContext = (ctx?: CompiledBlockContext<Element>): CompiledSlot[] => {
+    if (ctx === undefined || (ctx.security === security && ctx.setProp === undefined)) {
+      return defaultSlots;
+    }
+    let cached = slotsByCtx.get(ctx);
+    if (cached === undefined) {
+      cached = compileSlots(bindings, ctx.security, true, ctx.setProp);
+      slotsByCtx.set(ctx, cached);
+    }
+    return cached;
+  };
+
+  const factory = (
+    initialSlots: readonly unknown[],
+    ctx?: CompiledBlockContext<Element>,
+  ): RenderNode<Element, readonly unknown[]> => {
+    const slots = getSlotsForContext(ctx);
     let rootEl: Element | null = null;
     let resolvedNodes: (Node | null)[] | null = null;
     let prevSlots: readonly unknown[] = initialSlots;
+
+    const detach = (): void => {
+      if (resolvedNodes === null) return;
+      for (let i = 0; i < slots.length; i += 1) {
+        const slot = slots[i];
+        const node = resolvedNodes[i];
+        if (slot?.clear !== undefined && node !== null && node !== undefined) {
+          slot.clear(node, prevSlots[i]);
+        }
+      }
+      resolvedNodes = null;
+    };
 
     return {
       mount(parent: Element, anchor: Element | null): void {
@@ -244,18 +386,67 @@ export function createDomCompiledBlockFactory(
         else parent.insertBefore(rootEl, anchor);
       },
 
+      hydrate(existing: Element): boolean {
+        const doc = existing.ownerDocument;
+        if (doc === null) return false;
+        const proto = getTemplatePrototype(doc);
+        if (
+          proto === null ||
+          existing.nodeType !== 1 ||
+          existing.tagName !== proto.tagName ||
+          existing.namespaceURI !== proto.namespaceURI
+        ) {
+          return false;
+        }
+        const texts = new Map<Node, string>();
+        const opaque = new Set<Node>();
+        for (let i = 0; i < slots.length; i += 1) {
+          const slot = slots[i];
+          const target = slot?.resolve(proto);
+          if (!target) continue;
+          // The HTML parser turns CR and CRLF into LF in server markup.
+          if (slot?.kind === "text") {
+            texts.set(target, slotText(initialSlots[i]).replace(/\r\n?/g, "\n"));
+          } else if (slot?.kind === "html") {
+            opaque.add(target);
+          }
+        }
+        const inserts: Insert[] = [];
+        if (!matchServerTree(proto, existing, texts, opaque, inserts)) return false;
+        for (const [parent, node, before] of inserts) parent.insertBefore(node, before);
+        const nodes = slots.map((slot) => slot.resolve(existing));
+        rootEl = existing;
+        resolvedNodes = nodes;
+        for (let i = 0; i < slots.length; i += 1) {
+          const slot = slots[i];
+          const node = nodes[i];
+          if (slot !== undefined && node !== null && node !== undefined) {
+            slot.set(node, initialSlots[i]);
+          }
+        }
+        return true;
+      },
+
       patch(nextSlots: readonly unknown[]): void {
         if (resolvedNodes === null) return;
         patchSlots(slots, resolvedNodes, prevSlots, nextSlots);
         prevSlots = nextSlots;
       },
 
+      release(): HostTree<Element> | null {
+        if (rootEl === null) return null;
+        detach();
+        const tree = stripText(rootEl);
+        rootEl = null;
+        return tree;
+      },
+
       unmount(): void {
+        detach();
         if (rootEl !== null) {
           rootEl.parentNode?.removeChild(rootEl);
           rootEl = null;
         }
-        resolvedNodes = null;
       },
 
       firstHostNode(): Element | null {
@@ -263,6 +454,10 @@ export function createDomCompiledBlockFactory(
       },
     };
   };
+  if (render === undefined) return factory;
+  const checked = bindings.flatMap((b, i) => (b.kind === "text" || b.kind === "attr" ? [i] : []));
+  const fits = (vals: readonly unknown[]): boolean => checked.every((i) => isScalar(vals[i]));
+  return Object.assign(factory, { fallback: { fits, render } });
 }
 
 export interface BlockListController<T> {

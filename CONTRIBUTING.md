@@ -1,12 +1,12 @@
-# Contributing to Graftdom
+# Contributing to BriskJS
 
-Thank you for helping improve `@graftdom/*`. Graftdom is designed as a lean, security-hardened, drop-in React 18/19 replacement — every change is held to strict TypeScript, architecture, bundle-size, and conformance gates.
+Thank you for helping improve `@briskjs/*`. BriskJS is designed as a lean, security-hardened, drop-in React 18/19 replacement — every change is held to strict TypeScript, architecture, bundle-size, and conformance gates.
 
 ## Development Setup
 
 ```bash
-git clone <your-repo-url>
-cd graftdom
+git clone https://github.com/TechDev009/briskjs.git
+cd briskjs
 npm ci
 npm run check
 ```
@@ -41,16 +41,16 @@ Individual commands:
 Packages form a strict acyclic DAG enforced by `scripts/check-boundaries.mjs`:
 
 ```text
-@graftdom/shared
-  └── @graftdom/security
-        └── @graftdom/core       (zero DOM lib dependency)
-              ├── @graftdom/dom
-              ├── @graftdom/compat
-              └── @graftdom/compiler
+@briskjs/shared
+  └── @briskjs/security
+        └── @briskjs/core       (zero DOM lib dependency)
+              ├── @briskjs/dom
+              ├── @briskjs/compat
+              └── @briskjs/compiler
 ```
 
 - Never introduce cycles or cross-layer shortcuts.
-- `@graftdom/core` must remain DOM-free so it runs cleanly across browser, server, and edge runtimes.
+- `@briskjs/core` must remain DOM-free so it runs cleanly across browser, server, and edge runtimes.
 
 ## Code Standards
 
@@ -65,6 +65,14 @@ Packages form a strict acyclic DAG enforced by `scripts/check-boundaries.mjs`:
 - Add targeted unit or dual-run tests under `harness/dual-run/src/` or package test files for behavior changes.
 - When fixing React compatibility bugs, note which upstream conformance tests or public OSS component flows improve and run `npm run test:conformance`.
 - Do not add private or proprietary app fixtures to the repository.
+
+## Releasing
+
+1. Set the new version in every `packages/*/package.json`, including the `@briskjs/*` dependency versions, then run `npm install` to update the lockfile.
+2. Add the release to `CHANGELOG.md`.
+3. Merge to `main`, then push a `vX.Y.Z` tag.
+
+**Pushing the tag publishes to npm** (which cannot be undone) and creates the GitHub release. It needs an `NPM_TOKEN` secret with publish rights to the `@briskjs` npm scope. For a dry run, start the Publish workflow by hand and leave `dry_run` on.
 
 ## Submitting a Pull Request
 

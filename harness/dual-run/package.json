@@ -1,5 +1,5 @@
 {
-  "name": "@graftdom/dual-run-harness",
+  "name": "@briskjs/dual-run-harness",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
     }
   },
   "dependencies": {
-    "@graftdom/compat": "*",
-    "@graftdom/core": "*",
-    "@graftdom/dom": "*",
-    "@graftdom/shared": "*"
+    "@briskjs/compat": "*",
+    "@briskjs/core": "*",
+    "@briskjs/dom": "*",
+    "@briskjs/shared": "*"
   }
 }

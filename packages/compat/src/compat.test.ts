@@ -1,8 +1,8 @@
-import { createElement } from "@graftdom/core";
+import { createElement } from "@briskjs/core";
 import { describe, expect, it } from "vitest";
 import { Children, cloneElement, isValidElement } from "./index.ts";
 
-describe("@graftdom/compat unit contracts", () => {
+describe("@briskjs/compat unit contracts", () => {
   it("clones elements while merging props, preserving key/ref, and replacing children", () => {
     const orig = createElement("button", { key: "k1", className: "a", id: "btn" }, "Old");
     const cloned = cloneElement(orig, { className: "b", disabled: true }, "New");

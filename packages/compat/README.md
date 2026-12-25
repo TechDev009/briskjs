@@ -1,6 +1,6 @@
-# `@graftdom/compat`
+# `@briskjs/compat`
 
-Drop-in `react` compatibility surface for **Graftdom**, re-exporting core hooks, class components, context, Suspense, React 19 APIs, and RSC Flight helpers (`@graftdom/compat/rsc`).
+Drop-in `react` compatibility surface for **BriskJS**, re-exporting core hooks, class components, context, Suspense, React 19 APIs, and RSC Flight helpers (`@briskjs/compat/rsc`).
 
 ## Bundler Alias
 
@@ -8,7 +8,7 @@ Drop-in `react` compatibility surface for **Graftdom**, re-exporting core hooks,
 // vite.config.ts
 resolve: {
   alias: {
-    react: "@graftdom/compat",
+    react: "@briskjs/compat",
   },
 }
 ```

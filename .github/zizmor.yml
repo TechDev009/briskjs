@@ -1,0 +1,5 @@
+rules:
+  adhoc-packages:
+    # The benchmark baselines and browser are version-pinned and kept out of the lockfile on purpose.
+    ignore:
+      - benchmarks.yml

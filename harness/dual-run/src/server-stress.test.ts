@@ -1,8 +1,8 @@
 /** Streaming SSR over real sockets: concurrency, disconnects, slow readers and aborts. */
 import { type IncomingMessage, type Server, createServer, get } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Suspense, createContext, createElement, use, useContext, useId } from "@graftdom/core";
-import { type RenderToPipeableStreamOptions, renderToPipeableStream } from "@graftdom/dom/server";
+import { Suspense, createContext, createElement, use, useContext, useId } from "@briskjs/core";
+import { type RenderToPipeableStreamOptions, renderToPipeableStream } from "@briskjs/dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
+import { createElement, useRef } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import { useFloating } from "@floating-ui/react-dom";
-import { createElement, useRef } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
 import { useDrag } from "@use-gesture/react";
 import { useBoolean, useCounter } from "ahooks";
 import { mergeRefs } from "react-merge-refs";

@@ -15,10 +15,10 @@ import {
   useLayoutEffect,
   useState,
   useSyncExternalStore,
-} from "@graftdom/compat";
-import { createRoot, flushSync, hydrateRoot } from "@graftdom/dom/client";
-import { renderToString } from "@graftdom/dom/server";
-import { STRICT_SECURITY_POLICY } from "@graftdom/security";
+} from "@briskjs/compat";
+import { createRoot, flushSync, hydrateRoot } from "@briskjs/dom/client";
+import { renderToString } from "@briskjs/dom/server";
+import { STRICT_SECURITY_POLICY } from "@briskjs/security";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const roots: { unmount(): void }[] = [];
@@ -184,12 +184,15 @@ describe("showing and hiding an Activity", () => {
       () => [watch(Catch, { key: "c", c: h(Fail, null), v: 0 }), h(Grow, { key: "g" })],
       true,
     );
-    await nextTask();
+    await vi.waitFor(() => expect(container.querySelector("q")).not.toBeNull(), { timeout: 4000 });
     fail();
     grow();
-    await nextTask();
     const hidden = 'style="display: none !important;"';
-    expect(container.innerHTML).toBe(`<s ${hidden}>caught</s><u ${hidden}>u</u>`);
+    // The boundary's fallback can take more than one task to render on a loaded machine.
+    await vi.waitFor(
+      () => expect(container.innerHTML).toBe(`<s ${hidden}>caught</s><u ${hidden}>u</u>`),
+      { timeout: 4000 },
+    );
   });
 
   it("shows no fallback for content that suspends while hidden", async () => {

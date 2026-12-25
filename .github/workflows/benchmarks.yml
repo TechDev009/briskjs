@@ -1,0 +1,78 @@
+name: Benchmarks
+
+# Run by hand. Shared runners are noisy, so compare the libraries within one run, not times across runs.
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Fresh pages per library and browser
+        type: number
+        default: 15
+
+permissions: {}
+
+concurrency:
+  group: benchmarks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: React, Preact and BriskJS
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      ROUNDS: ${{ inputs.rounds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - run: npm ci
+      - run: npm run typecheck
+
+      - name: Install baselines and browsers
+        run: |
+          echo "REACT_BASELINE_DIR=$RUNNER_TEMP/baseline" >> "$GITHUB_ENV"
+          echo "BRISKJS_PW_DIR=$RUNNER_TEMP/playwright" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/baseline" react@19.3.1 react-dom@19.3.1 preact@11.3.0 preact-render-to-string@6.8.4
+          npm install --prefix "$RUNNER_TEMP/playwright" playwright@1.66.1
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium firefox
+
+      - name: Real browsers
+        run: |
+          set -o pipefail
+          node scripts/browser-bench.mjs "$ROUNDS" | tee browser-bench.log
+
+      - name: Simulated DOM
+        run: |
+          set -o pipefail
+          node site/measure.mjs 9 | tee simulated-bench.log
+
+      - name: Summary
+        if: always()
+        run: |
+          for log in browser-bench.log simulated-bench.log; do
+            [ -f "$log" ] || continue
+            {
+              printf '### %s\n\n```\n' "$log"
+              cat "$log"
+              printf '```\n'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: benchmarks
+          path: |
+            site/browsers.json
+            site/results.json
+            browser-bench.log
+            simulated-bench.log
+          if-no-files-found: error
+          retention-days: 90

@@ -1,0 +1,24 @@
+name: Bug or React incompatibility
+description: Something behaves differently from React, or is broken.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security problem? Do not file it here: see SECURITY.md."
+  - type: textarea
+    attributes:
+      label: Reproduction
+      description: The smallest component or repository that shows it, and your bundler aliases.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Expected (what React does) and actual
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Versions
+      description: BriskJS commit or version, React version compared against, browser or Node.
+    validations:
+      required: true

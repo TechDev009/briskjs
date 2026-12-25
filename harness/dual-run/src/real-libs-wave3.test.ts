@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
+
+import { createElement, useRef } from "@briskjs/core";
+import { createRoot, flushSync } from "@briskjs/dom";
 import { DndContext, useDraggable, useDroppable } from "@dnd-kit/core";
-import { createElement, useRef } from "@graftdom/core";
-import { createRoot, flushSync } from "@graftdom/dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useVirtualizer } from "@tanstack/react-virtual";

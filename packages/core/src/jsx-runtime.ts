@@ -1,4 +1,4 @@
-import { REACT_FRAGMENT_SYMBOL, VNodeFlag } from "@graftdom/shared";
+import { REACT_FRAGMENT_SYMBOL, VNodeFlag } from "@briskjs/shared";
 import type { RefTarget } from "./contracts.ts";
 import { classOwner, stringRef } from "./legacy.ts";
 import {

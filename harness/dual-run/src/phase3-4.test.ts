@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { createCompiledBlockVNode, createElement, useState } from "@graftdom/core";
-import { createDomCompiledBlockFactory, createRoot, flushSync, hydrateRoot } from "@graftdom/dom";
-import { renderToReadableStream, renderToString } from "@graftdom/dom/server";
+import { createCompiledBlockVNode, createElement, useState } from "@briskjs/core";
+import { createDomCompiledBlockFactory, createRoot, flushSync, hydrateRoot } from "@briskjs/dom";
+import { renderToReadableStream, renderToString } from "@briskjs/dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 describe("Phase 3 compiled fast-path & Phase 4 SSR/hydration", () => {

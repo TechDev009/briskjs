@@ -1,1 +1,1 @@
-export { useSyncExternalStore } from "@graftdom/core";
+export { useSyncExternalStore } from "@briskjs/core";

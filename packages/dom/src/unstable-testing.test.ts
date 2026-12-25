@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createElement, useState } from "@graftdom/core";
+import { createElement, useState } from "@briskjs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createComponentSelector,
@@ -16,7 +16,7 @@ import {
   observeVisibleRects,
 } from "./unstable-testing.ts";
 
-describe("@graftdom/dom/unstable_testing", () => {
+describe("@briskjs/dom/unstable_testing", () => {
   let container: HTMLDivElement;
 
   beforeEach(() => {

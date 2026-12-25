@@ -1,6 +1,6 @@
-// Drives every gallery demo on React 19 and on Graftdom with the same real input, then compares
+// Drives every gallery demo on React 19 and on BriskJS with the same real input, then compares
 // DOM, document title, page errors and pixels. Writes site/gallery/results.json.
-//   GRAFTDOM_PW_DIR=<playwright install> node scripts/gallery-check.mjs [library ...]
+//   BRISKJS_PW_DIR=<playwright install> node scripts/gallery-check.mjs [library ...]
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -12,9 +12,7 @@ import { CATEGORIES, buildGallery } from "../site/gallery/build.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "docs/gallery");
 const BASELINE = process.env["REACT_BASELINE_DIR"] ?? "/tmp/react-bench-baseline";
-const pw = createRequire(join(process.env["GRAFTDOM_PW_DIR"] ?? ROOT, "package.json"))(
-  "playwright",
-);
+const pw = createRequire(join(process.env["BRISKJS_PW_DIR"] ?? ROOT, "package.json"))("playwright");
 
 await buildGallery(OUT, BASELINE);
 
@@ -32,7 +30,7 @@ const server = createServer((req, res) => {
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const base = `http://127.0.0.1:${server.address().port}/frame.html`;
 
-/** The page as text: ids renumbered by position, since React and Graftdom spell `useId` apart. */
+/** The page as text: ids renumbered by position, since React and BriskJS spell `useId` apart. */
 function snapshot() {
   const ids = new Map();
   for (const el of document.body.querySelectorAll("[id]")) {
@@ -42,7 +40,7 @@ function snapshot() {
   const plain = (value) => {
     let out = value;
     for (const id of known) if (id.length > 2) out = out.replaceAll(id, ids.get(id));
-    // useId: React's `_r_0_`, Graftdom's `:c0:`.
+    // useId: React's `_r_0_`, BriskJS's `:c0:`.
     return out.replace(/(_r_[0-9a-z]+_|«r[0-9a-z]+»|:[a-z][0-9a-z]*:)/gi, "#?");
   };
   const lines = [`title: ${document.title}`];
@@ -123,7 +121,7 @@ function firstDifference(a, b) {
   const right = b.split("\n");
   const at = left.findIndex((line, i) => line !== right[i]);
   const i = at === -1 ? left.length : at;
-  return `React: ${(left[i] ?? "(nothing)").trim().slice(0, 160)}\nGraftdom: ${(right[i] ?? "(nothing)").trim().slice(0, 160)}`;
+  return `React: ${(left[i] ?? "(nothing)").trim().slice(0, 160)}\nBriskJS: ${(right[i] ?? "(nothing)").trim().slice(0, 160)}`;
 }
 
 function compare(react, ours) {
@@ -164,7 +162,7 @@ for (const engine of ["chromium", "firefox"]) {
     for (const lib of libs) {
       if (only.length > 0 && !only.includes(lib)) continue;
       const react = await drive(context, "react", category, lib);
-      const ours = await drive(context, "graftdom", category, lib);
+      const ours = await drive(context, "briskjs", category, lib);
       let row = rows.get(lib);
       if (!row) {
         const manifest = join(ROOT, "node_modules", lib, "package.json");

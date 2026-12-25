@@ -3,7 +3,7 @@ import {
   type SafeUrl,
   type TrustedHtml,
   createSecuritySink,
-} from "@graftdom/security";
+} from "@briskjs/security";
 import { describe, expect, it } from "vitest";
 import { createContext } from "./context.ts";
 import type { HostConfig } from "./contracts.ts";

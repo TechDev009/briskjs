@@ -6,11 +6,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compileAllFastPaths, createVitePlugin } from "@graftdom/compiler";
+import { compileAllFastPaths, createVitePlugin } from "@briskjs/compiler";
 import { type PluginOption, build } from "vite";
 import { afterAll, describe, expect, it } from "vitest";
 
-// Inside the repo, so that `@graftdom/*` resolves through each package's real exports.
+// Inside the repo, so that `@briskjs/*` resolves through each package's real exports.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 mkdirSync(join(ROOT, ".cache"), { recursive: true });
 const dir = mkdtempSync(join(ROOT, ".cache/react-compiler-"));
@@ -102,8 +102,8 @@ export function run() {
 `;
 
 const LIST = `
-import { createRoot } from "@graftdom/dom/client";
-import { flushSync } from "@graftdom/dom";
+import { createRoot } from "@briskjs/dom/client";
+import { flushSync } from "@briskjs/dom";
 
 export function Table({ rows }) {
   return <table><tbody>{rows.map((r) => <tr key={r.id}><td>{r.label}</td></tr>)}</tbody></table>;
@@ -145,6 +145,6 @@ describe("compiled components in a real Vite build", () => {
       trustPrimitiveSlots: true,
     });
     expect(blocks.length).toBeGreaterThan(0);
-    expect(await run(code, [], "@graftdom/core")).toEqual(["a,b", "b,c,d", ""]);
+    expect(await run(code, [], "@briskjs/core")).toEqual(["a,b", "b,c,d", ""]);
   }, 60_000);
 });

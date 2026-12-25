@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { Activity, createElement, createPortal, useState } from "@graftdom/core";
-import { SecurityViolationError } from "@graftdom/security";
+import { Activity, createElement, createPortal, useState } from "@briskjs/core";
+import { SecurityViolationError } from "@briskjs/security";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRoot, flushSync } from "./client.ts";
 
-describe("@graftdom/dom Phase 1 browser integration", () => {
+describe("@briskjs/dom Phase 1 browser integration", () => {
   afterEach(() => {
     document.body.innerHTML = "";
   });
@@ -386,7 +386,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("tracks overlapping async useTransition actions and React 19 useDeferredValue initialValue", async () => {
-    const { SuspenseList, useDeferredValue, useTransition } = await import("@graftdom/core");
+    const { SuspenseList, useDeferredValue, useTransition } = await import("@briskjs/core");
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -564,7 +564,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
       root.unmount();
 
       expect(events).toEqual([
-        "inject:@graftdom/dom",
+        "inject:@briskjs/dom",
         "mounted",
         "commit:7",
         "commit:7",
@@ -750,7 +750,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("forwards useDebugValue to DevTools hook and skips formatter when detached", async () => {
-    const { useDebugValue } = await import("@graftdom/core");
+    const { useDebugValue } = await import("@briskjs/core");
     const debugLog: Array<{ path: string; value: unknown }> = [];
     let formatCalls = 0;
     const g = globalThis as {
@@ -827,7 +827,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("supports StrictMode double-invoke when enabled", async () => {
-    const { setStrictModeDoubleInvoke } = await import("@graftdom/core");
+    const { setStrictModeDoubleInvoke } = await import("@briskjs/core");
     let renderCalls = 0;
 
     function Child(props: { readonly v: number }): unknown {
@@ -854,7 +854,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("emits Suspense hydration markers in renderToString when a boundary suspends", async () => {
-    const { Suspense } = await import("@graftdom/core");
+    const { Suspense } = await import("@briskjs/core");
     const { renderToString } = await import("./server.ts");
     const never = new Promise<never>(() => {});
     function SuspendNow(): unknown {
@@ -873,7 +873,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
 
   it("handles spread and security-gated html slots in createDomCompiledBlockFactory", async () => {
     const { createDomCompiledBlockFactory } = await import("./block.ts");
-    const { createSecuritySink, DEFAULT_SECURITY_POLICY } = await import("@graftdom/security");
+    const { createSecuritySink, DEFAULT_SECURITY_POLICY } = await import("@briskjs/security");
 
     // Spread slot: mounts, updates, removes stale attrs, blocks __proto__
     const spreadFactory = createDomCompiledBlockFactory("<div></div>", [
@@ -909,7 +909,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
 
     const trustedSink = createSecuritySink({
       ...DEFAULT_SECURITY_POLICY,
-      trustedHtmlSanitizer: (raw) => raw as import("@graftdom/security").TrustedHtml,
+      trustedHtmlSanitizer: (raw) => raw as import("@briskjs/security").TrustedHtml,
     });
     const safeFactory = createDomCompiledBlockFactory(
       "<div></div>",
@@ -936,7 +936,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("streams out-of-order Suspense SSR chunks with $RC replacement script and CSP nonce", async () => {
-    const { Suspense } = await import("@graftdom/core");
+    const { Suspense } = await import("@briskjs/core");
     const { renderToReadableStream } = await import("./server.ts");
     let ready = false;
     let resolveAsync!: () => void;
@@ -979,7 +979,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("emits <!-- --> across nested array/fragment/component text boundaries and hydrates cleanly", async () => {
-    const { Fragment } = await import("@graftdom/core");
+    const { Fragment } = await import("@briskjs/core");
     const { renderToString } = await import("./server.ts");
     const { hydrateRoot } = await import("./client.ts");
 
@@ -1056,7 +1056,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("uses getServerSnapshot in useSyncExternalStore during SSR and initial hydration, then switches to client snapshot", async () => {
-    const { useSyncExternalStore } = await import("@graftdom/core");
+    const { useSyncExternalStore } = await import("@briskjs/core");
     const { renderToString } = await import("./server.ts");
     const { hydrateRoot } = await import("./client.ts");
 
@@ -1088,7 +1088,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("cancels queued passive useEffect callbacks when a component unmounts before flush", async () => {
-    const { useEffect } = await import("@graftdom/core");
+    const { useEffect } = await import("@briskjs/core");
     let ran = false;
 
     function Child(): unknown {
@@ -1111,7 +1111,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("flushes passive useEffect before follow-up re-renders scheduled by ref callbacks in the same commit", async () => {
-    const { useEffect, useState } = await import("@graftdom/core");
+    const { useEffect, useState } = await import("@briskjs/core");
     const order: string[] = [];
     let registered = false;
 
@@ -1139,7 +1139,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("wires onCaughtError and onUncaughtError on createRoot", async () => {
-    const { ErrorBoundary } = await import("@graftdom/core");
+    const { ErrorBoundary } = await import("@briskjs/core");
     const caught: unknown[] = [];
     const uncaught: unknown[] = [];
 
@@ -1170,7 +1170,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("propagates useActionState sync and async errors to the nearest ErrorBoundary", async () => {
-    const { ErrorBoundary, useActionState } = await import("@graftdom/core");
+    const { ErrorBoundary, useActionState } = await import("@briskjs/core");
     let triggerSync!: () => void;
     let triggerAsync!: () => void;
 
@@ -1216,7 +1216,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("omits hydration comment markers in renderToStaticMarkup", async () => {
-    const { Suspense } = await import("@graftdom/core");
+    const { Suspense } = await import("@briskjs/core");
     const { renderToStaticMarkup } = await import("./server.ts");
 
     const textHtml = renderToStaticMarkup(createElement("p", null, "a", "b"));
@@ -1266,7 +1266,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("supports class getDerivedStateFromProps and getSnapshotBeforeUpdate", async () => {
-    const { Component } = await import("@graftdom/core");
+    const { Component } = await import("@briskjs/core");
     let capturedSnap: unknown = null;
 
     class Derived extends Component<Record<string, unknown>, { readonly doubled: number }> {
@@ -1331,7 +1331,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("catches function and class ErrorBoundary throws during SSR", async () => {
-    const { Component, ErrorBoundary } = await import("@graftdom/core");
+    const { Component, ErrorBoundary } = await import("@briskjs/core");
     const { renderToString } = await import("./server.ts");
 
     function Boom(): unknown {
@@ -1362,7 +1362,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("invokes UNSAFE_componentWillMount, UNSAFE_componentWillReceiveProps, and UNSAFE_componentWillUpdate when getDerivedStateFromProps is absent", async () => {
-    const { Component } = await import("@graftdom/core");
+    const { Component } = await import("@briskjs/core");
     const calls: string[] = [];
 
     class Legacy extends Component<Record<string, unknown>, Record<string, unknown>> {
@@ -1391,7 +1391,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("cleans up and resumes effects across <Activity mode='hidden'|'visible'> toggles", async () => {
-    const { memo, useEffect } = await import("@graftdom/core");
+    const { memo, useEffect } = await import("@briskjs/core");
     const log: string[] = [];
 
     const MemoChild = memo(function MemoChild(): unknown {
@@ -1429,7 +1429,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("reverts useOptimistic when an async transition settles without changing passthrough", async () => {
-    const { startTransition, useOptimistic } = await import("@graftdom/core");
+    const { startTransition, useOptimistic } = await import("@briskjs/core");
     let trigger!: (action: () => Promise<void>) => void;
 
     function Likes(): unknown {
@@ -1467,7 +1467,7 @@ describe("@graftdom/dom Phase 1 browser integration", () => {
   });
 
   it("mounts, updates, and exits <ViewTransition>, naming its child element when named", async () => {
-    const { ViewTransition } = await import("@graftdom/core");
+    const { ViewTransition } = await import("@briskjs/core");
     const events: string[] = [];
 
     const host = document.createElement("div");

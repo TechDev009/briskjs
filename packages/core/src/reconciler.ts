@@ -1,11 +1,11 @@
-import { type SafePropKey, needsUrlSanitizing } from "@graftdom/security";
+import { type SafePropKey, needsUrlSanitizing } from "@briskjs/security";
 import {
   EngineInvariantError,
   REACT_FRAGMENT_SYMBOL,
   REACT_PORTAL_SYMBOL,
   VNodeFlag,
   isEventPropName,
-} from "@graftdom/shared";
+} from "@briskjs/shared";
 import {
   type ClassComponentCtor,
   type Component,
@@ -18,6 +18,7 @@ import { type Context, isContextConsumer, isContextProvider } from "./context.ts
 import type {
   EventBoundary,
   HostConfig,
+  HostTree,
   PriorityLane,
   RefCleanup,
   RefTarget,
@@ -153,6 +154,7 @@ interface MountedCompiledBlock<THostNode> {
   key: VNodeKey;
   fa: CompiledBlockFactory<THostNode>;
   bk: RenderNode<THostNode, readonly unknown[]>;
+  sl: readonly unknown[];
 }
 
 interface MountedSuspense<THostNode, TTextNode> {
@@ -2562,18 +2564,35 @@ export function createReconciler<THostNode, TTextNode>(
         return { k: K_TEXT, key: null, tx: item, el: textNode };
       }
 
-      const vnode = item;
+      const vnode = isCompiled(item) && !fits(item) ? asElement(item) : item;
       const flags = vnode.flags ?? resolveFlags(vnode.type);
 
       if ((flags & VNodeFlag.CompiledBlock) !== 0) {
         const compiledVNode = vnode as CompiledBlockVNode<THostNode>;
-        const block = compiledVNode.factory(compiledVNode.slots);
-        block.mount(parentHost, anchor as THostNode | null);
+        const block = compiledVNode.factory(compiledVNode.slots, host);
+        let hydrated = false;
+        let mountAt = anchor;
+        if (hydrationCursors !== null) {
+          const cur = hydrationCursors.get(parentHost) ?? null;
+          hydrated = cur !== null && block.hydrate?.(cur as THostNode) === true;
+          if (hydrated && cur !== null) {
+            hydrationCursors.set(parentHost, nextSib(cur));
+          } else {
+            reportHydrationMismatch();
+            mountAt = cur !== null ? nextSib(cur) : anchor;
+            if (cur !== null) {
+              hydrationCursors.set(parentHost, mountAt);
+              host.removeNode(cur);
+            }
+          }
+        }
+        if (!hydrated) block.mount(parentHost, mountAt as THostNode | null);
         return {
           k: K_COMPILED,
           key: vnode.key,
           fa: compiledVNode.factory,
           bk: block,
+          sl: compiledVNode.slots,
         };
       }
 
@@ -2954,6 +2973,68 @@ export function createReconciler<THostNode, TTextNode>(
       throw new EngineInvariantError(`Element type is invalid: got ${got}.`);
     }
 
+    function isCompiled(vnode: VNode): vnode is CompiledBlockVNode<THostNode> {
+      return ((vnode.flags ?? resolveFlags(vnode.type)) & VNodeFlag.CompiledBlock) !== 0;
+    }
+
+    function fits(vnode: CompiledBlockVNode<THostNode>): boolean {
+      return vnode.factory.fallback?.fits(vnode.slots) !== false;
+    }
+
+    /** The plain element a block stands for; the block itself if it cannot say. */
+    function asElement(vnode: CompiledBlockVNode<THostNode>): VNode {
+      const rendered = vnode.factory.fallback?.render(vnode.slots);
+      if (rendered === undefined) return vnode;
+      return vnode.key === null ? rendered : { ...rendered, key: vnode.key };
+    }
+
+    function adoptElement(
+      tree: HostTree<THostNode>,
+      vnode: VNode,
+      contextMap: ReadonlyMap<symbol, unknown>,
+    ): MountedElement<THostNode, TTextNode> {
+      const tag = vnode.type as string;
+      applyElementProps(tree.el, EMPTY_RECORD, vnode.props, tag, true);
+      const items = normalizeChildren(vnode.props["children"]);
+      const ch = new Array<MountedNode<THostNode, TTextNode>>(items.length);
+      let elements = 0;
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        if (typeof item === "string") {
+          const el = host.createText(item);
+          host.insertBefore(tree.el, el, tree.ch[elements]?.el ?? null);
+          ch[i] = { k: K_TEXT, key: null, tx: item, el };
+        } else if (!isNil(item)) {
+          const below = tree.ch[elements];
+          if (below !== undefined) ch[i] = adoptElement(below, item, contextMap);
+          elements += 1;
+        }
+      }
+      return {
+        k: K_ELEMENT,
+        key: vnode.key,
+        tg: tag,
+        props: vnode.props,
+        ref: null,
+        rc: undefined,
+        el: tree.el,
+        ch,
+      };
+    }
+
+    /** Turns a mounted block into ordinary mounted elements without moving a node. */
+    function adoptBlock(
+      prev: MountedCompiledBlock<THostNode>,
+      contextMap: ReadonlyMap<symbol, unknown>,
+    ): MountedElement<THostNode, TTextNode> {
+      const rendered = prev.fa.fallback?.render(prev.sl);
+      const tree = prev.bk.release?.();
+      if (rendered === undefined || !tree) {
+        throw new EngineInvariantError("A compiled block cannot be handed to the VDOM.");
+      }
+      return adoptElement(tree, { ...rendered, key: prev.key }, contextMap);
+    }
+
     function canReuseNode(prev: MountedNode<THostNode, TTextNode>, next: NormalizedChild): boolean {
       if (next === null) return false;
       if (typeof next === "string") {
@@ -2962,10 +3043,16 @@ export function createReconciler<THostNode, TTextNode>(
       if (prev.key !== next.key) return false;
       const vnode = next;
       const flags = vnode.flags ?? resolveFlags(vnode.type);
-      if ((flags & VNodeFlag.CompiledBlock) !== 0) {
-        return (
-          prev.k === K_COMPILED && prev.fa === (vnode as CompiledBlockVNode<THostNode>).factory
-        );
+      if (prev.k === K_COMPILED) {
+        if (isCompiled(vnode) && prev.fa === vnode.factory && fits(vnode)) return true;
+        // The block can hand its elements to the VDOM, so the same tag is still the same node.
+        const was = prev.fa.fallback?.render(prev.sl).type;
+        const now = isCompiled(vnode) ? asElement(vnode).type : vnode.type;
+        return was !== undefined && was === now;
+      }
+      if (isCompiled(vnode)) {
+        // A node in the VDOM stays there: swapping back to a block would remount it.
+        return prev.k === K_ELEMENT && prev.tg === asElement(vnode).type;
       }
       if ((flags & VNodeFlag.Element) !== 0) {
         if (prev.k === K_FRAGMENT) {
@@ -3015,11 +3102,24 @@ export function createReconciler<THostNode, TTextNode>(
       }
 
       if (typeof next !== "string") {
-        const vnode = next;
+        const vnode = isCompiled(next) ? asElement(next) : next;
         if (prev.k === K_COMPILED) {
-          const compiledVNode = vnode as CompiledBlockVNode<THostNode>;
-          prev.bk.patch(compiledVNode.slots);
-          return prev;
+          if (isCompiled(next) && prev.fa === next.factory && fits(next)) {
+            prev.bk.patch(next.slots);
+            prev.sl = next.slots;
+            return prev;
+          }
+          const adopted = adoptBlock(prev, contextMap);
+          return patchNormalizedChild(
+            parentHost,
+            adopted,
+            next,
+            anchor,
+            contextMap,
+            boundary,
+            tp,
+            true,
+          );
         }
 
         if (prev.k === K_ELEMENT) {
