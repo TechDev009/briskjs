@@ -368,8 +368,11 @@ describe("SSR then hydrate", () => {
     // Run the streamed scripts the way a browser would, in order.
     const host = document.createElement("div");
     document.body.appendChild(host);
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-    host.innerHTML = html.replace(/<script>[\s\S]*?<\/script>/g, "");
+    host.innerHTML = html;
+    const scripts = [...host.querySelectorAll("script")].map((script) => {
+      script.remove();
+      return script.textContent;
+    });
     new Function(`${scripts.join(";\n")}`)();
     expect(host.querySelector("main")?.textContent).toBe("onetwo");
     const before = snapshot(host);

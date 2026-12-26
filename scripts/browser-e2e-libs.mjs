@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { TEMP_DIR } from "./lib/temp.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -773,7 +774,7 @@ const js = bundle.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
 // motion-dom captures requestAnimationFrame at module evaluation time, so install this before the bundle.
 const rafShim =
   "<script>(function(){let id=1;const p=new Map();window.requestAnimationFrame=function(cb){const k=id++;p.set(k,setTimeout(function(){p.delete(k);cb(performance.now());},16));return k;};window.cancelAnimationFrame=function(k){const t=p.get(k);if(t!==undefined){clearTimeout(t);p.delete(k);}};})();</script>";
-const htmlFile = join(tmpdir(), `react-new-e2e-libs-${process.pid}.html`);
+const htmlFile = join(TEMP_DIR, `react-new-e2e-libs-${process.pid}.html`);
 writeFileSync(
   htmlFile,
   `<!doctype html><html><head><meta charset="utf-8"><title>react-new Chromium Libs E2E</title>${rafShim}</head><body><script>${js}</script></body></html>`,

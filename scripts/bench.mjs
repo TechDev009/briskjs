@@ -1,12 +1,12 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import { Window } from "happy-dom";
+import { TEMP_DIR } from "./lib/temp.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REACT_BASELINE_DIR = process.env["REACT_BASELINE_DIR"] ?? "/tmp/react-bench-baseline";
@@ -36,7 +36,7 @@ const engineBuild = await build({
 });
 
 const engineBytes = engineBuild.outputFiles[0].contents;
-const engineOutFile = join(tmpdir(), `react-new-bench-engine-${process.pid}.mjs`);
+const engineOutFile = join(TEMP_DIR, `react-new-bench-engine-${process.pid}.mjs`);
 writeFileSync(engineOutFile, engineBytes);
 const engine = await import(pathToFileURL(engineOutFile).href);
 
@@ -55,7 +55,7 @@ const engineServerBuild = await build({
     "@briskjs/dom": join(ROOT, "packages/dom/src/index.ts"),
   },
 });
-const engineServerFile = join(tmpdir(), `react-new-bench-engine-server-${process.pid}.mjs`);
+const engineServerFile = join(TEMP_DIR, `react-new-bench-engine-server-${process.pid}.mjs`);
 writeFileSync(engineServerFile, engineServerBuild.outputFiles[0].contents);
 const engineServer = await import(pathToFileURL(engineServerFile).href);
 
@@ -102,7 +102,7 @@ if (existsSync(join(REACT_BASELINE_DIR, "node_modules/react"))) {
     define: { "process.env.NODE_ENV": '"production"' },
     write: false,
   });
-  const reactOutFile = join(tmpdir(), `react-new-bench-react19-${process.pid}.cjs`);
+  const reactOutFile = join(TEMP_DIR, `react-new-bench-react19-${process.pid}.cjs`);
   writeFileSync(reactOutFile, reactFullBuild.outputFiles[0].contents);
   const require = createRequire(import.meta.url);
   reactBaseline = require(reactOutFile);
@@ -143,7 +143,7 @@ if (existsSync(join(REACT_BASELINE_DIR, "node_modules/preact"))) {
     target: "es2023",
     write: false,
   });
-  const preactOutFile = join(tmpdir(), `react-new-bench-preact-${process.pid}.cjs`);
+  const preactOutFile = join(TEMP_DIR, `react-new-bench-preact-${process.pid}.cjs`);
   writeFileSync(preactOutFile, preactFullBuild.outputFiles[0].contents);
   const require = createRequire(import.meta.url);
   preactBaseline = require(preactOutFile);

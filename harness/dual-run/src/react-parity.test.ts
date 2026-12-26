@@ -541,7 +541,7 @@ describe("hydration mismatches without a handler", () => {
     hydrateRoot(container, element);
     await new Promise((resolve) => setTimeout(resolve, 20));
     vi.unstubAllGlobals();
-    return { reported, html: container.innerHTML.replace(/<!--.*?-->/g, "") };
+    return { reported, html: container.innerHTML };
   };
 
   it("are reported once, as React does", async () => {

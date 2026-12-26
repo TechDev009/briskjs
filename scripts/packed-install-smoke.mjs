@@ -153,7 +153,7 @@ if (out.blocks.length !== 1) throw new Error("compiler did nothing");`,
   await window.happyDOM.close();
 
   assert.equal(result.html, '<button class="c">count <!-- -->1</button>');
-  assert.equal(result.client.replace(/<!--.*?-->/g, ""), '<button class="c">count 2</button>');
+  assert.equal(result.client.replaceAll("<!-- -->", ""), '<button class="c">count 2</button>');
   assert.ok(result.blocked, "sanitizeUrl let a script URL through");
   assert.equal(result.compat, true);
   console.log("Packed install OK: 6 tarballs installed, type-checked, compiled, built and run.");

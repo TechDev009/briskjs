@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const NEXT_DIR = process.env["BRISKJS_NEXT_DIR"] ?? "/tmp/briskjs-next-e2e";
+const NEXT_DIR = process.env["BRISKJS_NEXT_DIR"] ?? join(homedir(), ".cache/briskjs-next-e2e");
 
 if (!existsSync(join(NEXT_DIR, "node_modules/next"))) {
   console.error(
@@ -241,9 +242,10 @@ let mainAppHasBriskJS = false;
 let mainHasBriskJS = false;
 let foundStockReactDom = false;
 const summary = [];
-for (const file of readdirSync(chunksDir)) {
+for (const entry of readdirSync(chunksDir, { withFileTypes: true })) {
+  const file = entry.name;
+  if (!entry.isFile() || !file.endsWith(".js")) continue;
   const fullPath = join(chunksDir, file);
-  if (!statSync(fullPath).isFile() || !file.endsWith(".js")) continue;
   const text = readFileSync(fullPath, "utf8");
   const stockReactDom = text.includes("react-dom.production");
   const briskjs =

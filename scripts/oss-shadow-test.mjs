@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { Window } from "happy-dom";
+import { TEMP_DIR } from "./lib/temp.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OSS_DIR = process.env["OSS_TARGETS_DIR"] ?? "/tmp/engine-oss-targets";
@@ -447,7 +447,7 @@ async function bundleAndLoad(useEngine) {
   });
   loads += 1;
   const tmpFile = join(
-    tmpdir(),
+    TEMP_DIR,
     `oss-shadow-${useEngine ? "engine" : "react"}-${process.pid}-${loads}.mjs`,
   );
   writeFileSync(tmpFile, res.outputFiles[0].text, "utf8");

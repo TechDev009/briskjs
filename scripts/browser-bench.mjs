@@ -221,7 +221,12 @@ const LANES = {
 
 // Cross-origin isolation gives both browsers their finest performance.now().
 const server = createServer((request, response) => {
-  const [, lane, file] = request.url.split("/");
+  const [, requested, file] = request.url.split("/");
+  const lane = Object.keys(LANES).find((name) => name === requested);
+  if (lane === undefined) {
+    response.writeHead(404).end();
+    return;
+  }
   response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
   if (file === "lane.js") {

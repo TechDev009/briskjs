@@ -50,7 +50,7 @@ renderToString(element, { securityPolicy: STRICT_SECURITY_POLICY });
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
 
-Instead, report suspected vulnerabilities privately using GitHub Security Advisories (**Security → Report a vulnerability** on the repository page). Include:
+Instead, report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/TechDev009/briskjs/security/advisories/new) (**Security → Report a vulnerability**). Include:
 
 1. Affected package(s) (`@briskjs/shared`, `@briskjs/security`, `@briskjs/core`, `@briskjs/dom`, `@briskjs/compat`, or `@briskjs/compiler`) and version.
 2. Minimal reproduction steps or proof of concept.
