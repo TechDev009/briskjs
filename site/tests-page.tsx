@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createRoot } from "react-dom/client";
+import { hydrateRoot } from "react-dom/client";
 import { Footer, Header } from "./chrome.tsx";
 import { KINDS, reasonFor } from "./failures.ts";
 import report from "./tests.json";
@@ -87,7 +87,7 @@ function File({ name, cases, open }: { name: string; cases: Case[]; open: boolea
   );
 }
 
-function Tests() {
+export function Tests() {
   const [status, setStatus] = useState("all");
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
@@ -179,5 +179,7 @@ function Tests() {
   );
 }
 
-const root = document.getElementById("root");
-if (root) createRoot(root).render(<Tests />);
+if (typeof document !== "undefined") {
+  const root = document.getElementById("root");
+  if (root) hydrateRoot(root, <Tests />);
+}

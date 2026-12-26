@@ -19,10 +19,10 @@ export function Copy({ text, label = "Copy" }: { text: string; label?: string })
 }
 
 const TOKEN =
-  /((?<!:)\/\/.*$)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\b(import|export|from|default|const|await|true|false)\b|\b(\d+)\b/gm;
+  /((?<!:)\/\/.*$)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\b(import|export|from|default|const|let|await|if|for|of|return|continue|true|false)\b|\b(\d+)\b/gm;
 const KINDS = ["comment", "string", "keyword", "number"];
 
-/** Enough highlighting for the three short config files shown here. */
+/** Enough highlighting for the short config files shown here. */
 export function Code({ source }: { source: string }) {
   const parts: unknown[] = [];
   let at = 0;
