@@ -3856,6 +3856,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
         const first = host.firstChild;
         const sib = host.siblingAfter ?? host.nextSibling;
+        let hover: { readonly t: unknown; readonly r: () => void } | undefined;
         const run = (hasCause: boolean, cause?: unknown): boolean => {
           hydrationPending = false;
           pendingErrorHandler = undefined;
@@ -3901,10 +3902,11 @@ export function createReconciler<THostNode, TTextNode>(
             if (isThenable(err)) {
               hydrationPending = true;
               pendingErrorHandler = onRecoverableError;
-              hostHooks.sp?.((_t, replay) => {
-                if (replay !== undefined || !hydrationPending) return false;
-                run(false);
-                return false;
+              hostHooks.sp?.((t, replay) => {
+                if (replay) hover = { t, r: replay };
+                else if (replay === undefined && hydrationPending) run(false);
+                // Still suspended: swallow the event, as React does.
+                return hydrationPending;
               });
               reportUncaughtError(err, () => {
                 if (!hydrationPending) return;
@@ -3931,6 +3933,12 @@ export function createReconciler<THostNode, TTextNode>(
           }
           if (pendingHydrations === null) hostHooks.sp?.(undefined);
           commitEffects();
+          if (hover !== undefined) {
+            const { t, r } = hover;
+            hover = undefined;
+            // A boundary still waiting takes the replay over.
+            if (!interceptPendingHydration(t, r)) setTimeout(r, 0);
+          }
           if (hasCause && !recoveryCaught && cause !== MISMATCH) {
             onRecoverableError?.(
               new Error(

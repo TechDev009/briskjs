@@ -45,7 +45,6 @@ The pass count also depends on one harness leniency:
 
 ## Known limits no upstream test reports
 
-- Hydration that suspends and never resolves leaves the whole root without listeners.
 - An insertion anchor owned by another library and removed mid-commit falls back to appending.
 - In a portal container such as `document.body`, an event on a node React did not render still
   reaches the portal's React ancestors.
