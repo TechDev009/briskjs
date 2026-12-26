@@ -69,10 +69,10 @@ await build({
     "jsx": "react-jsx",
     "jsxImportSource": "${SCOPE}/core",
     "paths": {
-      "react": ["./node_modules/${SCOPE}/compat"],
-      "react-dom": ["./node_modules/${SCOPE}/dom"],
-      "react-dom/client": ["./node_modules/${SCOPE}/dom/client"],
-      "react-dom/server": ["./node_modules/${SCOPE}/dom/server"]
+      "react": ["./node_modules/${SCOPE}/compat/dist/index.d.ts"],
+      "react-dom": ["./node_modules/${SCOPE}/dom/dist/index.d.ts"],
+      "react-dom/client": ["./node_modules/${SCOPE}/dom/dist/client.d.ts"],
+      "react-dom/server": ["./node_modules/${SCOPE}/dom/dist/server.d.ts"]
     }
   }
 }`,
