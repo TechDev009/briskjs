@@ -1,37 +1,50 @@
-/* Hallmark · macrostructure: Stat-Led · tone: technical · anchor hue: 125 */
+/* Hallmark · macrostructure: Component Playground · genre: atmospheric · tone: technical · anchor hue: 250 */
 :root {
-  --color-paper: oklch(16% 0.012 260);
-  --color-paper-2: oklch(20% 0.015 260);
-  --color-paper-3: oklch(26% 0.018 260);
-  --color-rule: oklch(32% 0.018 260);
-  --color-ink: oklch(96% 0.008 110);
-  --color-ink-2: oklch(76% 0.014 260);
-  --color-accent: oklch(88% 0.21 125);
-  --color-accent-ink: oklch(20% 0.05 125);
-  --color-react: oklch(72% 0.11 225);
-  --color-warm: oklch(78% 0.15 60);
-  --color-faster: oklch(64% 0.15 250);
-  --color-slower: oklch(64% 0.16 50);
+  --color-bg: oklch(13% 0.018 265);
+  --color-bg-2: oklch(16% 0.022 265);
+  --color-surface: oklch(18.5% 0.024 265);
+  --color-surface-2: oklch(22.5% 0.028 265);
+  --color-line: oklch(28% 0.028 265);
+  --color-line-2: oklch(38% 0.04 265);
+  --color-text: oklch(97% 0.006 255);
+  --color-text-2: oklch(78% 0.022 260);
+  --color-text-3: oklch(64% 0.028 262);
+  --color-cyan: oklch(83% 0.13 215);
+  --color-blue: oklch(70% 0.17 255);
+  --color-violet: oklch(66% 0.21 292);
+  --color-green: oklch(80% 0.16 160);
+  --color-amber: oklch(80% 0.15 75);
+  --color-red: oklch(68% 0.18 20);
+  --color-ink: oklch(15% 0.02 265);
+  --color-frame: oklch(100% 0 0);
+  --gradient: linear-gradient(100deg, var(--color-cyan), var(--color-blue) 48%, var(--color-violet));
 
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --space-xs: 0.5rem;
-  --space-sm: 0.75rem;
-  --space-md: 1rem;
-  --space-lg: 1.5rem;
-  --space-xl: 2.5rem;
-  --space-2xl: clamp(4rem, 9vw, 8rem);
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: clamp(5rem, 10vw, 9rem);
 
+  --text-xs: 0.75rem;
   --text-sm: 0.875rem;
-  --text-md: 1.0625rem;
-  --text-lg: 1.375rem;
-  --text-xl: clamp(1.75rem, 3.4vw, 2.75rem);
-  --text-display: clamp(2.75rem, 8.4vw, 7rem);
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.5rem;
+  --text-h2: clamp(2rem, 4.4vw, 3.5rem);
+  --text-h1: clamp(2.75rem, 8.6vw, 6.75rem);
 
-  --radius: 0.375rem;
+  --radius-sm: 0.5rem;
+  --radius: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-pill: 99rem;
+  --shadow: 0 1px 0 0 oklch(100% 0 0 / 0.05) inset, 0 24px 60px -30px oklch(0% 0 0 / 0.8);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 150ms;
-  --dur-bar: 700ms;
+  --dur-fast: 160ms;
+  --dur-slow: 900ms;
 }

@@ -202,14 +202,14 @@ export function Race() {
     <div className="race" id="race" data-busy={running !== null}>
       <div className="race-head">
         <div>
-          <h2>Race them in your browser</h2>
+          <h2>Now race them on your machine</h2>
           <p>
             Same 1,000 rows, same operations, your CPU. All three are timed first, median of {RUNS},
             then replayed slowed down: the bar that stops first is the fastest. It skips layout and
-            paint and uses simpler rows than the table above, so its gaps are wider.
+            paint and uses simpler rows than the chart above, so its gaps are wider.
           </p>
         </div>
-        <button type="button" className="btn btn-hot" onClick={run} disabled={running !== null}>
+        <button type="button" className="btn btn-primary" onClick={run} disabled={running !== null}>
           {running ? "Racing…" : Object.keys(results).length ? "Run again" : "Run the race"}
         </button>
       </div>

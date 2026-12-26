@@ -15,7 +15,7 @@ const CATEGORIES: Record<string, string> = {
 
 /** Frames exist only near the viewport: 260 live documents at once would stall the page. */
 function Card({ row }: { row: Library }) {
-  const ref = useRef<HTMLLIElement>(null);
+  const ref = useRef<HTMLLIElement | null>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
     const node = ref.current;
