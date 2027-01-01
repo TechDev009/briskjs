@@ -5,8 +5,8 @@ export const KINDS = [
   { id: "timing", label: "Same screen, different timing", affects: "No visible difference" },
   {
     id: "blocking",
-    label: "Pauses only between boundaries",
-    affects: "One very large boundary responds later",
+    label: "Different interruption model",
+    affects: "A large update blocks input until it is done",
   },
   { id: "warning", label: "Missing development warning", affects: "No, development only" },
   { id: "harness", label: "Test setup, not the runtime", affects: "No" },
@@ -43,7 +43,7 @@ const REASONS: readonly Reason[] = [
   ],
   [
     "blocking",
-    "The result is the same. React can pause part way through hydrating a boundary; BriskJS pauses only between boundaries, so a very large one blocks input for longer. Splitting a large list into several boundaries avoids most of that.",
+    "The result is the same. React abandons a half-hydrated boundary and starts it again for something more urgent, and can pause an update part way. BriskJS resumes where it stopped and renders an update in one go.",
     [
       "hydrates before an update even if hydration moves away from it",
       "regression test: can unwind context on selective hydration interruption",

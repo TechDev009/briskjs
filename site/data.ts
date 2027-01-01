@@ -7,7 +7,7 @@ export const SCOPE = "@briskjs";
 export const REPO = "https://github.com/TechDev009/briskjs";
 
 // Gzipped client, KB. React and Preact from `npm run bench`, ours from `npm run check:size`.
-export const SIZE = { react: 67.32, ours: 28.65, preact: 4.56 };
+export const SIZE = { react: 67.32, ours: 29.68, preact: 4.56 };
 
 export const RESULTS = results;
 export const BROWSERS = browsers;
