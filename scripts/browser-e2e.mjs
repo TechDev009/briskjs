@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { TEMP_DIR } from "./lib/temp.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REACT_BASELINE_DIR = process.env["REACT_BASELINE_DIR"] ?? "/tmp/react-bench-baseline";
@@ -714,7 +715,7 @@ const TEST_RUNNER_JS = `
 })();
 `;
 
-const htmlFile = join(tmpdir(), `react-new-e2e-${process.pid}.html`);
+const htmlFile = join(TEMP_DIR, `react-new-e2e-${process.pid}.html`);
 const html = `<!doctype html>
 <html>
 <head><meta charset="utf-8"><title>react-new Chromium E2E</title></head>

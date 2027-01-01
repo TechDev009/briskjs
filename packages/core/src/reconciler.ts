@@ -647,6 +647,46 @@ export function createReconciler<THostNode, TTextNode>(
       return target.hs !== 1;
     };
     let pendingInsertIdx = -1;
+    /** While the drain hydrates a boundary, when its slice ends; zero otherwise. */
+    let sliceEnd = 0;
+    /** Set while the list being mounted is all its element or boundary holds. */
+    let whole = false;
+    /** What a pass queued: three kinds of effect, refs, and two kinds of StrictMode replay. */
+    type Queued = unknown[][];
+    /** Children a slice left unhydrated: the rest of a list that is all its parent holds. */
+    interface Segment {
+      readonly pa: THostNode;
+      readonly it: readonly NormalizedChild[];
+      readonly o: MountedNode<THostNode, TTextNode>[];
+      i: number;
+      cur: THostNode | TTextNode | null;
+      readonly an: THostNode | TTextNode | null;
+      readonly cx: ReadonlyMap<symbol, unknown>;
+      readonly bd: EventBoundary | null;
+      readonly tp: string;
+      readonly s: string;
+      readonly eb: ErrorBoundaryNode | null;
+      readonly sus: MountedSuspense<THostNode, TTextNode> | null;
+      readonly ow: typeof classOwner.c;
+      readonly sup: boolean;
+      readonly q: Queued;
+      readonly kids: Nested[];
+    }
+    /** A segment, and how long each of its parent's queues was when it was left. */
+    type Nested = readonly [at: readonly number[], segment: Segment];
+    /** A boundary with segments left. It stays uncommitted until the last one. */
+    interface Tail {
+      readonly b: MountedSuspense<THostNode, TTextNode>;
+      /** What the first pass queued, set once that pass is over. */
+      q?: Queued;
+      readonly kids: Nested[];
+      /** The `kids` of whatever is mounting now. */
+      into: Nested[];
+      readonly todo: Segment[];
+      n: number;
+      run: boolean;
+    }
+    let tail: Tail | null = null;
     let explicitPri = 2;
     let pendingReplay: { readonly t: unknown; readonly r: () => void } | null = null;
     let hydratingBoundary: MountedSuspense<THostNode, TTextNode> | null = null;
@@ -1098,6 +1138,7 @@ export function createReconciler<THostNode, TTextNode>(
       "Too many re-renders. React limits the number of renders to prevent an infinite loop.";
 
     function flushDirtyComponents(): void {
+      hydrateTail(Number.POSITIVE_INFINITY);
       let passes = 0;
       while (dirtyComponents.size > 0) {
         passes += 1;
@@ -1679,30 +1720,42 @@ export function createReconciler<THostNode, TTextNode>(
       at: THostNode | TTextNode | null,
     ): MountedNode<THostNode, TTextNode> | null {
       const prevSuspense = activeSuspense;
+      const prevWhole = whole;
       if (!isAct(node)) activeSuspense = node;
+      whole = true;
       try {
         const next = patchOwner(node, node.c, node.props.children, at, ".s");
-        const sib = host.siblingAfter;
-        const cd = host.commentData;
-        if (
-          hydrationCursors !== null &&
-          at !== null &&
-          sib !== undefined &&
-          cd?.(at) === (isAct(node) ? "/&" : "/$")
-        ) {
-          let cur: THostNode | TTextNode | null = hydrationCursors.get(node.pa) ?? null;
-          let extra = false;
-          for (; cur !== null && cur !== at; cur = sib(cur)) {
-            if (cd(cur) === null && (cur as { readonly nodeValue?: string }).nodeValue !== "") {
-              extra = true;
-            }
-          }
-          if (extra && cur === at) reportHydrationMismatch();
-        }
+        checkBoundaryEnd(node, at);
         return next;
       } finally {
         activeSuspense = prevSuspense;
+        whole = prevWhole;
       }
+    }
+
+    /** Server nodes left between the last one hydrated and the boundary's end are a mismatch. */
+    function checkBoundaryEnd(
+      node: MountedSuspense<THostNode, TTextNode>,
+      at: THostNode | TTextNode | null,
+    ): void {
+      const sib = host.siblingAfter;
+      const cd = host.commentData;
+      if (
+        hydrationCursors === null ||
+        at === null ||
+        sib === undefined ||
+        cd?.(at) !== (isAct(node) ? "/&" : "/$")
+      ) {
+        return;
+      }
+      let cur: THostNode | TTextNode | null = hydrationCursors.get(node.pa) ?? null;
+      let extra = false;
+      for (; cur !== null && cur !== at; cur = sib(cur)) {
+        if (cd(cur) === null && (cur as { readonly nodeValue?: string }).nodeValue !== "") {
+          extra = true;
+        }
+      }
+      if (extra && cur === at) reportHydrationMismatch();
     }
 
     function findPendingBoundary(target: unknown): MountedSuspense<THostNode, TTextNode> | null {
@@ -1736,7 +1789,15 @@ export function createReconciler<THostNode, TTextNode>(
       const state = carried ?? { initial: new Set(pendingHydrations), tried: new Set() };
       const { initial, tried } = state;
       const start = performance.now();
+      const until = start + HYDRATION_SLICE_MS;
       let ran = false;
+      if (tail !== null) {
+        ran = true;
+        if (!hydrateTail(until)) {
+          pauseDrain(state);
+          return;
+        }
+      }
       while (pendingHydrations !== null) {
         let best: MountedSuspense<THostNode, TTextNode> | null = null;
         let bestPri = -1;
@@ -1757,7 +1818,16 @@ export function createReconciler<THostNode, TTextNode>(
         }
         ran = true;
         tried.add(best);
-        hydrateBoundaryNow(best);
+        sliceEnd = selectiveMode ? until : 0;
+        try {
+          hydrateBoundaryNow(best);
+        } finally {
+          sliceEnd = 0;
+        }
+        if (tail !== null) {
+          pauseDrain(state);
+          return;
+        }
       }
     }
 
@@ -1786,7 +1856,203 @@ export function createReconciler<THostNode, TTextNode>(
       return false;
     }
 
+    /** Commits a boundary whose every node is hydrated. */
+    function completeBoundary(node: MountedSuspense<THostNode, TTextNode>, added: boolean): void {
+      // Effects run from here: an event they dispatch hydrates a boundary in one go.
+      sliceEnd = 0;
+      const start = node.h0 as THostNode | TTextNode;
+      const end = node.h1 ?? null;
+      removePendingHydration(node);
+      restoreSuspendedElements(node);
+      commitEffects();
+      hostHooks.oh?.(start);
+      if (applyNP(node)) {
+        node.c = renderSuspenseChild(node, end);
+        commitEffects();
+      }
+      if (pendingReplay !== null && findPendingBoundary(pendingReplay.t) === null) {
+        const { r } = pendingReplay;
+        pendingReplay = null;
+        if (selectiveMode && pendingHydrations === null) setTimeout(r, 0);
+        else r();
+      }
+      if (added) scheduleDrain();
+    }
+
+    const queued = (): Queued => [
+      pendingEffects[0],
+      pendingEffects[1],
+      pendingEffects[2],
+      pendingRefs ?? [],
+      strictHydrateEffects?.[0] ?? [],
+      strictHydrateEffects?.[1] ?? [],
+    ];
+
+    /** Leaves the rest of a list for a later slice. False if this one still has time. */
+    function deferRest(
+      pa: THostNode,
+      it: readonly NormalizedChild[],
+      o: MountedNode<THostNode, TTextNode>[],
+      i: number,
+      an: THostNode | TTextNode | null,
+      cx: ReadonlyMap<symbol, unknown>,
+      bd: EventBoundary | null,
+      tp: string,
+      s: string,
+    ): boolean {
+      if (sliceEnd === 0 || performance.now() < sliceEnd) return false;
+      const cur = hydrationCursors?.get(pa) ?? null;
+      const b = hydratingBoundary;
+      if (cur === null || b === null || (tail !== null && tail.b !== b)) return false;
+      // The element closing around this list must not take what is to come for leftovers.
+      hydrationCursors?.delete(pa);
+      o.length = i;
+      if (tail === null) {
+        const kids: Nested[] = [];
+        tail = { b, kids, into: kids, todo: [], n: 0, run: false };
+      }
+      const segment: Segment = {
+        pa,
+        it,
+        o,
+        i,
+        cur,
+        an,
+        cx,
+        bd,
+        tp,
+        s,
+        eb: activeErrorBoundary,
+        sus: activeSuspense,
+        ow: classOwner.c,
+        sup: suppressHydration,
+        q: [[], [], [], [], [], []],
+        kids: [],
+      };
+      tail.into.push([queued().map((list) => list.length), segment]);
+      tail.todo.push(segment);
+      return true;
+    }
+
+    /** One queue of a pass, with what each segment queued where the segment was left. */
+    function gather(own: Queued, kids: readonly Nested[], k: number, into: unknown[]): unknown[] {
+      const list = own[k] as unknown[];
+      let from = 0;
+      for (const [at, segment] of kids) {
+        while (from < (at[k] as number)) into.push(list[from++]);
+        gather(segment.q, segment.kids, k, into);
+      }
+      while (from < list.length) into.push(list[from++]);
+      return into;
+    }
+
+    /** Forgets a partly hydrated boundary, leaving the server's HTML as it was. */
+    function dropTail(t: Tail): void {
+      const prevKeep = keepHostNodes;
+      keepHostNodes = true;
+      if (t.b.c !== null) unmountNode(t.b.c);
+      t.b.c = null;
+      keepHostNodes = prevKeep;
+      hydrationReported = false;
+      pendingMismatch = null;
+      resetPendingCommit();
+    }
+
+    /** Hydrates what was left until `until`, committing after the last. False if some remains. */
+    function hydrateTail(until: number): boolean {
+      const t = tail;
+      const first = t?.q;
+      if (t === null || first === undefined || t.run) return true;
+      // A re-entrant call, from a render or an effect, finds nothing to finish.
+      t.run = true;
+      const start = t.b.h0 as object;
+      const prevCursors = hydrationCursors;
+      const prevIn = inSuspenseHydrate;
+      const prevSuspense = activeSuspense;
+      const prevBoundary = activeErrorBoundary;
+      const prevHb = hydratingBoundary;
+      const prevDefer = deferBoundaries;
+      const prevSuppress = suppressHydration;
+      const prevOwner = classOwner.c;
+      const prevEnd = sliceEnd;
+      const restore = (): void => {
+        t.run = false;
+        claimedMarkers.delete(start);
+        hydrationCursors = prevCursors;
+        inSuspenseHydrate = prevIn;
+        activeSuspense = prevSuspense;
+        activeErrorBoundary = prevBoundary;
+        hydratingBoundary = prevHb;
+        deferBoundaries = prevDefer;
+        suppressHydration = prevSuppress;
+        classOwner.c = prevOwner;
+        sliceEnd = prevEnd;
+      };
+      claimedMarkers.add(start);
+      inSuspenseHydrate = true;
+      hydratingBoundary = t.b;
+      deferBoundaries = selectiveMode;
+      sliceEnd = Number.isFinite(until) ? until : 0;
+      try {
+        let mounted = false;
+        for (let s = t.todo[t.n]; s !== undefined; s = t.todo[++t.n]) {
+          hydrationCursors = new Map([[s.pa, s.cur]]);
+          activeSuspense = s.sus;
+          activeErrorBoundary = s.eb;
+          suppressHydration = s.sup;
+          classOwner.c = s.ow;
+          pendingEffects = [s.q[0], s.q[1], s.q[2]] as ReturnType<typeof createEffectBuckets>;
+          pendingRefs = s.q[3] as (() => void)[];
+          strictHydrateEffects = [s.q[4] as EffectRecord[], s.q[5] as EffectRecord[]];
+          t.into = s.kids;
+          while (s.i < s.it.length) {
+            // At least one per slice, so a slow row cannot stall it.
+            if (mounted && performance.now() >= until) {
+              s.cur = hydrationCursors.get(s.pa) ?? null;
+              resetPendingCommit();
+              restore();
+              return false;
+            }
+            mounted = true;
+            const child = s.it[s.i];
+            if (child !== undefined && child !== null) {
+              whole = false;
+              s.o[s.i] = mountNormalizedChild(s.pa, child, s.an, s.cx, s.bd, `${s.tp}${s.s}${s.i}`);
+            }
+            s.i += 1;
+          }
+          // A list that is the boundary's own ends at its marker, one in an element at its end.
+          if (s.pa === t.b.pa) checkBoundaryEnd(t.b, t.b.h1 ?? null);
+          else trimHydrationSiblings(s.pa);
+        }
+      } catch {
+        // Suspended, mismatched or threw: the whole boundary again, in one go, does the rest.
+        restore();
+        tail = null;
+        dropTail(t);
+        hydrateBoundaryNow(t.b);
+        return true;
+      }
+      const all = (k: number): unknown[] => gather(first, t.kids, k, []);
+      pendingEffects = [all(0), all(1), all(2)] as ReturnType<typeof createEffectBuckets>;
+      pendingRefs = all(3) as (() => void)[];
+      strictHydrateEffects = [all(4) as EffectRecord[], all(5) as EffectRecord[]];
+      tail = null;
+      try {
+        completeBoundary(t.b, true);
+      } finally {
+        restore();
+      }
+      return true;
+    }
+
     function hydrateBoundaryNow(node: MountedSuspense<THostNode, TTextNode>): boolean {
+      if (tail?.b === node) {
+        // Still blocked if asked from inside its own hydration.
+        if (tail.q === undefined || tail.run) return true;
+        hydrateTail(Number.POSITIVE_INFINITY);
+        return false;
+      }
       const act = isAct(node);
       const hiddenAct = act && isHid(node.props);
       if (!node.lv || node.hs !== 1 || (hiddenAct && node.h0 !== null) || hasHiddenAncestor(node)) {
@@ -1839,24 +2105,19 @@ export function createReconciler<THostNode, TTextNode>(
       try {
         node.c = patchSuspenseBody(node, end);
         const added = pendingInsertIdx > startIdx;
-        removePendingHydration(node);
-        restoreSuspendedElements(node);
-        commitEffects();
-        hostHooks.oh?.(start);
-        if (applyNP(node)) {
-          node.c = renderSuspenseChild(node, end);
-          commitEffects();
+        // Read again: the pass above may have left something unfinished.
+        const left = tail as Tail | null;
+        if (left?.b === node) {
+          left.q = queued();
+          resetPendingCommit();
+          return false;
         }
-        if (pendingReplay !== null && findPendingBoundary(pendingReplay.t) === null) {
-          const { r } = pendingReplay;
-          pendingReplay = null;
-          if (selectiveMode && pendingHydrations === null) setTimeout(r, 0);
-          else r();
-        }
-        if (added) scheduleDrain();
+        completeBoundary(node, added);
         return false;
       } catch (err) {
-        strictHydrateEffects = null;
+        if ((tail as Tail | null)?.b === node) tail = null;
+        // What the failed attempt queued belongs to nodes that are gone.
+        resetPendingCommit();
         if (isThenable(err)) {
           if (pendingHydrations !== null && startIdx >= 0 && pendingInsertIdx > startIdx) {
             pendingHydrations.splice(startIdx + 1, pendingInsertIdx - startIdx);
@@ -2469,8 +2730,15 @@ export function createReconciler<THostNode, TTextNode>(
     ): MountedNode<THostNode, TTextNode>[] {
       const len = items.length;
       const out: MountedNode<THostNode, TTextNode>[] = new Array(len);
+      const all = whole && sliceEnd !== 0;
+      // An only child is still all the element holds, and so is the list it renders.
+      const only = whole && len === 1;
       try {
         for (let i = 0; i < len; i += 1) {
+          whole = only;
+          if (all && deferRest(parentHost, items, out, i, anchor, contextMap, boundary, tp, sep)) {
+            break;
+          }
           const child = items[i];
           if (child !== undefined && child !== null) {
             out[i] = mountNormalizedChild(
@@ -2702,6 +2970,8 @@ export function createReconciler<THostNode, TTextNode>(
           if (adopted && vnode.props["suppressHydrationWarning"] === true) {
             suppressHydration = true;
           }
+          const prevWhole = whole;
+          whole = adopted;
           try {
             if (isNil(rawChildren) || typeof rawChildren === "boolean") {
               mountedChildren = [];
@@ -2722,7 +2992,10 @@ export function createReconciler<THostNode, TTextNode>(
               mountedChildren = [{ k: K_TEXT, key: null, tx: text, el: textNode }];
             } else {
               mountedChildren =
-                isVerifiedVNode(rawChildren) && rawChildren.type !== REACT_FRAGMENT_SYMBOL
+                // A lone child goes through the list path while slicing, so it can be left too.
+                sliceEnd === 0 &&
+                isVerifiedVNode(rawChildren) &&
+                rawChildren.type !== REACT_FRAGMENT_SYMBOL
                   ? [
                       mountNormalizedChild(
                         el,
@@ -2744,6 +3017,7 @@ export function createReconciler<THostNode, TTextNode>(
             }
           } finally {
             suppressHydration = prevSuppress;
+            whole = prevWhole;
           }
         }
         if (tag === "select") {
@@ -3684,7 +3958,7 @@ export function createReconciler<THostNode, TTextNode>(
         if (node.k === K_PORTAL) node.bd.release?.();
         namedWrappers.delete(node as MountedFragment<THostNode, TTextNode>);
         if (node.k === K_ELEMENT) {
-          if (node.off !== true) detachRef(node.ref, node.rc);
+          if (!keepHostNodes && node.off !== true) detachRef(node.ref, node.rc);
           if (!remove) {
             for (const k in node.props) {
               if (isEventPropName(k)) {
@@ -3715,9 +3989,10 @@ export function createReconciler<THostNode, TTextNode>(
         continuousDirty.delete(node);
         idleNodes.delete(node);
         if (node.k === K_CLASS) {
-          if (node.off !== true) node.it.componentWillUnmount?.();
+          const committed = !keepHostNodes && node.off !== true;
+          if (committed) node.it.componentWillUnmount?.();
           node.it._updater = null;
-          if (node.off !== true) detachRef(node.ref, node.rc);
+          if (committed) detachRef(node.ref, node.rc);
         }
         if (node.k === K_COMPONENT) cleanupHooks(node.hk, cleanUpLater);
         if (node.k === K_SUSPENSE) {
@@ -3762,6 +4037,10 @@ export function createReconciler<THostNode, TTextNode>(
 
     function tearDown(): void {
       clearPending();
+      if (tail !== null) {
+        dropTail(tail);
+        tail = null;
+      }
       if (rootNode !== null) {
         unmountNode(rootNode);
         rootNode = null;
@@ -3805,6 +4084,7 @@ export function createReconciler<THostNode, TTextNode>(
     return {
       render(element: unknown): void {
         const renderPass = (next: unknown, fromTransition: boolean): void => {
+          hydrateTail(Number.POSITIVE_INFINITY);
           // An update before hydration finished replaces the server HTML, as in React.
           const earlyHandler = clearPending();
           const prevTrans = setRenderingTransition(fromTransition || isInTransition());
@@ -3856,6 +4136,7 @@ export function createReconciler<THostNode, TTextNode>(
         }
         const first = host.firstChild;
         const sib = host.siblingAfter ?? host.nextSibling;
+        let hover: { readonly t: unknown; readonly r: () => void } | undefined;
         const run = (hasCause: boolean, cause?: unknown): boolean => {
           hydrationPending = false;
           pendingErrorHandler = undefined;
@@ -3901,10 +4182,11 @@ export function createReconciler<THostNode, TTextNode>(
             if (isThenable(err)) {
               hydrationPending = true;
               pendingErrorHandler = onRecoverableError;
-              hostHooks.sp?.((_t, replay) => {
-                if (replay !== undefined || !hydrationPending) return false;
-                run(false);
-                return false;
+              hostHooks.sp?.((t, replay) => {
+                if (replay) hover = { t, r: replay };
+                else if (replay === undefined && hydrationPending) run(false);
+                // Still suspended: swallow the event, as React does.
+                return hydrationPending;
               });
               reportUncaughtError(err, () => {
                 if (!hydrationPending) return;
@@ -3931,6 +4213,12 @@ export function createReconciler<THostNode, TTextNode>(
           }
           if (pendingHydrations === null) hostHooks.sp?.(undefined);
           commitEffects();
+          if (hover !== undefined) {
+            const { t, r } = hover;
+            hover = undefined;
+            // A boundary still waiting takes the replay over.
+            if (!interceptPendingHydration(t, r)) setTimeout(r, 0);
+          }
           if (hasCause && !recoveryCaught && cause !== MISMATCH) {
             onRecoverableError?.(
               new Error(

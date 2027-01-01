@@ -54,7 +54,7 @@ and ship a client runtime that is 2.3&times; smaller.</p>
 ## Why BriskJS
 
 - **Drop-in.** Your bundler resolves React's package names to BriskJS. Application code does not change.
-- **Small.** 28.65 KB gzipped for the browser client, against 67.32 KB for React 19.
+- **Small.** 29.68 KB gzipped for the browser client, against 67.32 KB for React 19.
 - **Fast where it shows.** No operation in the browser benchmark is clearly slower than React 19.
 - **Both React generations.** React 19 APIs, plus the React 18 APIs that React 19 removed.
 - **Server rendering included.** String and streaming renderers, hydration and server-component helpers.
@@ -231,9 +231,9 @@ Apple M3 Max (16 cores), Node 26.15.1, React 19.3.1, Preact 11.3.0, on 2026-12-2
 
 | React 19 | BriskJS | Preact |
 | ---: | ---: | ---: |
-| 67.32 KB | **28.65 KB** | 4.56 KB |
+| 67.32 KB | **29.68 KB** | 4.56 KB |
 
-The full DOM entry point is 32.71 KB. Preact is far smaller than both.
+The full DOM entry point is 33.77 KB. Preact is far smaller than both.
 
 ### Real browsers
 

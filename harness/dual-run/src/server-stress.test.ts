@@ -83,8 +83,8 @@ beforeAll(async () => {
     response.on("close", () => {
       settled += 1;
     });
-    const timeout = query.get("timeout");
-    if (timeout !== null) setTimeout(() => stream.abort("timeout"), Number(timeout));
+    const timeout = Number(query.get("timeout") ?? 0);
+    if (timeout > 0 && timeout <= 1_000) setTimeout(() => stream.abort("timeout"), timeout);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

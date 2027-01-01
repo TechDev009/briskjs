@@ -15,7 +15,7 @@ website's Tests page.
 | Kind | Tests | Can affect an app |
 | --- | ---: | --- |
 | Same screen, different timing or render count | 7 | no visible difference |
-| Pauses between boundaries, not inside one | 4 | one very large boundary responds later |
+| Resumes hydration where React restarts it; updates render in one go | 4 | a large update blocks input until it is done |
 | Missing development warning | 7 | no |
 | Test setup, not the runtime | 7 | no |
 | Imports React internals | 2 | no |
@@ -45,7 +45,6 @@ The pass count also depends on one harness leniency:
 
 ## Known limits no upstream test reports
 
-- Hydration that suspends and never resolves leaves the whole root without listeners.
 - An insertion anchor owned by another library and removed mid-commit falls back to appending.
 - In a portal container such as `document.body`, an event on a node React did not render still
   reaches the portal's React ancestors.

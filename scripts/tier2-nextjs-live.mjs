@@ -2,9 +2,10 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
-const NEXT_DIR = process.env["BRISKJS_NEXT_DIR"] ?? "/tmp/briskjs-next-e2e";
+const NEXT_DIR = process.env["BRISKJS_NEXT_DIR"] ?? join(homedir(), ".cache/briskjs-next-e2e");
 const PW_DIR = process.env["BRISKJS_PW_DIR"] ?? "/tmp/briskjs-playwright";
 const PORT_ENV = process.env["PORT"];
 

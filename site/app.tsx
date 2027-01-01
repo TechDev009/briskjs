@@ -116,7 +116,9 @@ function Features() {
         </article>
         <article className="card-f span-2 reveal">
           <h3>{(SIZE.react / SIZE.ours).toFixed(1)}× smaller</h3>
-          <p>Gzipped client, in KB.</p>
+          <p>
+            Gzipped client, in KB. <a href="#compare">Why not Preact? →</a>
+          </p>
           <ul className="weights">
             {[
               ["React 19", SIZE.react, "is-react"],
@@ -163,6 +165,110 @@ function Features() {
           </ul>
         </article>
       </div>
+    </section>
+  );
+}
+
+const COMPARE_ROWS = [
+  {
+    label: "Gzipped client",
+    react: `${SIZE.react} KB`,
+    ours: `${SIZE.ours} KB`,
+    preact: `${SIZE.preact} KB (core)`,
+    best: "preact",
+  },
+  {
+    label: "How you adopt it",
+    react: "Default",
+    ours: "Bundler alias",
+    preact: "preact/compat alias",
+    best: null,
+  },
+  {
+    label: "React 19 / 19.2 APIs",
+    react: "Built in",
+    ours: "Built in",
+    preact: "Partial",
+    best: "ours",
+  },
+  {
+    label: "React 18 removed APIs",
+    react: "Removed in 19",
+    ours: "Included",
+    preact: "Separate / legacy",
+    best: "ours",
+  },
+  {
+    label: "React's own DOM tests",
+    react: `${totals.upstream.all} / ${totals.upstream.all}`,
+    ours: `${totals.upstream.pass} / ${totals.upstream.all}`,
+    preact: "Not measured here",
+    best: null,
+  },
+  {
+    label: "Template-cloning compiler",
+    react: "No (memoizing compiler)",
+    ours: "Opt-in",
+    preact: "No",
+    best: "ours",
+  },
+  {
+    label: "Guarded HTML / URL sinks",
+    react: "Partial",
+    ours: "Built in + strict policy",
+    preact: "No",
+    best: "ours",
+  },
+  {
+    label: "Maturity",
+    react: "Production standard",
+    ours: "Pre-release (0.0.1)",
+    preact: "Battle-tested",
+    best: null,
+  },
+] as const;
+
+function Compare() {
+  return (
+    <section id="compare" className="section wrap">
+      <header className="section-head">
+        <h2>
+          Why not Preact? <span className="dim">Depends on what you want.</span>
+        </h2>
+        <p>
+          Preact is far smaller and battle-tested. {NAME} trades extra KB for React 18 and 19
+          parity, guarded sinks, and an opt-in block compiler.
+        </p>
+      </header>
+      <div className="panel table-wrap">
+        <table className="compare-table">
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th scope="col">React 19</th>
+              <th scope="col" className="col-ours">
+                {NAME}
+              </th>
+              <th scope="col">Preact</th>
+            </tr>
+          </thead>
+          <tbody>
+            {COMPARE_ROWS.map((row) => (
+              <tr key={row.label}>
+                <th scope="row">{row.label}</th>
+                <td>{row.react}</td>
+                <td className={`col-ours${row.best === "ours" ? " best" : ""}`}>{row.ours}</td>
+                <td className={row.best === "preact" ? "best" : undefined}>{row.preact}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="compare-note">
+        Need the smallest possible runtime and a mature ecosystem? Pick Preact (adding{" "}
+        <code>preact/compat</code> increases the core size shown above). Want React 18 and 19 APIs
+        with verified DOM test parity at less than half React&apos;s size? Try {NAME}.
+      </p>
     </section>
   );
 }
@@ -255,6 +361,7 @@ function Setup() {
               </fieldset>
               <Copy text={config.code} />
             </div>
+            <div className="code-file">{config.file}</div>
             <Code source={config.code} />
           </div>
         </li>
@@ -322,6 +429,7 @@ export function App() {
         <Hero />
         <Stats />
         <Features />
+        <Compare />
         <SideBySide />
         <Performance />
         <div className="section wrap">

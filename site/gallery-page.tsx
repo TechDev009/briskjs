@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { hydrateRoot } from "react-dom/client";
 import { Footer, Header } from "./chrome.tsx";
 import { NAME } from "./data.ts";
 import { Badges, CHECKED, LIBRARY_RESULTS, type Library, Pair, identical } from "./pair.tsx";
@@ -46,7 +46,7 @@ function Card({ row }: { row: Library }) {
   );
 }
 
-function Gallery() {
+export function Gallery() {
   const [category, setCategory] = useState("all");
   const [only, setOnly] = useState(false);
   const [query, setQuery] = useState("");
@@ -111,5 +111,7 @@ function Gallery() {
   );
 }
 
-const root = document.getElementById("root");
-if (root) createRoot(root).render(<Gallery />);
+if (typeof document !== "undefined") {
+  const root = document.getElementById("root");
+  if (root) hydrateRoot(root, <Gallery />);
+}

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://techdev009.github.io/briskjs/sitemap.xml

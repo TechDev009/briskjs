@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { TEMP_DIR } from "./lib/temp.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OSS_DIR = process.env["OSS_TARGETS_DIR"] ?? "/tmp/engine-oss-targets";
@@ -745,7 +746,7 @@ const bundle = await build({
 });
 
 const js = bundle.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-const htmlFile = join(tmpdir(), `oss-e2e-${process.pid}.html`);
+const htmlFile = join(TEMP_DIR, `oss-e2e-${process.pid}.html`);
 writeFileSync(
   htmlFile,
   `<!doctype html><html><head><meta charset="utf-8"><title>OSS @briskjs Chromium E2E</title></head><body><script>${js}</script></body></html>`,

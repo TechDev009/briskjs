@@ -368,8 +368,11 @@ describe("SSR then hydrate", () => {
     // Run the streamed scripts the way a browser would, in order.
     const host = document.createElement("div");
     document.body.appendChild(host);
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-    host.innerHTML = html.replace(/<script>[\s\S]*?<\/script>/g, "");
+    host.innerHTML = html;
+    const scripts = [...host.querySelectorAll("script")].map((script) => {
+      script.remove();
+      return script.textContent;
+    });
     new Function(`${scripts.join(";\n")}`)();
     expect(host.querySelector("main")?.textContent).toBe("onetwo");
     const before = snapshot(host);
@@ -438,5 +441,52 @@ describe("SSR then hydrate", () => {
       "h",
       "b",
     ]);
+  });
+});
+
+describe("hydrating a shell that suspends outside every boundary", () => {
+  it("runs no handler until hydration finishes, as in React", async () => {
+    const log: string[] = [];
+    let resolve: () => void = () => {};
+    const ready = new Promise<void>((done) => {
+      resolve = done;
+    });
+    let suspend = false;
+    const Wait = (): unknown => {
+      if (suspend) use(ready);
+      return createElement("button", { onClick: () => log.push("late") }, "late");
+    };
+    const element = createElement(
+      "div",
+      { onClick: () => log.push("div"), onMouseEnter: () => log.push("enter") },
+      createElement("button", { onClick: () => log.push("early") }, "early"),
+      createElement(Wait, null),
+    );
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(element);
+    document.body.append(host);
+    const [early, late] = host.querySelectorAll("button");
+    const poke = (): void => {
+      early?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      early?.click();
+      late?.click();
+    };
+
+    suspend = true;
+    const errors = hydrate(host, element);
+    await laterTasks();
+    poke();
+    poke();
+    await laterTasks();
+    expect(log).toEqual([]);
+
+    resolve();
+    await laterTasks();
+    // The last hover is replayed; the clicks are dropped.
+    expect(log).toEqual(["enter"]);
+    log.length = 0;
+    poke();
+    expect(log).toEqual(["enter", "early", "div", "late", "div"]);
+    expect(errors).toEqual([]);
   });
 });

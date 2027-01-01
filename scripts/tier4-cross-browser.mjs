@@ -1,9 +1,9 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { TEMP_DIR } from "./lib/temp.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PW_DIR = process.env["BRISKJS_PW_DIR"] ?? "/tmp/briskjs-playwright";
@@ -284,7 +284,7 @@ const bundle = await build({
 });
 
 const js = bundle.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-const htmlFile = join(tmpdir(), `briskjs-tier4-${process.pid}.html`);
+const htmlFile = join(TEMP_DIR, `briskjs-tier4-${process.pid}.html`);
 writeFileSync(
   htmlFile,
   `<!doctype html><html><head><meta charset="utf-8"><title>BriskJS Tier 4 Cross-Browser</title></head><body><script>${js}</script></body></html>`,

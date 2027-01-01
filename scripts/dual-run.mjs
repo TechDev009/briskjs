@@ -1,10 +1,10 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { Window } from "happy-dom";
+import { TEMP_DIR } from "./lib/temp.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REACT_BASELINE_DIR = process.env["REACT_BASELINE_DIR"] ?? "/tmp/react-bench-baseline";
@@ -41,7 +41,7 @@ const engineBuild = await build({
     "@briskjs/compat": join(ROOT, "packages/compat/src/index.ts"),
   },
 });
-const engineFile = join(tmpdir(), `react-new-dual-engine-${process.pid}.mjs`);
+const engineFile = join(TEMP_DIR, `react-new-dual-engine-${process.pid}.mjs`);
 writeFileSync(engineFile, engineBuild.outputFiles[0].contents);
 const engineRuntime = await import(pathToFileURL(engineFile).href);
 
@@ -64,7 +64,7 @@ const reactBuild = await build({
   define: { "process.env.NODE_ENV": '"production"' },
   write: false,
 });
-const reactFile = join(tmpdir(), `react-new-dual-react19-${process.pid}.cjs`);
+const reactFile = join(TEMP_DIR, `react-new-dual-react19-${process.pid}.cjs`);
 writeFileSync(reactFile, reactBuild.outputFiles[0].contents);
 const require = createRequire(import.meta.url);
 const reactRuntime = require(reactFile);
