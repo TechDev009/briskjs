@@ -13,10 +13,10 @@ Verified via `npm run check`, `npm run check:clones:prod`, and `npm run test:con
 | Architecture DAG (`check:boundaries`) | Pass (`46` source files, `0` DAG violations, `0` cycles) |
 | Clone Check (`jscpd packages harness`) | `< 1%` test clones, **0 production clones** |
 | Prod Clone Check (`check:clones:prod`) | `36` files, `13,552` lines, `0` clones (`0%`) |
-| Unit & Integration Tests (`vitest`) | **46/46** files, **444/444** tests passed (`server-stress.test.ts` binds loopback `127.0.0.1`) |
+| Unit & Integration Tests (`vitest`) | **47/47** files, **467/467** tests passed (`server-stress.test.ts` binds loopback `127.0.0.1`) |
 | Upstream React Conformance (`test:conformance`) | **771** pass, **27** fail across 28 upstream files (`0` load errors, `100%` pass on 16 files) |
-| Bundle: Browser client (`@briskjs/core` + `@briskjs/dom/client`) | `75,317 B` raw / `29,338 B` gzipped (budget: `29,696 B`) |
-| Bundle: Full DOM barrel (`@briskjs/core` + `@briskjs/dom`) | `86,340 B` raw / `33,490 B` gzipped (budget: `33,792 B`) |
+| Bundle: Browser client (`@briskjs/core` + `@briskjs/dom/client`) | `77,478 B` raw / `30,389 B` gzipped (budget: `30,720 B`) |
+| Bundle: Full DOM barrel (`@briskjs/core` + `@briskjs/dom`) | `88,511 B` raw / `34,581 B` gzipped (budget: `34,816 B`) |
 | Bundle: Server SSR (`@briskjs/dom/server`) | `29,346 B` raw / `11,430 B` gzipped (budget: `12,288 B`) |
 
 ## Head-to-Head Benchmark
@@ -25,7 +25,7 @@ Verified via `scripts/bench.mjs` (1,000 rows, `happy-dom`, production minified, 
 
 | Benchmark | React 19 | Preact | @briskjs VDOM | @briskjs Block | vs React 19 |
 | --- | --- | --- | --- | --- | --- |
-| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `28.65 KB` | `28.65 KB` | **2.35x smaller** |
+| Client Bundle (gzipped) | `67.32 KB` | `4.56 KB` | `29.68 KB` | `29.68 KB` | **2.27x smaller** |
 | Create 1,000 rows | `31.75 ms` | `26.72 ms` | `27.60 ms` | `20.98 ms` | **1.15x (VDOM) / 1.51x (Block)** |
 | Update every 10th row | `0.91 ms` | `2.06 ms` | `0.93 ms` | `0.22 ms` | **0.98x (VDOM) / 4.14x (Block)** |
 | Swap 2 rows (1 <-> 998) | `8.12 ms` | `1.89 ms` | `0.97 ms` | `0.38 ms` | **8.37x (VDOM) / 21.37x (Block)** |
@@ -115,28 +115,20 @@ Tracked intentionally to avoid hot-path allocations or extra bundle weight in pr
 
 - **`StrictMode` (`packages/compat/src/index.ts`):** Pass-through wrapper; double-invocation is toggled globally via `setStrictModeDoubleInvoke(true)` rather than per-VNode flags.
 - **Render retry (`packages/core/src/reconciler.ts`):** under `createRoot` a failed render is retried once, as in React, but only for the component that threw. An error caused by a parent reading outside data mid-change is not recovered.
-- **Hydration pauses (`packages/core/src/reconciler.ts`):** after 5 ms the page takes input, then the next `<Suspense>` boundary hydrates. A single boundary hydrates in one go, so split a very large list into chunks:
+- **Hydration pauses (`packages/core/src/reconciler.ts`):** after 5 ms the page takes input, between `<Suspense>` boundaries and inside one, at any element's children or a boundary's list. A boundary still commits once, after its last node. One component's render hydrates in one go, as do the rows a component returns when it has siblings in the same element (`<ul><li/><Rows/></ul>`), unless each row holds elements of its own. Where React abandons a half-hydrated boundary to start it again for a more urgent one, BriskJS resumes it.
 
-  ```jsx
-  <ul>
-    {chunks.map((rows) => (
-      <Suspense key={rows[0].id} fallback={null}>
-        {rows.map((row) => <Row key={row.id} {...row} />)}
-      </Suspense>
-    ))}
-  </ul>
-  ```
-
-  Longest time input was blocked while hydrating 20,000 rows (Chromium, median of 5):
+  Longest time input was blocked while hydrating 20,000 rows (`node scripts/bench-hydration.mjs`, Chromium, median of 5; differences of a few ms, and more when the CPU is slowed, are noise):
 
   | 20,000 rows | BriskJS | React 19 |
   | --- | ---: | ---: |
-  | One boundary | 74 ms | 14 ms |
-  | 20 boundaries of 1,000 | 17 ms | 12 ms |
-  | One boundary, CPU slowed 4x | 270 ms | 27 ms |
-  | 20 boundaries, CPU slowed 4x | 33 ms | 26 ms |
+  | One boundary, rows as its children | 7 ms | 5 ms |
+  | One boundary, rows in a `<tbody>` | 6 ms | 6 ms |
+  | 20 boundaries of 1,000 | 7 ms | 6 ms |
+  | Rows as its children, CPU slowed 4x | 11 ms | 16 ms |
+  | Rows in a `<tbody>`, CPU slowed 4x | 13 ms | 13 ms |
+  | 20 boundaries, CPU slowed 4x | 24 ms | 12 ms |
 
-  The whole list takes somewhat longer to finish when split: 85 to 98 ms, or 283 to 347 ms slowed 4x.
+  Hydrating the whole list takes longer than in React: 49 to 61 ms against 29 to 33 ms, or 205 to 250 ms against 107 to 128 ms slowed 4x. The same script runs in Firefox and WebKit with `BRISKJS_BROWSER`; there the longest block was 7 to 14 ms.
 - **Recoverable errors (`packages/dom/src/client.ts`):** hydration mismatches and retried renders go to `reportError` by default, as in React. A boundary the server failed to render is reported only when the server sent a message, which production servers do not; React reports it either way.
 - **`captureOwnerStack` (`packages/compat/src/index.ts`):** Dev-only stack helper; returns `null` (matching production React).
 - **`ReactDOM.render` batching (`packages/dom/src/legacy.ts`):** React 18 applies `setState` at once outside its own events and lifecycles; here it is batched as under `createRoot`. Wrap in `flushSync` to read the DOM straight after.

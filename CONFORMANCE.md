@@ -15,7 +15,7 @@ website's Tests page.
 | Kind | Tests | Can affect an app |
 | --- | ---: | --- |
 | Same screen, different timing or render count | 7 | no visible difference |
-| Pauses between boundaries, not inside one | 4 | one very large boundary responds later |
+| Resumes hydration where React restarts it; updates render in one go | 4 | a large update blocks input until it is done |
 | Missing development warning | 7 | no |
 | Test setup, not the runtime | 7 | no |
 | Imports React internals | 2 | no |
